@@ -44,6 +44,7 @@ DEFAULT_BALANCE = {
     "radar_trigger_m": 22.0,
     "active_cameras_per_session": 2,
     "camera_cooldown_sec": 45.0,
+    "comfort_drop_mult": 1.6,
 }
 
 
@@ -453,7 +454,11 @@ class CareerEconomy:
         self.unpaid_rental_lock = False
         if total_cost > 0:
             self.save["balance"] = round(self.save["balance"] - total_cost, 2)
-            self.record_tx(-total_cost, "Car rent", "rentals")
+            self.record_tx(
+                -total_cost, "Car rent", "rentals",
+                items=[(f"{r_name} ({format_mmss(elapsed_s)})", total_cost)],
+                title="RENTAL RECEIPT",
+            )
             self.notify(f"{reason_prefix}: {r_name} ({format_mmss(elapsed_s)}) -> -{total_cost:,} EUR", "amber", True)
         else:
             self.notify(f"{reason_prefix}: Returned {r_name} (0 EUR).", "ok", True)
@@ -481,7 +486,7 @@ class CareerEconomy:
             return True
         return False
 
-    def record_tx(self, delta_eur: float, reason: str, category: str = "other", items: list = None, show_receipt: bool = True):
+    def record_tx(self, delta_eur: float, reason: str, category: str = "other", items: list = None, show_receipt: bool = True, title: str = None):
         """Records a live balance change, updates session costs, and queues an itemized payment receipt on expenses."""
         delta = round(float(delta_eur), 2)
         if abs(delta) < 0.01:
@@ -499,16 +504,24 @@ class CareerEconomy:
                         line_items.append({"label": str(lbl), "amount": round(abs(float(amt)), 2)})
                 else:
                     line_items.append({"label": str(reason or "Payment"), "amount": round(abs(delta), 2)})
+                cat_titles = {
+                    "fuel": "FUEL RECEIPT",
+                    "rentals": "RENTAL RECEIPT",
+                    "repairs": "REPAIR RECEIPT",
+                }
+                rec_title = title or cat_titles.get(cat, "PAYMENT RECEIPT")
                 cur = self.pending_payment_ack
                 if cur and (now - float(cur.get("ts", 0.0)) <= 2.0):
                     cur["items"].extend(line_items)
                     cur["total"] = round(float(cur.get("total", 0.0)) + abs(delta), 2)
                     cur["balance"] = round(float(self.save.get("balance", 0.0)), 2)
                     cur["ts"] = now
+                    if cur.get("title") != rec_title:
+                        cur["title"] = "PAYMENT RECEIPT"
                 else:
                     self.pending_payment_ack = {
                         "ts": now,
-                        "title": "PAYMENT RECEIPT",
+                        "title": rec_title,
                         "items": line_items,
                         "total": round(abs(delta), 2),
                         "balance": round(float(self.save.get("balance", 0.0)), 2),
@@ -599,9 +612,17 @@ class CareerEconomy:
         }
 
     def notify(self, msg: str, kind: str = "info", log_it: bool = False):
-        self.banner = {"msg": msg, "kind": kind, "ts": time.time()}
+        now = time.time()
         if log_it:
             self.add_log(msg)
+        # Deduplicate identical banners within 1.5s and avoid overlapping just-queued receipt/fine popups
+        if self.banner and self.banner.get("msg") == msg and (now - float(self.banner.get("ts", 0.0))) < 1.5:
+            return
+        if kind != "error":
+            ppa = self.pending_payment_ack
+            if ppa and (now - float(ppa.get("ts", 0.0))) < 0.25:
+                return
+        self.banner = {"msg": msg, "kind": kind, "ts": now}
 
     def notify_warning(self, key: str, msg: str, max_shows: int = 3):
         """Shows a repetitive yellow mission warning up to max_shows times, then auto-mutes it (resettable in Settings)."""
@@ -676,6 +697,52 @@ class CareerEconomy:
         full_cost = 1000.0 + price * 0.25
         garage_mult = 0.75 if at_owned_garage else 1.0
         return max(50.0, round(max(0.0, float(dmg_fraction)) * full_cost * garage_mult, 2))
+
+    def evaluate_damage_zones(self, tel_damage: list, car_id: str, at_owned_garage: bool = False, active_oc: dict | None = None) -> dict | None:
+        """Returns itemized damage breakdown across Front/Rear/Left/Right/Center + eligibility tags."""
+        vec = list(tel_damage or [])[:5]
+        while len(vec) < 5:
+            vec.append(0.0)
+        vec = [max(0.0, float(v)) for v in vec]
+        dir_sum = sum(vec[:4])
+        total_frac = dir_sum if dir_sum >= 0.005 else (vec[4] if vec[4] >= 0.005 else 0.0)
+        if total_frac < 0.005:
+            return None
+        raw_cost = self.calc_repair_cost(car_id, total_frac, at_owned_garage)
+        names = ("Front", "Rear", "Left", "Right", "Center")
+        weights = list(vec[:4]) + ([vec[4]] if dir_sum < 0.005 else [0.0])
+        w_sum = sum(weights) or 1.0
+        zones = []
+        for nm, val, w in zip(names, vec, weights):
+            if val < 0.005:
+                continue
+            pct = round(min(100.0, val * 100.0), 1)
+            z_cost = round(raw_cost * (w / w_sum), 2) if w > 0 else 0.0
+            zones.append({"name": nm, "pct": pct, "cost": z_cost})
+        tags = []
+        final_cost = raw_cost
+        if at_owned_garage:
+            tags.append("Owned Garage -25%")
+        if self.save.get("free_repair_credit"):
+            tags.append("Not-At-Fault (Free)")
+            final_cost = 0.0
+        else:
+            sp = self.get_active_sponsor_spec()
+            sp_disc = float(sp["perks"].get("repair_disc", 0.0)) if sp else 0.0
+            if sp and sp_disc > 0.0:
+                sp_saved = round(final_cost * sp_disc, 2)
+                final_cost = round(max(0.0, final_cost - sp_saved), 2)
+                tags.append(f"Sponsor -{int(round(sp_disc * 100))}%")
+            c_ins = self.get_car_insurance(active_oc)
+            if c_ins["active"] and c_ins["tier"] == "vollkasko":
+                tags.append(f"Full Cover ({self.VOLLKASKO_DEDUCTIBLE:.0f}€ cap)")
+        return {
+            "total_pct": round(min(100.0, total_frac * 100.0), 1),
+            "raw_cost": raw_cost,
+            "final_cost": final_cost,
+            "zones": zones,
+            "tags": tags,
+        }
 
     def calc_service_cost(self, car_id: str) -> int:
         """Oil & Brakes 300 km service cost scaled to car value (180 EUR hatchback -> 650 EUR supercar)."""
@@ -806,7 +873,11 @@ class CareerEconomy:
         if self.save["balance"] < cost:
             return False, f"Need {cost:,.0f} EUR for {lbl} on {car_name}."
         self.save["balance"] = round(self.save["balance"] - cost, 2)
-        self.record_tx(-cost, f"Ins {lbl.split(' ')[0]}", "other")
+        self.record_tx(
+            -cost, f"Ins {lbl.split(' ')[0]}", "other",
+            items=[(f"{lbl} · {car_name} (+{km:.0f} km)", cost)],
+            title="INSURANCE RECEIPT",
+        )
         if cur["active"] and cur["tier"] == tier_norm:
             # Additive renewal: adds +300 km without resetting driven progress
             new_rem = round(cur["remaining_km"] + km, 1)
@@ -845,7 +916,11 @@ class CareerEconomy:
         oc = next((c for c in self.save.get("owned_cars", []) if c.get("uid") == uid), None)
         if mode == "cash":
             self.save["balance"] = round(self.save["balance"] - cash_cost, 2)
-            self.record_tx(-cash_cost, "Garage repair (cash)", "repairs")
+            self.record_tx(
+                -cash_cost, "Garage repair (cash)", "repairs",
+                items=ch.get("items") or [(f"{ch.get('car_name', 'Car')} repair", cash_cost)],
+                title="REPAIR RECEIPT",
+            )
             msg = f"REPAIR PAID IN CASH: -{cash_cost:,.0f} EUR (Driver Rating protected!)."
             self.notify(msg, "info", True)
         else:
@@ -856,7 +931,11 @@ class CareerEconomy:
             if oc and isinstance(oc.get("insurance"), dict):
                 oc["insurance"]["claims_this_term"] = int(oc["insurance"].get("claims_this_term", 0)) + 1
             self.save["balance"] = round(self.save["balance"] - deduct, 2)
-            self.record_tx(-deduct, "Full Cover deductible", "repairs")
+            self.record_tx(
+                -deduct, "Full Cover deductible", "repairs",
+                items=[(f"{ch.get('car_name', 'Car')} Full Cover deductible", deduct)],
+                title="REPAIR RECEIPT",
+            )
             sf_lbl = self.get_sf_info()["sf_label"]
             msg = f"FULL COVER CLAIMED: -{deduct:,.0f} EUR deductible (Insurer paid {covered:,.0f} EUR · Driver Rating: {sf_lbl})."
             self.notify(msg, "amber", True)
@@ -1190,13 +1269,14 @@ class CareerEconomy:
             "free_repair_credit": False,
             "xp_v20_migrated": True,
             "stats": {
-                "jobs_completed": 0, "cars_delivered": 0, "daily_races": 0,
+                "jobs_completed": 0, "cargo_deliveries": 0, "cars_delivered": 0, "daily_races": 0,
                 "total_earned": 0.0, "km_driven": 0.0, "drive_sec": 0.0,
                 "ta_medals": 0, "clean_ta": 0, "ta_silvers": 0, "ta_golds": 0, "ta_platinums": 0,
                 "clean_good_races": 0,
                 "clean_ring_laps": 0, "ring_5star": 0,
                 "five_star_jobs": 0, "speed_fines": 0,
             },
+            "mission_history": [],
             "log": [
                 f"EIFEL CAREER STARTED // Starter Garage: {chosen_starter['name']} ({chosen_starter['town']}).",
                 "Starting Capital: 18,000 EUR | Level 1 | National C License."
@@ -1307,11 +1387,12 @@ class CareerEconomy:
         self.save.setdefault("active_job", None)
         self.save.setdefault("stats", {"jobs_completed": 0, "cars_delivered": 0, "daily_races": 0, "total_earned": 0.0, "km_driven": 0.0})
         for sk, sv in (
-            ("km_driven", 0.0), ("drive_sec", 0.0), ("ta_medals", 0), ("ta_golds", 0),
+            ("cargo_deliveries", 0), ("km_driven", 0.0), ("drive_sec", 0.0), ("ta_medals", 0), ("ta_golds", 0),
             ("ta_platinums", 0), ("clean_ring_laps", 0), ("ring_5star", 0),
             ("five_star_jobs", 0), ("speed_fines", 0),
         ):
             self.save["stats"].setdefault(sk, sv)
+        self.save.setdefault("mission_history", [])
         # Seed clean TA / race metrics on upgrade from existing track history (never from dispatch job counts!)
         self.save["stats"].setdefault("clean_ta", int(self.save["stats"].get("ta_medals", 0)))
         self.save["stats"].setdefault("ta_silvers", int(self.save["stats"].get("ta_golds", 0)))
@@ -2069,7 +2150,11 @@ class CareerEconomy:
                 rate = float(self.bal("fuel_price_per_liter"))
                 cost = round(delta_fuel * rate, 2)
                 self.save["balance"] = round(self.save["balance"] - cost, 2)
-                self.record_tx(-cost, "Fuel", "fuel")
+                self.record_tx(
+                    -cost, "Fuel", "fuel",
+                    items=[(f"Refuel {delta_fuel:.1f} L @ {rate:.2f} €/L", cost)],
+                    title="FUEL RECEIPT",
+                )
                 self.notify(
                     f"REFUEL BILLED: +{delta_fuel:.1f} L added -> -{cost:.2f} EUR.",
                     "info", True
@@ -2610,7 +2695,7 @@ class CareerEconomy:
                 continue
             total = inv["total"]
             self.save["balance"] = round(self.save["balance"] - total, 2)
-            self.record_tx(-total, "Paintshop", "other", items=inv["items"])
+            self.record_tx(-total, "Paintshop", "other", items=inv["items"], title="PAINTSHOP RECEIPT")
             parts_txt = " + ".join(f"{lbl} ({cost:,}€)" for lbl, cost in inv["items"])
             target_oc["workshop_spend"] = round(target_oc.get("workshop_spend", 0.0) + total, 2)
             if inv.get("paint_id"):
@@ -2838,9 +2923,8 @@ class CareerEconomy:
                             "fine": fine,
                             "count": int(self.save["stats"]["speed_fines"]),
                         }
-                        self.notify(
-                            f"BLITZER! {counted} km/h in {lim} zone (+{over} km/h) at {nearest_cam['name']} -> -{fine} € fine!",
-                            "error", True
+                        self.add_log(
+                            f"BLITZER! {counted} km/h in {lim} zone (+{over} km/h) at {nearest_cam['name']} -> -{fine} € fine!"
                         )
                         self.persist(immediate=True)
                     else:
@@ -3763,8 +3847,10 @@ class CareerEconomy:
                                 ring_dmg_delta = dmg_pct_step
                                 job["ring_dmg_pct"] = min(100.0, round(float(job.get("ring_dmg_pct", 0.0)) + dmg_pct_step, 1))
                                 if job.get("urgency") == "daredevil" and in_active_dropoff:
-                                    c_loss = 25.0
-                                    job["adrenaline"] = max(0.0, round(job.get("adrenaline", 25.0) - c_loss, 1))
+                                    thrill = min(35.0, max(18.0, round(delta_dmg * 120.0 + 18.0, 1)))
+                                    job["adrenaline"] = min(100.0, round(job.get("adrenaline", 25.0) + thrill, 1))
+                                    job["adrenaline_surging"] = True
+                                    c_loss = 0.0
                             vk_txt = " (-50% Full Cover excess)" if vk_cov else ""
                             self.notify(f"CLIENT CAR DAMAGED ({cur_pct:.0f}%): -{deduct:.0f} EUR penalty{vk_txt}! Repair at garage.", "error", True)
                             self.trigger_flash("car", "error")
@@ -3780,9 +3866,12 @@ class CareerEconomy:
                                     job["ring_dmg_pct"] = min(100.0, round(float(job.get("ring_dmg_pct", 0.0)) + dmg_pct_step, 1))
                                     job["car_condition"] = max(0.0, round(100.0 - job["ring_dmg_pct"], 1))
                                 if job.get("kind") in ("taxi", "tf_taxi") and job.get("urgency") == "daredevil":
-                                    c_loss = 25.0
-                                    job["adrenaline"] = max(0.0, round(job.get("adrenaline", 25.0) - c_loss, 1))
-                                    self.trigger_flash("car", "error")
+                                    thrill = min(35.0, max(20.0, round(delta_dmg * 140.0 + 20.0, 1)))
+                                    job["adrenaline"] = min(100.0, round(job.get("adrenaline", 25.0) + thrill, 1))
+                                    job["adrenaline_surging"] = True
+                                    c_loss = 0.0
+                                    self.trigger_flash("thrill", "ok")
+                                    self.notify(f"DAREDEVIL LOVED THAT! Adrenaline +{thrill:.0f}% (watch the car!).", "ok", False)
                                 elif job.get("kind") == "taxi":
                                     if job.get("urgency") == "chauffeur":
                                         c_loss = 38.0
@@ -3834,6 +3923,16 @@ class CareerEconomy:
                     elif not driving_client_car:
                         at_owned_garage = bool(self.current_garage and self.current_garage[0]["id"] in self.save["owned_garages"])
                         rep_cid = active_oc["car_id"] if active_oc else (rental["car_id"] if rental else "")
+                        car_nm = CAR_BY_ID.get(rep_cid, {}).get("name", "Car")
+                        ev_rep = self.evaluate_damage_zones(self.last_damage_vec, rep_cid, at_owned_garage, active_oc)
+                        rep_lines = (
+                            [{"label": f"{z['name']} ({z['pct']:.0f}%)", "amount": f"{z['cost']:,.0f} €" if z["cost"] > 0 else "incl."} for z in ev_rep["zones"]]
+                            if ev_rep else []
+                        )
+                        rep_items = (
+                            [(f"{z['name']} ({z['pct']:.0f}%)", z["cost"]) for z in ev_rep["zones"] if z["cost"] > 0]
+                            if ev_rep else [(f"{car_nm} repair", 0.0)]
+                        )
                         raw_repair = self.calc_repair_cost(rep_cid, repaired_amt, at_owned_garage)
                         sp = self.get_active_sponsor_spec()
                         sp_disc = float(sp["perks"].get("repair_disc", 0.0)) if sp else 0.0
@@ -3845,7 +3944,6 @@ class CareerEconomy:
                         elif c_ins["active"] and c_ins["tier"] == "vollkasko":
                             deduct = self.VOLLKASKO_DEDUCTIBLE
                             if after_sp > deduct:
-                                car_nm = CAR_BY_ID.get(rep_cid, {}).get("name", "Car")
                                 self.pending_repair_choice = {
                                     "ts": now,
                                     "uid": active_oc["uid"] if active_oc else "",
@@ -3854,6 +3952,9 @@ class CareerEconomy:
                                     "deductible": deduct,
                                     "sp_saved": sp_saved,
                                     "sp_name": sp["name"] if sp else "",
+                                    "lines": rep_lines,
+                                    "items": rep_items,
+                                    "tags": ev_rep["tags"] if ev_rep else [],
                                 }
                                 self.notify(
                                     f"GARAGE REPAIR ({after_sp:,.0f} EUR): Choose Full Cover (-{deduct:.0f} EUR · -2 Rating) or Pay Cash to keep Driver Rating!",
@@ -3861,14 +3962,14 @@ class CareerEconomy:
                                 )
                             else:
                                 self.save["balance"] -= after_sp
-                                self.record_tx(-after_sp, "Garage repair", "repairs")
+                                self.record_tx(-after_sp, "Garage repair", "repairs", items=rep_items if sum(a for _, a in rep_items) > 0 else [(f"{car_nm} repair", after_sp)], title="REPAIR RECEIPT")
                                 self.notify(
                                     f"GARAGE REPAIR: -{after_sp:,.0f} EUR (Under {deduct:.0f} EUR deductible — Driver Rating protected!).",
                                     "info", True
                                 )
                         else:
                             self.save["balance"] -= after_sp
-                            self.record_tx(-after_sp, "Garage repair", "repairs")
+                            self.record_tx(-after_sp, "Garage repair", "repairs", items=rep_items if sum(a for _, a in rep_items) > 0 else [(f"{car_nm} repair", after_sp)], title="REPAIR RECEIPT")
                             sp_note = f" ({sp['name']} -{sp_saved:,.0f}€)" if sp_saved > 0 else f" ({c_ins['short_label']} · {cur_pct:.0f}%)"
                             self.notify(f"GARAGE REPAIR: -{after_sp:,.0f} EUR billed{sp_note}.", "amber", True)
                     self.persist(immediate=True)

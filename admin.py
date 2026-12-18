@@ -51,6 +51,7 @@ DEFAULT_BALANCE = {
     "fatigue_drain_per_min": 0.5,
     "test_drive_free_sec": 600.0,
     "flashbacks_per_month": 4,
+    "comfort_drop_mult": 1.6,
     "default_country_limit": 100,
     "offroad_snap_max_m": 22.0,
     "speed_limit_grace_sec": 2.5,

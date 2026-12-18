@@ -52,7 +52,7 @@
     <div id="hud-map-gps" class="map-gps-chip" style="display:none;"></div>
 
     <!-- LIVE EATING / SLEEPING / GARAGE REST PROGRESS CARD -->
-    <div id="hud-recovery-card" class="mission-card" style="display:none;border-left-color:#4ADE80;"></div>
+    <div id="hud-recovery-card" class="mission-card" style="display:none;"></div>
 
     <!-- FREE ROAM IN-GAME AC EVO GPS DESTINATION & REMAINING KM -->
     <div id="hud-gps-card" class="gps-hud-card" style="display:none;"></div>
@@ -242,6 +242,10 @@
           <div id="dispatch-board" class="board-list"></div>
         </div>
         <div id="dispatch-receipt" class="receipt-card" style="display:none;flex-shrink:0;"></div>
+        <div id="dispatch-history-wrap" class="disp-special-wrap" style="display:none;">
+          <div class="disp-sec-hdr">MISSION LOG</div>
+          <div id="dispatch-history" class="disp-hist-list"></div>
+        </div>
       </div>
 
       <div id="dispatch-active" style="display:none;flex-direction:column;gap:8px;flex:1;min-height:0;">
@@ -605,6 +609,18 @@
         <span class="hdr-spacer"></span>
       </div>
       <div class="settings-scroll">
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-weight:700;color:#fff;letter-spacing:0.6px;">CAREER SAVE &amp; DREAMING</span>
+            <span id="lbl-active-slot" class="num" style="color:var(--green-hi);font-weight:700;">DREAMING</span>
+          </div>
+          <div class="set-hint">Return to Dreaming to pause all RP HUD &amp; economy tracking or switch between 3 save slots. You get <strong>4 Dream Tokens</strong> (&ldquo;It Was All a Dream&rdquo;) per calendar month to undo the current session &mdash; tokens automatically reset on the <strong>1st of every month</strong>.</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="xs" style="flex:1;" onclick="pywebview.api.enter_dreaming().then(refreshState)">Return to Dreaming</button>
+            <button class="xs amber" id="btn-flashback" style="flex:1;" onclick="confirmFlashback()">It Was All a Dream (4 left)</button>
+          </div>
+        </div>
+
         <div id="set-conn-card" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;flex-shrink:0;">
           <span style="font-size:12px;font-weight:600;color:#fff;">AC EVO TELEMETRY</span>
           <span id="lbl-set-conn" class="num" style="font-size:12px;color:var(--dim);">Waiting for AC EVO...</span>
@@ -669,18 +685,6 @@
           <div class="slider-row">
             <span class="slider-lbl">Vert</span>
             <input id="rng-safe-y" type="range" min="0" max="300" step="10" value="0" oninput="onSafezoneSlider()">
-          </div>
-        </div>
-
-        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <span style="font-weight:700;color:#fff;letter-spacing:0.6px;">CAREER SAVE &amp; DREAMING</span>
-            <span id="lbl-active-slot" class="num" style="color:var(--green-hi);font-weight:700;">DREAMING</span>
-          </div>
-          <div class="set-hint">Return to Dreaming to pause all RP HUD &amp; economy tracking, switch between 3 save slots, or use a monthly Flashback to revert the current session.</div>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="xs" style="flex:1;" onclick="pywebview.api.enter_dreaming().then(refreshState)">Return to Dreaming</button>
-            <button class="xs amber" id="btn-flashback" style="flex:1;" onclick="confirmFlashback()">It Was All a Dream (4 left)</button>
           </div>
         </div>
 
@@ -858,6 +862,44 @@
       <div class="close-confirm-btns">
         <button class="xs" style="flex:1;padding:8px;" onclick="openCloseConfirm(false)">Cancel</button>
         <button class="red xs" style="flex:1;padding:8px;" onclick="pywebview.api.close_app()">Close App</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AWAKE STATUS ACTION MENU MODAL -->
+  <div id="awake-menu-modal" class="phone-modal" style="display:none;" onclick="openAwakeMenu(false)">
+    <div class="phone-modal-box" onclick="event.stopPropagation()">
+      <div class="phone-modal-hdr">
+        <span class="phone-modal-title" id="awake-menu-title">CAREER ACTIVE</span>
+        <span class="phone-modal-sub" id="awake-menu-sub"></span>
+      </div>
+      <div class="phone-modal-stack">
+        <button class="modal-opt-btn" onclick="awakeActionDream(false)">
+          <span class="modal-opt-lbl">Return to Dreaming</span>
+          <span class="modal-opt-hint">Pause HUD, economy &amp; penalties</span>
+        </button>
+        <button class="modal-opt-btn" onclick="awakeActionDream(true)">
+          <span class="modal-opt-lbl">Change Save Slot</span>
+          <span class="modal-opt-hint">Switch, rename, copy or manage 3 slots</span>
+        </button>
+        <button class="modal-opt-btn amber" id="btn-awake-flashback" onclick="awakeActionFlashback()">
+          <span class="modal-opt-lbl">Use &ldquo;It Was All a Dream&rdquo; Token</span>
+          <span class="modal-opt-hint" id="awake-fb-hint">4 / 4 left &middot; resets on the 1st of the month</span>
+        </button>
+      </div>
+      <button class="xs" style="width:100%;padding:8px;margin-top:2px;" onclick="openAwakeMenu(false)">Cancel</button>
+    </div>
+  </div>
+
+  <!-- REUSABLE IN-PHONE DIALOG MODAL (REPLACES NATIVE confirm/prompt/alert) -->
+  <div id="phone-dialog-modal" class="phone-modal" style="display:none;" onclick="resolvePhoneDialog(null)">
+    <div class="phone-modal-box" onclick="event.stopPropagation()">
+      <div class="phone-modal-title" id="pd-title">CONFIRM</div>
+      <div class="phone-modal-desc" id="pd-msg"></div>
+      <input id="pd-input" type="text" class="pd-input" style="display:none;" onkeydown="if(event.key==='Enter')resolvePhoneDialog(true);if(event.key==='Escape')resolvePhoneDialog(null);">
+      <div class="close-confirm-btns" style="margin-top:4px;">
+        <button id="pd-cancel" class="xs" style="flex:1;padding:8px;" onclick="resolvePhoneDialog(null)">Cancel</button>
+        <button id="pd-ok" class="xs green" style="flex:1;padding:8px;" onclick="resolvePhoneDialog(true)">Confirm</button>
       </div>
     </div>
   </div>

@@ -11,10 +11,62 @@ import urllib.request
 
 from catalog_data import CAR_BY_ID, CAR_CATALOG, CARGO_RANK, EIFEL_SPRINT_ROUTES, LICENSE_ORDER, TIME_TRIAL_ROUTES
 from economy import CareerEconomy, ROAD_ROUTER, btg_at_gantry, btg_crossed_bridge, compute_level_from_xp, format_mmss, format_variant_trim, pick_random_variant_trim
-from paths import data_path
+from paths import bundle_path, data_path
 from telemetry import TelemetryState
 
 ACEVO_RACES_CACHE_FILE = data_path("acevo_races_cache.json")
+RP_DATA_FILE = bundle_path("eifel_rp_data.json")
+_RP_DATA_CACHE = {"mtime": 0.0, "data": None}
+_DEFAULT_NAMES = [
+    "Lukas M.", "Jonas K.", "Leon W.", "Felix S.", "Hannah M.", "Emma K.",
+    "Mia S.", "Sofia B.", "Marco R.", "Claire D.", "Oliver T.", "Kenji T.",
+]
+_DEFAULT_CARGO = [
+    {"name": "Fresh Espresso Beans", "size": "small", "fragile": False, "venues": ["Restaurant", "Hotel"]},
+    {"name": "Hot Tomato Soup Crates", "size": "small", "fragile": True, "venues": ["Restaurant", "Hotel"]},
+    {"name": "Signed Race Documents", "size": "small", "fragile": False, "venues": ["Meeting Point", "POI"]},
+    {"name": "Glass Trophy Cases", "size": "small", "fragile": True, "venues": ["POI", "Hotel"]},
+    {"name": "Ceramic Brake Rotors", "size": "medium", "fragile": True, "venues": ["Garage", "POI"]},
+    {"name": "Semi-Slick Tyre Set", "size": "large", "fragile": False, "venues": ["Garage"]},
+]
+
+
+def _load_rp_data() -> dict:
+    try:
+        mt = os.path.getmtime(RP_DATA_FILE) if os.path.exists(RP_DATA_FILE) else 0.0
+        if _RP_DATA_CACHE["data"] is not None and mt == _RP_DATA_CACHE["mtime"]:
+            return _RP_DATA_CACHE["data"]
+        if os.path.exists(RP_DATA_FILE):
+            with open(RP_DATA_FILE, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict):
+                _RP_DATA_CACHE["mtime"] = mt
+                _RP_DATA_CACHE["data"] = d
+                return d
+    except Exception:
+        pass
+    return {"people_names": _DEFAULT_NAMES, "cargo_items": _DEFAULT_CARGO}
+
+
+def _pick_person_name() -> str:
+    names = _load_rp_data().get("people_names") or _DEFAULT_NAMES
+    valid = [str(n).strip() for n in names if str(n).strip()]
+    return random.choice(valid or _DEFAULT_NAMES)
+
+
+def _pick_cargo_item(fragile: bool, origin_type: str, dest_type: str, eff_rank: int) -> str:
+    items = _load_rp_data().get("cargo_items") or _DEFAULT_CARGO
+    valid = [it for it in items if isinstance(it, dict) and it.get("name")]
+    if not valid:
+        return "Fragile Glassware" if fragile else "Express Parcel"
+    by_frag = [it for it in valid if bool(it.get("fragile")) == bool(fragile)] or valid
+    v_types = {origin_type, dest_type}
+    by_venue = [it for it in by_frag if any(v in v_types for v in (it.get("venues") or []))]
+    pool = by_venue or by_frag
+    size_pref = "large" if eff_rank >= 3 else ("medium" if eff_rank == 2 else "small")
+    by_size = [it for it in pool if str(it.get("size", "")).lower() == size_pref]
+    chosen = random.choice(by_size or pool)
+    return str(chosen["name"])
 
 
 def _norm_car_tokens(text: str) -> tuple[set[str], str]:
@@ -241,19 +293,24 @@ TAXI_TIERS = {
     "regular":   {"label": "REGULAR",   "weight": 32, "pay_mult": 1.00, "sec_per_km": 105, "buffer_sec": 110, "integrity": True,  "strict_speed": False},
     "chauffeur": {"label": "STRICT",    "weight": 34, "pay_mult": 1.50, "sec_per_km": 122, "buffer_sec": 135, "integrity": True,  "strict_speed": True},
     "daredevil": {"label": "DAREDEVIL", "weight": 20, "pay_mult": 1.50, "sec_per_km": 105, "buffer_sec": 110, "integrity": False, "strict_speed": False},
-    "hurry":     {"label": "URGENT",    "weight": 14, "pay_mult": 1.25, "sec_per_km": 72,  "buffer_sec": 65,  "integrity": False, "strict_speed": False},
+    "hurry":     {"label": "URGENT",    "weight": 14, "pay_mult": 1.25, "sec_per_km": 60,  "buffer_sec": 50,  "integrity": False, "strict_speed": False},
 }
 
 FREIGHT_TIERS = {
     "regular": {"label": "REGULAR", "weight": 60, "pay_mult": 1.00, "sec_per_km": 105, "buffer_sec": 110, "integrity": False},
     "fragile": {"label": "FRAGILE", "weight": 20, "pay_mult": 1.50, "sec_per_km": 120, "buffer_sec": 130, "integrity": True},
-    "express": {"label": "URGENT",  "weight": 20, "pay_mult": 1.25, "sec_per_km": 72,  "buffer_sec": 65,  "integrity": False},
+    "express": {"label": "URGENT",  "weight": 20, "pay_mult": 1.25, "sec_per_km": 60,  "buffer_sec": 50,  "integrity": False},
 }
 
 DELIVERY_TIERS = {
     "regular": {"label": "REGULAR", "weight": 75, "pay_mult": 1.00, "sec_per_km": 110, "buffer_sec": 140, "integrity": False},
-    "hurry":   {"label": "URGENT",  "weight": 25, "pay_mult": 1.25, "sec_per_km": 78,  "buffer_sec": 90,  "integrity": False},
+    "hurry":   {"label": "URGENT",  "weight": 25, "pay_mult": 1.25, "sec_per_km": 66,  "buffer_sec": 72,  "integrity": False},
 }
+
+URGENT_MIN_LEVEL = 3
+URGENT_MIN_RATING = 4.0
+TAXI_MIN_LEVEL = 2
+TAXI_MIN_CARGO = 10
 
 TF_TAXI_TIERS = {
     "sightseeing": {"label": "SIGHTSEEING", "weight": 50, "pay_mult": 1.00, "integrity": False},
@@ -418,9 +475,16 @@ class DispatchManager:
         is_f1 = cat.get("race_class", "").lower() == "f1"
         return veh, lvl, c_rank, seats, price, is_f1
 
+    def _is_urgent_unlocked(self) -> bool:
+        _, lvl, _, _, _, _ = self._car_spec_ctx()
+        return lvl >= URGENT_MIN_LEVEL and self.eco.get_driver_rating() >= URGENT_MIN_RATING
+
     def _evaluate_offer(self, offer: dict) -> tuple[bool, str]:
         veh, lvl, c_rank, seats, price, is_f1 = self._car_spec_ctx()
-        reqs = offer.get("reqs") or {}
+        reqs = dict(offer.get("reqs") or {})
+        if offer.get("urgency") in ("hurry", "express"):
+            reqs["min_level"] = max(int(reqs.get("min_level", 1)), URGENT_MIN_LEVEL)
+            reqs["min_rating_gte"] = max(float(reqs.get("min_rating_gte", 0.0)), URGENT_MIN_RATING)
         missing = []
         req_lvl = int(reqs.get("min_level", 1))
         if lvl < req_lvl:
@@ -448,6 +512,9 @@ class DispatchManager:
         req_rating = float(reqs.get("min_rating", 0.0))
         if req_rating > 0.0 and self.eco.get_driver_rating() <= req_rating:
             missing.append(f"★ > {req_rating:.1f}")
+        req_rating_gte = float(reqs.get("min_rating_gte", 0.0))
+        if req_rating_gte > 0.0 and self.eco.get_driver_rating() < req_rating_gte:
+            missing.append(f"★ ≥ {req_rating_gte:.1f}")
         if reqs.get("require_undamaged", False) and veh and float(veh.get("damage_pct", 0.0)) >= 1.0:
             missing.append("REPAIR CAR (0% DMG)")
         # Road insurance check for own-car road contracts (Liability/Full Cover required; track-only cars exempt)
@@ -541,6 +608,10 @@ class DispatchManager:
         )
         if urgency not in tier_table:
             keys = list(tier_table.keys())
+            if not self._is_urgent_unlocked():
+                filtered = [k for k in keys if k not in ("hurry", "express")]
+                if filtered:
+                    keys = filtered
             weights = [tier_table[k]["weight"] for k in keys]
             urgency = random.choices(keys, weights=weights, k=1)[0]
         urg = tier_table[urgency]
@@ -686,11 +757,12 @@ class DispatchManager:
             gross = _calc_job_pay(b_fee, ring_rate_km, 20.8, urg["pay_mult"], rare_mult)
             xp_gain = round((105 + pax * 15) * urg["pay_mult"] * (1.4 if is_rare else 1.0))
             pax_lbl = "1 Pax" if pax == 1 else f"{pax} Pax"
+            pax_name = _pick_person_name()
             job = {
                 "id": f"tftaxi_{int(time.time())}", "kind": "tf_taxi",
                 "urgency": urgency, "urgency_label": urg["label"],
-                "type": f"[TF {urg['label']}] Ring Taxi ({pax_lbl})",
-                "item_name": f"Ring Taxi ({pax_lbl})", "pax": pax,
+                "type": f"[TF {urg['label']}] {pax_name} · Ring Taxi ({pax_lbl})",
+                "item_name": f"{pax_name} · Ring Taxi ({pax_lbl})", "passenger_name": pax_name, "pax": pax,
                 "car_id": veh["car_id"] if veh else "unknown",
                 "origin_name": tf_zone["name"], "origin_x": tf_zone["x"], "origin_z": tf_zone["z"],
                 "dest_name": "Touristenfahrten Exit", "dest_x": tf_zone["x"], "dest_z": tf_zone["z"],
@@ -737,13 +809,15 @@ class DispatchManager:
                     reqs["require_undamaged"] = True
                     reqs["min_rating"] = PREMIUM_MIN_RATING
                 if is_rare:
-                    item_name = "Executive Motorsport VIP"
+                    role_name = "Executive Motorsport VIP"
                 elif urgency == "chauffeur":
-                    item_name = "VIP Strict Client" if is_vip else "Strict Passenger"
+                    role_name = "VIP Strict Client" if is_vip else "Strict Passenger"
                 elif urgency == "daredevil":
-                    item_name = "VIP Thrill Seeker" if is_vip else "Daredevil Passenger"
+                    role_name = "VIP Thrill Seeker" if is_vip else "Daredevil Passenger"
                 else:
-                    item_name = "VIP Shuttle" if is_vip else ("Urgent Taxi" if urgency == "hurry" else "Regular Taxi")
+                    role_name = "VIP Shuttle" if is_vip else ("Urgent Taxi" if urgency == "hurry" else "Regular Taxi")
+                pax_name = _pick_person_name()
+                item_name = f"{pax_name} · {role_name}"
                 b_fee, b_rate = JOB_RATES["vip_taxi" if is_vip else "taxi"]
                 gross = _calc_job_pay(b_fee, b_rate, dist_km, urg["pay_mult"], rare_mult)
                 xp_gain = round(((55 if is_vip else 36) + dist_km * 3) * urg["pay_mult"] * (1.4 if is_rare else 1.0))
@@ -769,14 +843,15 @@ class DispatchManager:
                     reqs["require_undamaged"] = True
                 if eff_rank >= 3 or high_pay or is_rare:
                     reqs["min_rating"] = PREMIUM_MIN_RATING
+                cargo_label = _pick_cargo_item(urgency == "fragile", origin.get("type", ""), dest.get("type", ""), eff_rank)
                 if eff_rank >= 3:
-                    item_name, xp_b = ("VIP Race Team Equipment" if is_rare else "Heavy Paddock Cargo"), 125
+                    item_name, xp_b = (f"VIP {cargo_label}" if is_rare else cargo_label), 125
                     base_p, per_k = JOB_RATES["freight_3"]
                 elif eff_rank == 2:
-                    item_name, xp_b = ("Carbon Aero Spare Parts" if is_rare else "Motorsport Parts Express"), 90
+                    item_name, xp_b = (f"Express {cargo_label}" if is_rare else cargo_label), 90
                     base_p, per_k = JOB_RATES["freight_2"]
                 else:
-                    item_name, xp_b = "Food & Catering Delivery", 65
+                    item_name, xp_b = cargo_label, 65
                     base_p, per_k = JOB_RATES["freight_1"]
                 gross = _calc_job_pay(base_p, per_k, dist_km, urg["pay_mult"], rare_mult)
                 xp_gain = round((xp_b * 0.5 + dist_km * 3) * urg["pay_mult"] * (1.4 if is_rare else 1.0))
@@ -841,8 +916,13 @@ class DispatchManager:
         rating_ok = rating > PREMIUM_MIN_RATING
         ins_ok, ins_reason = self.eco.is_active_car_road_insured()
 
-        # 1. TAXI SHIFT (Basic Taxi / Comfort Taxi / VIP Shuttle [GOLD])
+        # 1. TAXI SHIFT (Basic Taxi / Comfort Taxi / VIP Shuttle [GOLD]) — requires Level 2 + 10 Cargo Deliveries
+        cargo_done = int(self.eco.save.get("stats", {}).get("cargo_deliveries", 0))
         taxi_locks = []
+        if lvl < TAXI_MIN_LEVEL:
+            taxi_locks.append(f"Need Lvl {TAXI_MIN_LEVEL}")
+        if cargo_done < TAXI_MIN_CARGO:
+            taxi_locks.append(f"Need {cargo_done}/{TAXI_MIN_CARGO} Cargo")
         if not veh:
             taxi_locks.append("Need Car")
         elif seats < 2:
@@ -852,7 +932,7 @@ class DispatchManager:
         taxi_elig = len(taxi_locks) == 0
         if not taxi_elig:
             taxi_tier, taxi_max = taxi_locks[0], False
-            taxi_stats = "2+ Seats · Valid Road Insurance"
+            taxi_stats = f"Lvl {TAXI_MIN_LEVEL}+ · {TAXI_MIN_CARGO} Cargo · 2+ Seats"
         elif car_price >= VIP_MIN_PRICE and seats >= 4 and rating_ok and not car_damaged and not oil_overdue:
             taxi_tier, taxi_max = "VIP Shuttle", True
             taxi_stats = "~90 €/km · +25% Max Streak · VIP Rates"
@@ -963,7 +1043,7 @@ class DispatchManager:
         forced_u = None
         if car_damaged:
             if kind == "taxi":
-                forced_u = random.choice(["regular", "hurry"])
+                forced_u = random.choice(["regular", "hurry"] if self._is_urgent_unlocked() else ["regular"])
             elif kind == "freight":
                 forced_u = "regular"
         offer = self._build_offer(kind, player_coords, urgency=forced_u, high_pay=False, is_rare=False)
@@ -1300,32 +1380,38 @@ class DispatchManager:
             gain = 0.0
             is_ring_dd = job.get("kind") in ("tf_taxi", "tf_client_car")
             if is_ring_dd:
-                # Circuit-tuned Nordschleife Daredevil: requires genuine track speed (>175 km/h) & high cornering/braking Gs
-                if tel.speed_kmh > 175.0:
-                    gain += ((tel.speed_kmh - 175.0) / 45.0) * 1.15 * dt
-                if lat_g > 0.85:
-                    gain += (lat_g - 0.85) * 6.5 * dt
-                if lon_g > 0.72:
-                    gain += (lon_g - 0.72) * 5.0 * dt
-                if decel_spike > 26.0:
-                    gain += min(2.6, (decel_spike - 26.0) * 0.16) * dt
-                max_gain_s = 7.0
-                cool_fast, cool_slow, fast_spd = 0.35, 0.75, 135.0
-            else:
-                # Street-tuned Eifel Daredevil: demands genuinely spirited driving, builds gradually, cools down slowly
-                if tel.speed_kmh > 115.0:
-                    gain += ((tel.speed_kmh - 115.0) / 40.0) * 0.95 * dt
-                if lat_g > 0.68:
-                    gain += (lat_g - 0.68) * 5.2 * dt
+                # Circuit-tuned Nordschleife Daredevil: thrilled by high speed, hard cornering/braking & drifts
+                if tel.speed_kmh > 160.0:
+                    gain += ((tel.speed_kmh - 160.0) / 40.0) * 1.65 * dt
+                if lat_g > 0.72:
+                    gain += (lat_g - 0.72) * 10.5 * dt
                 if lon_g > 0.62:
-                    gain += (lon_g - 0.62) * 4.2 * dt
-                if decel_spike > 20.0:
-                    gain += min(1.8, (decel_spike - 20.0) * 0.14) * dt
+                    gain += (lon_g - 0.62) * 7.8 * dt
+                if decel_spike > 22.0:
+                    gain += min(4.0, (decel_spike - 22.0) * 0.24) * dt
+                # Drift / powerslide excitement bonus
+                if lat_g >= 0.65 and tel.speed_kmh >= 60.0 and tel.gas >= 0.45:
+                    gain += 4.2 * dt
+                max_gain_s = 12.0
+                cool_fast, cool_slow, fast_spd = 0.28, 0.62, 130.0
+            else:
+                # Street-tuned Eifel Daredevil: gets very excited on high G-forces, drifts & spirited speed
+                if tel.speed_kmh > 100.0:
+                    gain += ((tel.speed_kmh - 100.0) / 36.0) * 1.45 * dt
+                if lat_g > 0.55:
+                    gain += (lat_g - 0.55) * 8.8 * dt
+                if lon_g > 0.52:
+                    gain += (lon_g - 0.52) * 6.8 * dt
+                if decel_spike > 18.0:
+                    gain += min(3.0, (decel_spike - 18.0) * 0.22) * dt
+                # Drift / powerslide excitement bonus
+                if lat_g >= 0.55 and tel.speed_kmh >= 45.0 and tel.gas >= 0.40:
+                    gain += 3.8 * dt
                 lim = self.eco.current_speed_limit
-                if lim > 0 and tel.speed_kmh > lim + 30.0:
-                    gain += 0.55 * dt
-                max_gain_s = 5.0
-                cool_fast, cool_slow, fast_spd = 0.10, 0.24, 90.0
+                if lim > 0 and tel.speed_kmh > lim + 25.0:
+                    gain += 0.90 * dt
+                max_gain_s = 9.5
+                cool_fast, cool_slow, fast_spd = 0.08, 0.20, 85.0
 
             cur_adr = float(job.get("adrenaline", 25.0))
             if gain >= 0.35 * dt:
@@ -1378,7 +1464,8 @@ class DispatchManager:
 
             jerky_warning = peak_g > (g_lim - 0.05)
             excess_g = max(0.0, peak_g - g_lim)
-            raw_smooth_drain = min(excess_g * 5.0 * dt, 2.0 * dt)
+            c_mult = max(0.5, float(self.eco.bal("comfort_drop_mult") or 1.6))
+            raw_smooth_drain = min(excess_g * 5.0 * c_mult * dt, 2.0 * c_mult * dt)
 
             # Brief 0.8s pre-penalty warning window on jerky inputs so brief taps warn BEFORE penalizing
             jerky_sec = float(job.get("jerky_sec", 0.0))
@@ -1416,7 +1503,7 @@ class DispatchManager:
                             )
                     else:
                         overspeed = max(1.0, tel.speed_kmh - strict_max)
-                        speed_drain = min(2.8 * dt, (1.1 + overspeed * 0.13) * dt)
+                        speed_drain = min(2.8 * c_mult * dt, (1.1 + overspeed * 0.13) * c_mult * dt)
                         if now - self.eco._last_speed_warn_ts >= 5.5:
                             self.eco._last_speed_warn_ts = now
                             self.eco.notify(
@@ -1438,7 +1525,7 @@ class DispatchManager:
                             )
                     else:
                         overspeed = max(1.0, tel.speed_kmh - reg_max)
-                        speed_drain = min(2.0 * dt, (0.85 + overspeed * 0.08) * dt)
+                        speed_drain = min(2.0 * c_mult * dt, (0.85 + overspeed * 0.08) * c_mult * dt)
                         if now - self.eco._last_speed_warn_ts >= 5.5:
                             self.eco._last_speed_warn_ts = now
                             self.eco.notify(
@@ -1705,6 +1792,8 @@ class DispatchManager:
             self.eco.save["stats"]["cars_delivered"] = self.eco.save["stats"].get("cars_delivered", 0) + 1
         else:
             self.eco.save["stats"]["jobs_completed"] += 1
+            if job.get("kind") == "freight":
+                self.eco.save["stats"]["cargo_deliveries"] = int(self.eco.save["stats"].get("cargo_deliveries", 0)) + 1
         if stars == 5:
             self.eco.save["stats"]["five_star_jobs"] = int(self.eco.save["stats"].get("five_star_jobs", 0)) + 1
         self.eco.session_jobs = int(getattr(self.eco, "session_jobs", 0)) + 1
@@ -1757,6 +1846,18 @@ class DispatchManager:
             "xp": xp_earned
         }
         self.eco.last_receipt = receipt
+        mh = self.eco.save.setdefault("mission_history", [])
+        mh.insert(0, {
+            "ts": round(time.time(), 1),
+            "date": time.strftime("%Y-%m-%d"),
+            "kind": job.get("kind", "job"),
+            "title": job.get("item_name") or job.get("type", "Job"),
+            "route": f"{job.get('origin_name', '')} → {job.get('dest_name', '')}",
+            "payout": round(float(net_pay), 2),
+            "stars": stars,
+            "status": "done",
+        })
+        del mh[25:]
 
         star_str = "★" * stars + "☆" * (5 - stars)
         tip_total = round(speed_tip + comfort_tip, 2)

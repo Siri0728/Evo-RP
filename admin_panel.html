@@ -54,7 +54,6 @@
   /* Topbar */
   #topbar {
     height: var(--topbar-h); background: var(--panel);
-    border-top: 3px solid var(--red);
     display: flex; align-items: center; gap: 10px;
     padding: 0 16px; user-select: none;
   }
@@ -179,7 +178,7 @@
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
   .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
   .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-  .kpi { background: var(--card); border-left: 3px solid var(--red); border-radius: 3px; padding: 14px 16px; }
+  .kpi { background: var(--card); border-radius: 3px; padding: 14px 16px; }
   .kpi-val { font-size: 28px; font-weight: 700; color: #fff; line-height: 1.05; font-variant-numeric: tabular-nums; }
   .kpi-lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 3px; }
   .check-row { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sub); margin-top: 4px; cursor: pointer; }
@@ -247,10 +246,19 @@
   }
   #var-modal.show { display: flex; }
   .var-box {
-    background: var(--panel); border-top: 3px solid var(--red); border-radius: 4px;
+    background: var(--panel); border-radius: 4px;
     width: 100%; max-width: 720px; max-height: 85vh; display: flex; flex-direction: column;
     padding: 16px; gap: 12px; overflow-y: auto;
   }
+  .car-sub-row td { background: #100F14 !important; padding: 10px 14px 14px 28px !important; }
+  .var-card { background: var(--card); border-radius: 3px; padding: 10px 12px; margin-bottom: 8px; }
+  .var-hdr { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .var-hdr input[type="text"] { width: 200px; font-weight: 700; }
+  .var-hdr input[type="number"] { width: 78px; }
+  .var-pill { background: var(--card-hi); padding: 2px 8px; border-radius: 2px; font-size: 12.5px; font-weight: 700; color: var(--green-hi); font-variant-numeric: tabular-nums; }
+  .trim-tbl { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .trim-tbl th { font-size: 11px; color: var(--muted); text-transform: uppercase; text-align: left; padding: 4px 6px; background: var(--bg); }
+  .trim-tbl td { padding: 4px 6px; border-top: 1px solid rgba(255,255,255,0.03); }
 
   /* Map */
   #map-wrap { flex: 1; position: relative; background: #080709; }
@@ -262,7 +270,7 @@
   #statusbar {
     position: absolute; bottom: 12px; left: 12px; z-index: 1000;
     background: rgba(18, 17, 22, 0.90); backdrop-filter: blur(6px);
-    border-left: 3px solid var(--red); border-radius: 3px;
+    border-radius: 3px;
     padding: 5px 12px; font-size: 13px; font-weight: 600; color: var(--text);
     display: flex; align-items: center; gap: 14px;
     font-variant-numeric: tabular-nums; pointer-events: none;
@@ -579,7 +587,8 @@
     { key: "hunger_drain_per_min",      group: "economy", label: "Hunger Drain (3:1)",       unit: "%/min", step: 0.1,  min: 0, desc: "Nutrition depletion rate while actively driving (1.5 ≈ 67 min)." },
     { key: "fatigue_drain_per_min",     group: "economy", label: "Sleep / Energy Drain",     unit: "%/min", step: 0.1,  min: 0, desc: "Energy depletion rate while actively driving (0.5 ≈ 3.3 hrs)." },
     { key: "test_drive_free_sec",       group: "economy", label: "Free Test Drive Duration", unit: "sec",   step: 60,   min: 0, desc: "Free trial before unowned car rental billing begins (600 = 10 min)." },
-    { key: "flashbacks_per_month",      group: "economy", label: "Monthly Flashbacks",       unit: "/mo",   step: 1,    min: 0, desc: "'It Was All a Dream' session reverts per calendar month." },
+    { key: "flashbacks_per_month",      group: "economy", label: "Monthly Dream Tokens",     unit: "/mo",   step: 1,    min: 0, desc: "'It Was All a Dream' session reverts (resets on the 1st of every month)." },
+    { key: "comfort_drop_mult",         group: "economy", label: "Comfort Drop Multiplier",  unit: "x",     step: 0.1,  min: 0.5, desc: "How fast passenger comfort & fragile cargo integrity drops on harsh driving." },
     { key: "default_country_limit",     group: "speed",   label: "Default Country Limit",    unit: "km/h",  step: 10,   min: 30, desc: "Fallback speed limit outside mapped/legacy zones." },
     { key: "offroad_snap_max_m",        group: "speed",   label: "Off-Road Hide Distance",   unit: "m",     step: 1,    min: 5, desc: "Hide speed sign when farther than this from any road edge." },
     { key: "speed_limit_grace_sec",     group: "speed",   label: "Limit Drop Grace",         unit: "sec",   step: 0.5,  min: 0, desc: "Braking grace window before speeding triggers on a lower limit." },
@@ -1041,11 +1050,27 @@
     markDirty("locations", 1); renderMarkers(); renderPoiTable(); showToast("Added New POI");
   };
 
-  // ---- CARS TABLE ----
+  // ---- CARS TABLE WITH EXPANDABLE VARIANT & TRIM SUB-SECTIONS ----
   let editingVarCarId = null;
+  const expandedCars = new Set();
+  function ensureCarVarObj(car) {
+    if (!state.carVariants[car.id] || !Array.isArray(state.carVariants[car.id].variants)) {
+      const baseTrims = (car.trims && car.trims.length)
+        ? car.trims.map((tn, idx) => ({ name: String(tn), mult: Number((1.0 + idx * 0.05).toFixed(2)) }))
+        : [{ name: "Standard", mult: 1.0 }];
+      state.carVariants[car.id] = { ks_id: "", variants: [{ name: "Standard", mult: 1.0, trims: baseTrims }] };
+    }
+    return state.carVariants[car.id];
+  }
   function renderCarTable() {
     const q = (document.getElementById("car-q").value || "").trim().toLowerCase();
     const leg = document.getElementById("car-legal").value;
+    const tb = document.getElementById("car-tbody");
+    if (!state.cars || state.cars.length === 0) {
+      document.getElementById("car-tbl-cnt").textContent = "0 cars";
+      tb.innerHTML = `<tr><td colspan="9" style="padding:20px;text-align:center;color:var(--gold);">No cars returned by backend. Please restart <code>python admin.py</code> and refresh this page.</td></tr>`;
+      return;
+    }
     const rows = state.cars.filter(c => {
       if (leg === "legal" && !c.legal) return false;
       if (leg === "track" && c.legal) return false;
@@ -1053,11 +1078,13 @@
       return true;
     });
     document.getElementById("car-tbl-cnt").textContent = `${rows.length} / ${state.cars.length} cars`;
-    const tb = document.getElementById("car-tbody");
-    tb.innerHTML = rows.map(c => {
-      const vcnt = (state.carVariants[c.id]?.variants || []).length;
-      return `<tr data-cid="${esc(c.id)}">
-        <td style="font-weight:700;color:#fff;">${esc(c.name)}</td>
+    const htmlParts = [];
+    for (const c of rows) {
+      const cv = ensureCarVarObj(c);
+      const vcnt = cv.variants.length;
+      const isOpen = expandedCars.has(c.id);
+      htmlParts.push(`<tr data-cid="${esc(c.id)}">
+        <td style="font-weight:700;color:#fff;cursor:pointer;" data-ctog="${esc(c.id)}">${isOpen ? "▾" : "▸"} ${esc(c.name)}</td>
         <td style="color:var(--muted);">${esc(c.cat||"")}</td>
         <td><input type="number" step="500" data-cf="price" value="${c.price}"/></td>
         <td><input type="number" step="1" data-cf="rent" value="${c.rent}"/></td>
@@ -1065,10 +1092,60 @@
         <td><input type="number" step="1" min="1" max="8" data-cf="seats" value="${c.seats}"/></td>
         <td style="text-align:center;"><input type="checkbox" data-cf="legal" ${c.legal?"checked":""}/></td>
         <td><select data-cf="race_class">${["none","gt4_tcr","cup_gt2","gt3","f1"].map(x=>`<option ${x===(c.race_class||"none")?"selected":""}>${x}</option>`).join("")}</select></td>
-        <td><button class="btn sm" data-cvar="${esc(c.id)}">Edit (${vcnt})</button></td>
-      </tr>`;
-    }).join("");
-    tb.querySelectorAll("tr").forEach(tr => {
+        <td style="white-space:nowrap;">
+          <button class="btn sm" data-ctog="${esc(c.id)}">${isOpen ? "Hide" : "Show"} (${vcnt})</button>
+          <button class="btn sm" data-cvar="${esc(c.id)}" title="Edit raw JSON">JSON</button>
+        </td>
+      </tr>`);
+      if (isOpen) {
+        const varCards = cv.variants.map((v, vi) => {
+          const vm = Number(v.mult || 1.0);
+          const vPrice = Math.round(c.price * vm);
+          const vRent = Math.max(1, Math.round(c.rent * vm));
+          const trims = Array.isArray(v.trims) ? v.trims : [];
+          const trimRows = trims.map((t, ti) => {
+            const tm = Number(t.mult || 1.0);
+            const tPrice = Math.round(c.price * vm * tm);
+            const tRent = Math.max(1, Math.round(c.rent * vm * tm));
+            return `<tr>
+              <td><input type="text" data-tf="name" data-cid="${esc(c.id)}" data-vi="${vi}" data-ti="${ti}" value="${esc(t.name)}"/></td>
+              <td class="sm-col"><input type="number" step="0.01" min="0.1" data-tf="mult" data-cid="${esc(c.id)}" data-vi="${vi}" data-ti="${ti}" value="${tm}"/></td>
+              <td class="num-col"><span style="color:var(--green-hi);font-weight:700;">${tPrice.toLocaleString()} €</span></td>
+              <td class="sm-col"><span style="color:var(--gold);font-weight:600;">${tRent} €/m</span></td>
+              <td style="color:var(--muted);">${esc(c.cargo)} · ${c.seats}s · ${c.legal ? "Legal" : "Track"}</td>
+              <td class="sm-col"><button class="btn sm danger" data-tdel="${esc(c.id)}" data-vi="${vi}" data-ti="${ti}">Del</button></td>
+            </tr>`;
+          }).join("");
+          return `<div class="var-card">
+            <div class="var-hdr">
+              <span style="color:var(--muted);font-weight:700;font-size:12px;">VARIANT ${vi + 1}</span>
+              <input type="text" data-vf="name" data-cid="${esc(c.id)}" data-vi="${vi}" value="${esc(v.name)}"/>
+              <span style="color:var(--muted);font-size:12px;">Mult:</span>
+              <input type="number" step="0.01" min="0.1" data-vf="mult" data-cid="${esc(c.id)}" data-vi="${vi}" value="${vm}"/>
+              <span class="var-pill">${vPrice.toLocaleString()} €</span>
+              <span class="var-pill" style="color:var(--gold);">${vRent} €/min</span>
+              <span class="spacer"></span>
+              <button class="btn sm ok" data-tadd="${esc(c.id)}" data-vi="${vi}">+ Trim</button>
+              <button class="btn sm danger" data-vdel="${esc(c.id)}" data-vi="${vi}">Del Variant</button>
+            </div>
+            <table class="trim-tbl">
+              <thead><tr><th>Trim</th><th>Mult</th><th>Total Price</th><th>Rent/min</th><th>Specs</th><th></th></tr></thead>
+              <tbody>${trimRows || '<tr><td colspan="6" style="color:var(--muted);">No trims</td></tr>'}</tbody>
+            </table>
+          </div>`;
+        }).join("");
+        htmlParts.push(`<tr class="car-sub-row"><td colspan="9">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <span style="font-size:12.5px;color:var(--muted);font-weight:700;">KS ID: <code style="color:#fff;">${esc(cv.ks_id || "—")}</code> · Individual Variant &amp; Trim Pricing</span>
+            <button class="btn sm ok" data-vadd="${esc(c.id)}">+ Add Variant</button>
+          </div>
+          ${varCards}
+        </td></tr>`);
+      }
+    }
+    tb.innerHTML = htmlParts.join("");
+
+    tb.querySelectorAll("tr[data-cid]").forEach(tr => {
       const cid = tr.dataset.cid, car = state.cars.find(x => x.id === cid);
       tr.querySelectorAll("[data-cf]").forEach(inp => inp.onchange = () => {
         const f = inp.dataset.cf;
@@ -1077,14 +1154,48 @@
         if (!state.carOverrides[cid]) state.carOverrides[cid] = {};
         state.carOverrides[cid][f] = val;
         markDirty("cars_override", 1);
+        if (expandedCars.has(cid)) renderCarTable();
       });
-      tr.querySelector("[data-cvar]").onclick = () => {
-        editingVarCarId = cid;
-        document.getElementById("var-title").textContent = `${car.name} — Variants & Trims`;
-        const cur = state.carVariants[cid] || { ks_id: "", variants: [{ name: "Standard", mult: 1.0, trims: [{ name: "Standard", mult: 1.0 }] }] };
-        document.getElementById("var-json").value = JSON.stringify(cur, null, 2);
-        document.getElementById("var-modal").classList.add("show");
-      };
+    });
+    tb.querySelectorAll("[data-ctog]").forEach(el => el.onclick = () => {
+      const cid = el.dataset.ctog;
+      if (expandedCars.has(cid)) expandedCars.delete(cid); else expandedCars.add(cid);
+      renderCarTable();
+    });
+    tb.querySelectorAll("[data-cvar]").forEach(el => el.onclick = () => {
+      const cid = el.dataset.cvar, car = state.cars.find(x => x.id === cid);
+      editingVarCarId = cid;
+      document.getElementById("var-title").textContent = `${car.name} — Raw Variants JSON`;
+      document.getElementById("var-json").value = JSON.stringify(ensureCarVarObj(car), null, 2);
+      document.getElementById("var-modal").classList.add("show");
+    });
+    tb.querySelectorAll("[data-vf]").forEach(inp => inp.onchange = () => {
+      const v = state.carVariants[inp.dataset.cid].variants[parseInt(inp.dataset.vi,10)];
+      v[inp.dataset.vf] = inp.type === "number" ? (parseFloat(inp.value)||1.0) : inp.value;
+      markDirty("car_variants", 1); renderCarTable();
+    });
+    tb.querySelectorAll("[data-tf]").forEach(inp => inp.onchange = () => {
+      const t = state.carVariants[inp.dataset.cid].variants[parseInt(inp.dataset.vi,10)].trims[parseInt(inp.dataset.ti,10)];
+      t[inp.dataset.tf] = inp.type === "number" ? (parseFloat(inp.value)||1.0) : inp.value;
+      markDirty("car_variants", 1); renderCarTable();
+    });
+    tb.querySelectorAll("[data-vadd]").forEach(b => b.onclick = () => {
+      state.carVariants[b.dataset.vadd].variants.push({ name: "New Variant", mult: 1.05, trims: [{ name: "Standard", mult: 1.0 }] });
+      markDirty("car_variants", 1); renderCarTable();
+    });
+    tb.querySelectorAll("[data-vdel]").forEach(b => b.onclick = () => {
+      state.carVariants[b.dataset.vdel].variants.splice(parseInt(b.dataset.vi,10), 1);
+      markDirty("car_variants", 1); renderCarTable();
+    });
+    tb.querySelectorAll("[data-tadd]").forEach(b => b.onclick = () => {
+      const v = state.carVariants[b.dataset.tadd].variants[parseInt(b.dataset.vi,10)];
+      if (!Array.isArray(v.trims)) v.trims = [];
+      v.trims.push({ name: "New Trim", mult: 1.02 });
+      markDirty("car_variants", 1); renderCarTable();
+    });
+    tb.querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => {
+      state.carVariants[b.dataset.tdel].variants[parseInt(b.dataset.vi,10)].trims.splice(parseInt(b.dataset.ti,10), 1);
+      markDirty("car_variants", 1); renderCarTable();
     });
   }
   document.getElementById("car-q").oninput = renderCarTable;
@@ -1328,7 +1439,7 @@
       state.cars = data.cars || []; state.carVariants = data.car_variants || {};
       state.rpData = data.rp_data || { people_names: [], cargo_items: [] };
       state.tf = state.graph.meta.transform; state.lockedSet = new Set(state.graph.locked || []);
-      buildIndices(); renderRoads(); renderMarkers(); renderParams(); renderNames(); renderCargoTable(); refreshStats(); updateDirtyUI();
+      buildIndices(); renderRoads(); renderMarkers(); renderParams(); renderCarTable(); renderNames(); renderCargoTable(); refreshStats(); updateDirtyUI();
       showToast(`Loaded ${state.graph.edges.length} roads · ${state.cars.length} cars · ${state.markerRefs.length} markers`);
     } catch (err) { showToast(`Load failed: ${err.message}`, true); }
   }

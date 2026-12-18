@@ -949,10 +949,12 @@ class OverlayBridge:
         rc = self._eco.pending_repair_choice
         if park_prompt is None and rc:
             if time.time() - float(rc.get("ts", 0.0)) <= 45.0:
+                tag_str = (" · " + " · ".join(rc.get("tags") or [])) if rc.get("tags") else ""
                 park_prompt = {
                     "zone_id": "__repair_choice__", "kind": "repair",
                     "title": f"REPAIR SETTLEMENT · {rc['cash_cost']:,.0f} €",
-                    "info": f"{rc['car_name']} · Claim Full Cover (-{rc['deductible']:.0f}€ · -2 Driver Rating) or pay cash to keep your Driver Rating?",
+                    "lines": rc.get("lines") or [],
+                    "info": f"{rc['car_name']}{tag_str} · Claim Full Cover (-{rc['deductible']:.0f}€ · -2 Driver Rating) or pay cash to keep your Driver Rating?",
                     "actions": [
                         {"label": f"Full Cover (-{rc['deductible']:.0f}€ · -2 Rating)", "cls": "amber", "cmd": "repair_claim"},
                         {"label": f"Pay Cash (-{rc['cash_cost']:,.0f}€ · Keep Rating)", "cls": "green", "cmd": "repair_cash"},
@@ -1037,6 +1039,50 @@ class OverlayBridge:
                 ]
             }
 
+        # Live Paintshop Price Preview (while customizing in-game before clicking Save)
+        pw = getattr(self._eco, "paintshop_watcher", None)
+        paintshop_preview = None
+        if pw is not None and getattr(pw, "in_paintshop", False) and getattr(pw, "pending", None):
+            act_oc = self._eco.get_active_owned_car(tel) if hasattr(self._eco, "get_active_owned_car") else None
+            if act_oc is None:
+                uid = s.get("active_car_uid")
+                act_oc = next((c for c in s.get("owned_cars", []) if c.get("uid") == uid), None)
+            is_free_setup = bool(act_oc is not None and not act_oc.get("initial_setup_done", True))
+            p_items = [{"label": str(lbl), "amount": round(float(amt), 2)} for lbl, amt in pw.pending.values()]
+            p_total = 0.0 if is_free_setup else round(sum(it["amount"] for it in p_items), 2)
+            paintshop_preview = {"items": p_items, "total": p_total, "free_setup": is_free_setup}
+            if park_prompt is None:
+                park_prompt = {
+                    "zone_id": "__paintshop_preview__", "kind": "payment",
+                    "title": "PAINTSHOP PREVIEW · FREE (INITIAL SETUP)" if is_free_setup else f"PAINTSHOP PREVIEW · {p_total:,.0f} €",
+                    "lines": [{"label": it["label"], "amount": "FREE" if is_free_setup else f"{it['amount']:,.0f} €"} for it in p_items],
+                    "total_line": {"label": "Pending Total (billed on Save)", "amount": "0 €" if is_free_setup else f"{p_total:,.0f} €"},
+                    "info": "Live preview — changes are billed only when you click Save in AC EVO.",
+                    "actions": [{"label": "Hide", "cls": "", "cmd": "ack_preview"}],
+                }
+
+        # Garage Damage Evaluation (when parked at a garage with damage > 0)
+        damage_eval = None
+        if not job and tel.connected and tel.speed_kmh < 5.0 and tel.session_type != 2 and self._eco.current_garage:
+            cg_ev = self._eco.current_garage[0]
+            uid = s.get("active_car_uid")
+            act_oc = next((c for c in s.get("owned_cars", []) if c.get("uid") == uid), None)
+            rental = s.get("active_rental")
+            rep_cid = (act_oc["car_id"] if act_oc else (rental["car_id"] if rental else ""))
+            at_owned = cg_ev["id"] in (s.get("owned_garages") or [])
+            if rep_cid and float(getattr(tel, "total_damage", 0.0)) >= 0.005:
+                damage_eval = self._eco.evaluate_damage_zones(tel.damage, rep_cid, at_owned, act_oc)
+                if damage_eval and park_prompt is None and self._eco.dismissed_park_zone != f"__dmg_{cg_ev['id']}":
+                    tag_str = " · ".join(damage_eval["tags"]) if damage_eval["tags"] else "Standard Rate"
+                    park_prompt = {
+                        "zone_id": f"__dmg_{cg_ev['id']}", "kind": "repair",
+                        "title": f"DAMAGE EVALUATION · {damage_eval['total_pct']:.0f}%",
+                        "lines": [{"label": f"{z['name']} ({z['pct']:.0f}%)", "amount": f"{z['cost']:,.0f} €" if z["cost"] > 0 else "incl."} for z in damage_eval["zones"]],
+                        "total_line": {"label": tag_str, "amount": f"{damage_eval['final_cost']:,.0f} €"},
+                        "info": f"{cg_ev['name']} · Repair inside AC EVO garage to apply.",
+                        "actions": [{"label": "Dismiss", "cls": "", "cmd": "ack_preview"}],
+                    }
+
         # Never show Hotel / Restaurant / Tankstelle popups while on an active mission!
         if park_prompt is None and not job and tel.connected and tel.speed_kmh < 5.0 and tel.session_type != 2:
             cz = self._eco.current_zone[0] if self._eco.current_zone else None
@@ -1046,33 +1092,51 @@ class OverlayBridge:
                     park_prompt = {
                         "zone_id": cz["id"], "kind": "hotel",
                         "title": f"HOTEL: {cz['name']}",
+                        "lines": [
+                            {"label": "Power Nap (+45% Energy)", "amount": "45 €"},
+                            {"label": "Standard Room (100% Energy, +30% Food)", "amount": "120 €"},
+                            {"label": "Suite (100% Energy, +30% Food, +15m Boost)", "amount": "280 €"},
+                        ],
                         "actions": [
-                            {"label": "Sleep (120€ · 100% Energy, +30% Nutrition)", "cls": "green", "cmd": "sleep_hotel_std"},
-                            {"label": "Suite (280€ · +15m Boost)", "cls": "cyan", "cmd": "sleep_hotel_suite"},
+                            {"label": "Buy Nap (45€)", "cls": "amber", "cmd": "sleep_hotel_nap"},
+                            {"label": "Buy Room (120€)", "cls": "green", "cmd": "sleep_hotel_std"},
+                            {"label": "Buy Suite (280€)", "cls": "cyan", "cmd": "sleep_hotel_suite"},
                         ]
                     }
                 elif zt == "Restaurant":
                     park_prompt = {
                         "zone_id": cz["id"], "kind": "restaurant",
                         "title": f"RESTAURANT: {cz['name']}",
+                        "lines": [
+                            {"label": "Espresso (+18% Energy)", "amount": "6 €"},
+                            {"label": "Road Snacks (+25% Nutrition)", "amount": "12 €"},
+                            {"label": "Hot Meal (+80% Nutrition, +15m Boost)", "amount": "35 €"},
+                        ],
                         "actions": [
-                            {"label": "Snacks (12€ · +25% Nutrition)", "cls": "amber", "cmd": "eat_snack"},
-                            {"label": "Hot Meal (35€ · +80% Nutrition +Boost)", "cls": "green", "cmd": "eat_meal"},
+                            {"label": "Buy Espresso (6€)", "cls": "cyan", "cmd": "eat_espresso"},
+                            {"label": "Buy Snack (12€)", "cls": "amber", "cmd": "eat_snack"},
+                            {"label": "Buy Meal (35€)", "cls": "green", "cmd": "eat_meal"},
                         ]
                     }
                 elif zt == "Gas Station":
+                    rate = float(self._eco.bal("fuel_price_per_liter") or 1.85)
                     missing_l = max(0.0, tel.max_fuel - tel.fuel)
-                    est_cost = round(missing_l * 1.85)
-                    fuel_note = (
-                        f"Tank {tel.fuel:.1f}/{tel.max_fuel:.0f} L · Fill in AC EVO (~{missing_l:.0f} L ≈ {est_cost}€ auto-billed)"
-                        if missing_l >= 1.5 else f"Tank Full ({tel.fuel:.1f}/{tel.max_fuel:.0f} L)"
+                    est_cost = round(missing_l * rate)
+                    fuel_line = (
+                        {"label": f"Pump Fuel (~{missing_l:.0f} L @ {rate:.2f} €/L, auto-billed)", "amount": f"~{est_cost} €"}
+                        if missing_l >= 1.5 else {"label": f"Tank Full ({tel.fuel:.1f}/{tel.max_fuel:.0f} L)", "amount": "0 €"}
                     )
                     park_prompt = {
                         "zone_id": cz["id"], "kind": "gas",
                         "title": f"FUEL STATION: {cz['name']}",
-                        "info": fuel_note,
+                        "lines": [
+                            fuel_line,
+                            {"label": "Energy Drink (+22% Energy)", "amount": "8 €"},
+                            {"label": "Road Snacks (+25% Nutrition)", "amount": "12 €"},
+                        ],
                         "actions": [
-                            {"label": "Snacks (12€ · +25% Nutrition)", "cls": "green", "cmd": "eat_snack"},
+                            {"label": "Buy Drink (8€)", "cls": "cyan", "cmd": "eat_energy"},
+                            {"label": "Buy Snack (12€)", "cls": "green", "cmd": "eat_snack"},
                         ]
                     }
 
@@ -1922,7 +1986,8 @@ class OverlayBridge:
 
         # Format live in-game clock (fallback to local HH:MM) and readable active map/track name
         clk_s = float(getattr(tel, "clock_sec", -1.0))
-        if tel.connected and 0.0 <= clk_s < 86400.0:
+        clock_is_game = bool(tel.connected and 0.0 <= clk_s < 86400.0)
+        if clock_is_game:
             ch = int(clk_s // 3600) % 24
             cm = int((clk_s % 3600) // 60)
             clock_txt = f"{ch:02d}:{cm:02d}"
@@ -1954,6 +2019,7 @@ class OverlayBridge:
             "phone_active_app": self._phone_active_app,
             "pills_visible": self._pills_visible,
             "clock_txt": clock_txt,
+            "clock_is_game": clock_is_game,
             "map_label": map_label,
             "input_binds": input_binds,
             "shift_info": shift_info,
@@ -2031,7 +2097,10 @@ class OverlayBridge:
             "offsets": self._eco.config["offsets"],
             "log": s["log"],
             "banner": self._eco.banner,
-            "park_prompt": park_prompt
+            "park_prompt": park_prompt,
+            "mission_history": list(s.get("mission_history") or [])[:25],
+            "damage_eval": damage_eval,
+            "paintshop_preview": paintshop_preview,
         }
 
     # --- JS API ENDPOINTS ---
@@ -2082,7 +2151,20 @@ class OverlayBridge:
         self._eco.notify(msg, "info", False)
 
     def cancel_job(self):
-        if self._eco.save.get("active_job"):
+        job = self._eco.save.get("active_job")
+        if job:
+            mh = self._eco.save.setdefault("mission_history", [])
+            mh.insert(0, {
+                "ts": round(time.time(), 1),
+                "date": time.strftime("%Y-%m-%d"),
+                "kind": job.get("kind", "job"),
+                "title": job.get("item_name") or job.get("type", "Job"),
+                "route": f"{job.get('origin_name', '')} → {job.get('dest_name', '')}",
+                "payout": 0.0,
+                "stars": 0,
+                "status": "cancelled",
+            })
+            del mh[25:]
             self._eco.save["active_job"] = None
             self._eco.notify("Active contract cancelled.", "info", True)
             self._eco.persist(immediate=True)
@@ -2315,7 +2397,8 @@ class OverlayBridge:
             self._eco.notify(f"Requires {cost} EUR.", "error")
             return
         self._eco.save["balance"] -= cost
-        self._eco.record_tx(-cost, "Hot meal" if boost else "Road snacks", "other")
+        lbl = "Hot Meal" if boost else "Road Snacks"
+        self._eco.record_tx(-cost, lbl, "other", items=[(f"{lbl} (+{restore:.0f}% Nutrition)", cost)], title="FOOD RECEIPT")
         add_f = min(float(restore), max(1.0, float(self._eco.save["hunger"])))
         self._eco.pending_food_restore = min(100.0, self._eco.pending_food_restore + add_f)
         self._eco._pending_food_total = max(self._eco._pending_food_total, self._eco.pending_food_restore)
@@ -2372,6 +2455,25 @@ class OverlayBridge:
         self._eco.notify("OWNED GARAGE: Eating & resting for FREE — stay parked while Nutrition & Energy fill...", "info")
         self._eco.persist(immediate=True)
 
+    def buy_drink(self, cost: float, energy_restore: float, label: str = "Espresso"):
+        if not self._telemetry.state.connected:
+            self._eco.notify("Launch AC EVO and park at a Restaurant or Gas Station first!", "error")
+            return
+        if self._telemetry.state.speed_kmh > 5.0:
+            self._eco.notify("Park (< 5 km/h) first!", "error")
+            return
+        if not self._eco.current_zone or self._eco.current_zone[0]["type"] not in ("Restaurant", "Gas Station"):
+            self._eco.notify("Park at an official Restaurant or Gas Station first!", "error")
+            return
+        if self._eco.save["balance"] < cost:
+            self._eco.notify(f"Requires {cost:.0f} EUR.", "error")
+            return
+        self._eco.save["balance"] = round(self._eco.save["balance"] - cost, 2)
+        self._eco.record_tx(-cost, label, "other", items=[(f"{label} (+{energy_restore:.0f}% Energy)", cost)], title="CAFE RECEIPT")
+        self._eco.save["fatigue"] = max(0.0, round(float(self._eco.save.get("fatigue", 0.0)) - float(energy_restore), 1))
+        self._eco.notify(f"{label} (-{cost:.0f} EUR · +{energy_restore:.0f}% Energy).", "ok", False)
+        self._eco.persist(immediate=True)
+
     def sleep_hotel(self, cost: float):
         if not self._telemetry.state.connected:
             self._eco.notify("Launch AC EVO and park at an official Eifel Hotel first!", "error")
@@ -2383,15 +2485,23 @@ class OverlayBridge:
             self._eco.notify(f"Requires {cost} EUR.", "error")
             return
         self._eco.save["balance"] -= cost
-        self._eco.record_tx(-cost, "Hotel suite" if cost >= 250 else "Hotel stay", "other")
-        self._eco.pending_energy_restore = max(self._eco.pending_energy_restore, max(1.0, float(self._eco.save["fatigue"])))
-        add_f = min(30.0, float(self._eco.save["hunger"]))
-        self._eco.pending_food_restore = min(100.0, self._eco.pending_food_restore + add_f)
+        is_nap = cost <= 60
+        is_suite = cost >= 250
+        h_lbl = "Power Nap" if is_nap else ("Hotel Suite" if is_suite else "Hotel Stay")
+        self._eco.record_tx(-cost, h_lbl, "other", items=[(h_lbl, cost)], title="HOTEL RECEIPT")
+        if is_nap:
+            add_e = min(45.0, max(1.0, float(self._eco.save["fatigue"])))
+            self._eco.pending_energy_restore = min(100.0, self._eco.pending_energy_restore + add_e)
+            add_f = 0.0
+        else:
+            self._eco.pending_energy_restore = max(self._eco.pending_energy_restore, max(1.0, float(self._eco.save["fatigue"])))
+            add_f = min(30.0, float(self._eco.save["hunger"]))
+            self._eco.pending_food_restore = min(100.0, self._eco.pending_food_restore + add_f)
         self._eco._pending_food_total = max(self._eco._pending_food_total, self._eco.pending_food_restore)
         self._eco._pending_energy_total = max(self._eco._pending_energy_total, self._eco.pending_energy_restore)
         self._eco._pending_zone_id = self._eco.current_zone[0]["id"] if self._eco.current_zone else ""
         self._eco._pending_venue = self._eco.current_zone[0]["name"] if self._eco.current_zone else "Eifel Hotel"
-        self._eco._pending_label = "Hotel Suite" if cost >= 250 else "Hotel Stay"
+        self._eco._pending_label = h_lbl
         self._eco.active_recovery = {
             "kind": "sleep",
             "title": "RESTING",
@@ -2404,9 +2514,11 @@ class OverlayBridge:
             "filling_food": self._eco.pending_food_restore > 0.05,
             "filling_energy": True,
         }
-        if cost >= 250:
+        if is_suite:
             self._eco.energy_boost_until = time.time() + 900
             self._eco.notify(f"Hotel Suite (-{cost:.0f} EUR · +15m Boost) — stay parked while Energy & Nutrition fill...", "info")
+        elif is_nap:
+            self._eco.notify(f"Power Nap (-{cost:.0f} EUR · +45% Energy) — stay parked while resting...", "info")
         else:
             self._eco.notify(f"Hotel Stay (-{cost:.0f} EUR) — stay parked while Energy & Nutrition fill...", "info")
         self._eco.persist(immediate=True)
@@ -2476,12 +2588,23 @@ class OverlayBridge:
             self._disp.claim_race_result(tier)
             self._hide_popup()
             return
+        if cmd == "ack_preview":
+            if zone_id and zone_id.startswith("__dmg_"):
+                self._eco.dismissed_park_zone = zone_id
+            self._hide_popup()
+            return
         if cmd == "sleep_garage":
             self.sleep_garage()
+        elif cmd == "sleep_hotel_nap":
+            self.sleep_hotel(45)
         elif cmd == "sleep_hotel_std":
             self.sleep_hotel(120)
         elif cmd == "sleep_hotel_suite":
             self.sleep_hotel(280)
+        elif cmd == "eat_espresso":
+            self.buy_drink(6, 18, "Espresso")
+        elif cmd == "eat_energy":
+            self.buy_drink(8, 22, "Energy Drink")
         elif cmd == "eat_snack":
             self.eat(12, 25, False)
         elif cmd == "eat_meal":
@@ -2716,16 +2839,16 @@ class OverlayBridge:
                 self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)))
 
     def _animate_phone_transition(self, show: bool, target_x: int, target_y: int):
-        """Short ~140ms fade + vertical slide from the bottom for Phone display & hide."""
+        """Visible ~150ms slide up/down from bottom + fade for Phone display & hide."""
         if os.name != "nt" or not self._hwnd:
             return
         try:
-            offset_px = 22
-            steps = 7
-            dt = 0.02
+            offset_px = 72
+            steps = 10
+            dt = 0.015
             for i in range(1, steps + 1):
                 t = i / steps
-                eased = 1.0 - (1.0 - t) ** 3 if show else t * t
+                eased = 1.0 - (1.0 - t) ** 3 if show else t * t * (3.0 - 2.0 * t)
                 a = int(round(PHONE_ALPHA * eased)) if show else int(round(PHONE_ALPHA * (1.0 - eased)))
                 yy = int(round(target_y + offset_px * (1.0 - eased))) if show else int(round(target_y + offset_px * eased))
                 user32.SetLayeredWindowAttributes(self._hwnd, 0, max(0, min(255, a)), LWA_ALPHA)
@@ -2764,12 +2887,22 @@ class OverlayBridge:
                     user32.ShowWindow(self._hwnd, SW_RESTORE)
                 except Exception:
                     pass
-            self._window.show()
+            # Position off-bottom & transparent BEFORE showing so slide-up is crisp with zero flash
+            self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=True, alpha=0, show_in_taskbar=show_tb, rounded=True)
+            if os.name == "nt" and self._hwnd:
+                try:
+                    user32.SetLayeredWindowAttributes(self._hwnd, 0, 0, LWA_ALPHA)
+                    user32.SetWindowPos(self._hwnd, HWND_TOPMOST, wx, wy + 72, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+                    user32.ShowWindow(self._hwnd, SW_SHOWNOACTIVATE)
+                except Exception:
+                    self._window.show()
+            else:
+                self._window.show()
             self._phone_visible = True
-            self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=40, show_in_taskbar=show_tb, rounded=True)
             _set_window_app_icon(self._hwnd)
             self._animate_phone_transition(True, wx, wy)
             try:
+                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, wx, wy, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
                 user32.SetLayeredWindowAttributes(self._hwnd, 0, PHONE_ALPHA, LWA_ALPHA)
             except Exception:
                 pass

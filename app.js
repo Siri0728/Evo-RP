@@ -65,25 +65,103 @@ function showDreamSlots(open) {
   if (DREAM_SLOTS_OPEN && STATE) renderDreamSlots(STATE);
 }
 
+let _PHONE_DIALOG_RESOLVE = null;
+
+function openAwakeMenu(show) {
+  const m = document.getElementById('awake-menu-modal');
+  if (!m) return;
+  if (show && STATE) {
+    const t = document.getElementById('awake-menu-title');
+    const sub = document.getElementById('awake-menu-sub');
+    const fb = STATE.flashback || { remaining: 0, limit: 4, available: false };
+    const fbBtn = document.getElementById('btn-awake-flashback');
+    const fbHint = document.getElementById('awake-fb-hint');
+    if (t) t.textContent = STATE.status_label || 'AWAKE';
+    if (sub) sub.textContent = `Balance ${Number(STATE.balance || 0).toLocaleString()} €`;
+    if (fbHint) fbHint.textContent = `${fb.remaining} / ${fb.limit} Dream Tokens left · resets on the 1st`;
+    if (fbBtn) fbBtn.disabled = !fb.available;
+  }
+  m.style.display = show ? 'flex' : 'none';
+}
+
+function awakeActionDream(openSlots) {
+  openAwakeMenu(false);
+  DREAM_SLOTS_OPEN = !!openSlots;
+  pywebview.api.enter_dreaming().then(() => {
+    showDreamSlots(!!openSlots);
+    refreshState();
+  });
+}
+
+function awakeActionFlashback() {
+  openAwakeMenu(false);
+  confirmFlashback();
+}
+
+function showPhoneDialog(opts) {
+  return new Promise(resolve => {
+    _PHONE_DIALOG_RESOLVE = resolve;
+    const m = document.getElementById('phone-dialog-modal');
+    const t = document.getElementById('pd-title');
+    const msg = document.getElementById('pd-msg');
+    const inp = document.getElementById('pd-input');
+    const bCancel = document.getElementById('pd-cancel');
+    const bOk = document.getElementById('pd-ok');
+    if (!m) { resolve(null); return; }
+    t.textContent = opts.title || 'CONFIRM';
+    msg.textContent = opts.msg || '';
+    if (opts.input) {
+      inp.style.display = 'block';
+      inp.value = opts.defaultVal ?? '';
+      inp.placeholder = opts.placeholder || '';
+    } else {
+      inp.style.display = 'none';
+    }
+    bCancel.style.display = opts.alertOnly ? 'none' : '';
+    bOk.textContent = opts.confirmText || 'Confirm';
+    bOk.className = 'xs ' + (opts.confirmCls || 'green');
+    m.style.display = 'flex';
+    if (opts.input) setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  });
+}
+
+function resolvePhoneDialog(ok) {
+  const m = document.getElementById('phone-dialog-modal');
+  const inp = document.getElementById('pd-input');
+  if (m) m.style.display = 'none';
+  const fn = _PHONE_DIALOG_RESOLVE;
+  _PHONE_DIALOG_RESOLVE = null;
+  if (!fn) return;
+  if (!ok) { fn(null); return; }
+  if (inp && inp.style.display !== 'none') fn(inp.value);
+  else fn(true);
+}
+
 function onStatusPillClick() {
   if (!STATE) return;
   if (STATE.is_awake) {
-    if (confirm('Return to Dreaming? (Pauses all RP HUD & lets you switch/manage save slots)')) {
-      DREAM_SLOTS_OPEN = true;
-      pywebview.api.enter_dreaming().then(refreshState);
-    }
+    openAwakeMenu(true);
   } else {
     showDreamSlots(!DREAM_SLOTS_OPEN);
   }
 }
 
-function confirmFlashback() {
+async function confirmFlashback() {
   const fb = (STATE && STATE.flashback) || { remaining: 0, limit: 4 };
   if (fb.remaining <= 0) {
-    alert(`No "It Was All a Dream" Flashbacks remaining this month (0/${fb.limit}).`);
+    await showPhoneDialog({
+      title: 'NO DREAM TOKENS LEFT',
+      msg: `You have used all ${fb.limit} Dream Tokens this month (0/${fb.limit}). Your tokens automatically reset on the 1st of next month.`,
+      confirmText: 'OK', confirmCls: 'cyan', alertOnly: true,
+    });
     return;
   }
-  if (!confirm(`"It Was All a Dream"\n\nRevert your entire current session back to when you woke up?\nThis uses 1 of your ${fb.remaining} remaining monthly Flashbacks.`)) return;
+  const ok = await showPhoneDialog({
+    title: 'IT WAS ALL A DREAM',
+    msg: `Revert your entire current session back to when you woke up? Uses 1 of ${fb.remaining}/${fb.limit} Dream Tokens (resets on the 1st of every month).`,
+    confirmText: 'Use 1 Token', confirmCls: 'amber',
+  });
+  if (!ok) return;
   pywebview.api.trigger_flashback().then(refreshState);
 }
 
@@ -127,25 +205,57 @@ function renderDreamSlots(s) {
 function wakeSlot(slot) {
   pywebview.api.wake_up_slot(slot).then(() => { DREAM_SLOTS_OPEN = false; goHome(); refreshState(); });
 }
-function renameSlotUI(slot, cur) {
-  const nn = prompt(`Rename Slot ${slot}:`, cur || `SLOT ${slot}`);
-  if (nn === null || !nn.trim()) return;
-  pywebview.api.rename_slot(slot, nn.trim()).then(refreshState);
+async function renameSlotUI(slot, cur) {
+  const nn = await showPhoneDialog({
+    title: `RENAME SLOT ${slot}`,
+    msg: 'Enter a new career slot name:',
+    input: true, defaultVal: cur || `SLOT ${slot}`,
+    confirmText: 'Save Name', confirmCls: 'cyan',
+  });
+  if (nn === null || !String(nn).trim()) return;
+  pywebview.api.rename_slot(slot, String(nn).trim()).then(refreshState);
 }
-function copySlotUI(slot) {
-  const dst = prompt(`Copy Slot ${slot} into which slot? (Enter 1, 2, or 3 — overwrites destination with 30-day backup):`, '');
+async function copySlotUI(slot) {
+  const dst = await showPhoneDialog({
+    title: `COPY SLOT ${slot}`,
+    msg: `Enter destination slot number (1, 2, or 3). The destination is backed up for 30 days before overwriting.`,
+    input: true, defaultVal: '', placeholder: '1, 2, or 3',
+    confirmText: 'Next', confirmCls: 'cyan',
+  });
   if (!dst) return;
-  const dn = parseInt(dst.trim(), 10);
-  if (![1, 2, 3].includes(dn) || dn === slot) { alert('Please enter a different slot number (1, 2, or 3).'); return; }
-  if (!confirm(`Overwrite Slot ${dn} with a copy of Slot ${slot}? (Previous Slot ${dn} is backed up for 30 days.)`)) return;
+  const dn = parseInt(String(dst).trim(), 10);
+  if (![1, 2, 3].includes(dn) || dn === slot) {
+    await showPhoneDialog({
+      title: 'INVALID SLOT',
+      msg: 'Please enter a different slot number (1, 2, or 3).',
+      confirmText: 'OK', confirmCls: 'amber', alertOnly: true,
+    });
+    return;
+  }
+  const ok = await showPhoneDialog({
+    title: 'OVERWRITE SLOT?',
+    msg: `Overwrite Slot ${dn} with a copy of Slot ${slot}? Previous Slot ${dn} will be backed up for 30 days.`,
+    confirmText: 'Overwrite', confirmCls: 'amber',
+  });
+  if (!ok) return;
   pywebview.api.copy_slot(slot, dn).then(refreshState);
 }
-function resetSlotUI(slot, name) {
-  if (!confirm(`Start over in "${name}" (Slot ${slot})? A 30-day backup will be saved.`)) return;
+async function resetSlotUI(slot, name) {
+  const ok = await showPhoneDialog({
+    title: 'RESET SAVE SLOT?',
+    msg: `Start over in "${name}" (Slot ${slot})? A 30-day backup will be saved automatically.`,
+    confirmText: 'Reset Slot', confirmCls: 'amber',
+  });
+  if (!ok) return;
   pywebview.api.reset_slot(slot).then(refreshState);
 }
-function deleteSlotUI(slot, name) {
-  if (!confirm(`Delete "${name}" (Slot ${slot})? A 30-day backup will be archived in backups/.`)) return;
+async function deleteSlotUI(slot, name) {
+  const ok = await showPhoneDialog({
+    title: 'DELETE SAVE SLOT?',
+    msg: `Delete "${name}" (Slot ${slot})? A 30-day backup will be archived in backups/.`,
+    confirmText: 'Delete', confirmCls: 'red',
+  });
+  if (!ok) return;
   pywebview.api.delete_slot(slot).then(refreshState);
 }
 
@@ -838,9 +948,6 @@ function renderActiveApp(s) {
       if (mirEl && s.hud_mission) {
         const m = s.hud_mission;
         mirEl.className = 'mission-card phone-mirror' + (m.frozen ? ' frozen-bars' : '');
-        mirEl.style.borderLeftColor = (m.tier === 'DAREDEVIL')
-          ? ((m.cond_pct >= 80) ? '#4ADE80' : ((m.cond_pct >= 45) ? '#F8FAFC' : '#FF2A3B'))
-          : ((m.tier === 'STRICT' || m.tier === 'HOT LAP') ? 'var(--red)' : (m.tier === 'FRAGILE' || m.tier === 'URGENT' ? 'var(--gold)' : '#F4F5F7'));
         setHtmlCached('phone-mission-mirror', buildMissionCardHtml(m));
       }
       const stopBtn = document.getElementById('btn-stop-shift-live');
@@ -984,6 +1091,36 @@ function renderActiveApp(s) {
         setHtmlCached('dispatch-receipt', buildReceiptHtml(s.last_receipt));
       } else {
         drCard.style.display = 'none';
+      }
+      const histWrap = document.getElementById('dispatch-history-wrap');
+      const histEl = document.getElementById('dispatch-history');
+      const hist = Array.isArray(s.mission_history) ? s.mission_history : [];
+      if (histWrap && histEl && hist.length > 0) {
+        histWrap.style.display = 'flex';
+        const today = new Date().toISOString().slice(0, 10);
+        const todayItems = hist.filter(h => h.date === today);
+        const latest = hist[0];
+        const fmtRow = (h, tag) => {
+          const ok = h.status === 'done';
+          const pay = ok ? `+${Number(h.payout || 0).toLocaleString()} €` : 'CANCELLED';
+          const stars = (ok && h.stars) ? ` · ${Number(h.stars).toFixed(1)}★` : '';
+          return `<div class="disp-hist-row ${ok ? 'ok' : 'err'}">
+            <div class="disp-hist-top">
+              <span class="disp-hist-title">${tag ? `<span class="disp-hist-tag">${tag}</span>` : ''}${esc(h.title || h.kind || 'Job')}</span>
+              <span class="disp-hist-pay num ${ok ? 'pos' : 'neg'}">${pay}</span>
+            </div>
+            <div class="disp-hist-sub">${esc(h.route || '')}${stars}</div>
+          </div>`;
+        };
+        let rowsHtml = fmtRow(latest, 'LAST');
+        const restToday = todayItems.filter(h => h !== latest).slice(0, 12);
+        if (restToday.length > 0) {
+          rowsHtml += `<div class="disp-hist-lbl">TODAY (${todayItems.length})</div>`;
+          rowsHtml += restToday.map(h => fmtRow(h, '')).join('');
+        }
+        setHtmlCached('dispatch-history', rowsHtml);
+      } else if (histWrap) {
+        histWrap.style.display = 'none';
       }
     }
     return;
@@ -1731,7 +1868,7 @@ function renderActiveApp(s) {
     const fbBtn = document.getElementById('btn-flashback');
     if (fbBtn) {
       const fb = s.flashback || { remaining: 0, limit: 4, available: false };
-      fbBtn.textContent = `It Was All a Dream (${fb.remaining} left)`;
+      fbBtn.textContent = `It Was All a Dream (${fb.remaining}/${fb.limit} · resets 1st)`;
       fbBtn.disabled = !fb.available;
     }
     const tbChk = document.getElementById('chk-taskbar');
@@ -2155,9 +2292,6 @@ function renderState(s) {
     if (m) {
       mcEl.style.display = 'flex';
       mcEl.className = 'mission-card' + (m.frozen ? ' frozen-bars' : '');
-      mcEl.style.borderLeftColor = (m.tier === 'DAREDEVIL')
-        ? ((m.cond_pct >= 80) ? '#4ADE80' : ((m.cond_pct >= 45) ? '#F8FAFC' : '#FF2A3B'))
-        : ((m.tier === 'STRICT' || m.tier === 'HOT LAP' || m.tier === 'RACE') ? 'var(--red)' : (m.tier === 'FRAGILE' || m.tier === 'URGENT' ? 'var(--gold)' : '#F4F5F7'));
       setHtmlCached('hud-mission-card', buildMissionCardHtml(m));
     } else {
       mcEl.style.display = 'none';
@@ -2171,7 +2305,10 @@ function renderState(s) {
 
   // Phone window rendering (compact clock + live map status bar + bottom Career & Vehicle dock)
   const clkEl = document.getElementById('lbl-clock');
-  if (clkEl && s.clock_txt) clkEl.textContent = s.clock_txt;
+  if (clkEl && s.clock_txt) {
+    clkEl.textContent = s.clock_txt;
+    clkEl.title = s.clock_is_game ? 'In-Game Clock (AC EVO)' : 'Local PC Time (in-game clock not detected yet)';
+  }
   const shmEl = document.getElementById('lbl-shm');
   shmEl.className = (s.is_awake && s.shm_connected) ? "shm-pill clickable live" : "shm-pill clickable";
   document.getElementById('shm-txt').textContent = s.status_label || (s.is_awake ? "AWAKE" : "DREAMING");
