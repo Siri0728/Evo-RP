@@ -62,67 +62,73 @@ def start_background_workers(bridge: OverlayBridge):
         prev_tab_down = False
         game_seen = False
         while True:
-            tel = bridge._telemetry.poll()
-            now = time.time()
-            if getattr(bridge._eco, "is_awake", True):
-                bridge._eco.poll_speed_signs_fast(tel)
-
-            cfg = bridge._eco.config
-            alt_down = bool(user32.GetAsyncKeyState(VK_MENU) & 0x8000)
-            ctrl_down = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
-            shift_down = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
-
-            phone_bind = cfg.get("input_phone_toggle")
-            if not isinstance(phone_bind, dict) and cfg.get("wheel_mini_btn", -1) >= 0:
-                phone_bind = {"type": "joy", "code": int(cfg["wheel_mini_btn"]), "label": f"Wheel #{int(cfg['wheel_mini_btn']) + 1}"}
-            hud_bind = cfg.get("input_hud_toggle")
-            if not isinstance(hud_bind, dict) and cfg.get("wheel_toggle_btn", -1) >= 0:
-                hud_bind = {"type": "joy", "code": int(cfg["wheel_toggle_btn"]), "label": f"Wheel #{int(cfg['wheel_toggle_btn']) + 1}"}
-
-            need_joy = (
-                (isinstance(phone_bind, dict) and phone_bind.get("type") == "joy")
-                or (isinstance(hud_bind, dict) and hud_bind.get("type") == "joy")
-            )
-            joy_mask = get_wheel_button_mask() if need_joy else 0
-
-            # Universal Phone Toggle (custom Key / Wheel / Gamepad, default TAB)
-            if isinstance(phone_bind, dict):
-                is_tab_key = (phone_bind.get("type") == "key" and int(phone_bind.get("code", -1)) == VK_TAB)
-                p_down = is_binding_pressed(phone_bind, joy_mask) and not (is_tab_key and (alt_down or ctrl_down or (shift_down and not isinstance(hud_bind, dict))))
-                if p_down and not prev_phone_down:
-                    bridge.toggle_phone()
-                prev_phone_down = p_down
-            else:
-                tab_down = bool(user32.GetAsyncKeyState(VK_TAB) & 0x8000)
-                if tab_down and not prev_tab_down and not alt_down and not ctrl_down and not shift_down:
-                    bridge.toggle_phone()
-                prev_tab_down = tab_down
-
-            # Universal HUD Toggle (custom Key / Wheel / Gamepad, default Shift+TAB when unbound)
-            if isinstance(hud_bind, dict):
-                is_tab_key = (hud_bind.get("type") == "key" and int(hud_bind.get("code", -1)) == VK_TAB)
-                h_down = is_binding_pressed(hud_bind, joy_mask) and not (is_tab_key and (alt_down or ctrl_down))
-                if h_down and not prev_hud_down:
-                    bridge.toggle_pills()
-                prev_hud_down = h_down
-            else:
-                sh_tab = bool(user32.GetAsyncKeyState(VK_TAB) & 0x8000) and shift_down and not alt_down and not ctrl_down
-                if sh_tab and not prev_hud_down:
-                    bridge.toggle_pills()
-                prev_hud_down = sh_tab
-
-            if now - last_tick >= 1.0:
-                dt = now - last_tick
-                last_tick = now
+            try:
+                tel = bridge._telemetry.poll()
+                now = time.time()
                 if getattr(bridge._eco, "is_awake", True):
-                    bridge._eco.tick_economy_and_survival(tel, dt, bridge._disp)
-                if bridge._eco.config.get("auto_close_with_game"):
-                    running = is_acevo_running()
-                    if running:
-                        game_seen = True
-                    elif game_seen and not running:
-                        bridge.close_app()
-                        break
+                    bridge._eco.poll_speed_signs_fast(tel)
+
+                cfg = bridge._eco.config
+                alt_down = bool(user32.GetAsyncKeyState(VK_MENU) & 0x8000)
+                ctrl_down = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
+                shift_down = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
+
+                phone_bind = cfg.get("input_phone_toggle")
+                if not isinstance(phone_bind, dict) and cfg.get("wheel_mini_btn", -1) >= 0:
+                    phone_bind = {"type": "joy", "code": int(cfg["wheel_mini_btn"]), "label": f"Wheel #{int(cfg['wheel_mini_btn']) + 1}"}
+                hud_bind = cfg.get("input_hud_toggle")
+                if not isinstance(hud_bind, dict) and cfg.get("wheel_toggle_btn", -1) >= 0:
+                    hud_bind = {"type": "joy", "code": int(cfg["wheel_toggle_btn"]), "label": f"Wheel #{int(cfg['wheel_toggle_btn']) + 1}"}
+
+                need_joy = (
+                    (isinstance(phone_bind, dict) and phone_bind.get("type") == "joy")
+                    or (isinstance(hud_bind, dict) and hud_bind.get("type") == "joy")
+                )
+                joy_mask = get_wheel_button_mask() if need_joy else 0
+
+                # Universal Phone Toggle (custom Key / Wheel / Gamepad, default TAB)
+                if isinstance(phone_bind, dict):
+                    is_tab_key = (phone_bind.get("type") == "key" and int(phone_bind.get("code", -1)) == VK_TAB)
+                    p_down = is_binding_pressed(phone_bind, joy_mask) and not (is_tab_key and (alt_down or ctrl_down or (shift_down and not isinstance(hud_bind, dict))))
+                    if p_down and not prev_phone_down:
+                        bridge.toggle_phone()
+                    prev_phone_down = p_down
+                else:
+                    tab_down = bool(user32.GetAsyncKeyState(VK_TAB) & 0x8000)
+                    if tab_down and not prev_tab_down and not alt_down and not ctrl_down and not shift_down:
+                        bridge.toggle_phone()
+                    prev_tab_down = tab_down
+
+                # Universal HUD Toggle (custom Key / Wheel / Gamepad, default Shift+TAB when unbound)
+                if isinstance(hud_bind, dict):
+                    is_tab_key = (hud_bind.get("type") == "key" and int(hud_bind.get("code", -1)) == VK_TAB)
+                    h_down = is_binding_pressed(hud_bind, joy_mask) and not (is_tab_key and (alt_down or ctrl_down))
+                    if h_down and not prev_hud_down:
+                        bridge.toggle_pills()
+                    prev_hud_down = h_down
+                else:
+                    sh_tab = bool(user32.GetAsyncKeyState(VK_TAB) & 0x8000) and shift_down and not alt_down and not ctrl_down
+                    if sh_tab and not prev_hud_down:
+                        bridge.toggle_pills()
+                    prev_hud_down = sh_tab
+
+                # Drain toggle commands directly so TAB always responds even if all Chromium windows are hidden/throttled
+                bridge._process_pending_commands()
+
+                if now - last_tick >= 1.0:
+                    dt = now - last_tick
+                    last_tick = now
+                    if getattr(bridge._eco, "is_awake", True):
+                        bridge._eco.tick_economy_and_survival(tel, dt, bridge._disp)
+                    if bridge._eco.config.get("auto_close_with_game"):
+                        running = is_acevo_running()
+                        if running:
+                            game_seen = True
+                        elif game_seen and not running:
+                            bridge.close_app()
+                            break
+            except Exception:
+                pass
 
             time.sleep(max(0.06, 1.0 / bridge._eco.config.get("poll_hz", 15)))
 

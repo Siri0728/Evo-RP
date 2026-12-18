@@ -2384,33 +2384,11 @@ function renderState(s) {
     }
   }
 
-  // Incoming Taxi / Shift Dispatch Notification Banner on Phone (visible on any screen except Dispatch, which shows it inline)
+  // Never show new job banner on Home screen — offers show inside Dispatch app (inline) and on HUD when Phone is hidden
   const pob = document.getElementById('phone-offer-banner');
-  if (pob) {
-    const shP = s.shift_info || {};
-    const poP = (shP.active && !s.active_job && ACTIVE_APP !== 'dispatch') ? shP.pending_offer : null;
-    if (poP) {
-      pob.classList.add('show');
-      const poTags = renderTagPills((poP.tags && poP.tags.length) ? poP.tags : (poP.tier ? [poP.tier] : []));
-      const pkTxtP = (poP.pickup_km && Number(poP.pickup_km) > 0) ? `Pickup ${Number(poP.pickup_km).toFixed(1)} km · ` : '';
-      setHtmlCached('phone-offer-banner', `
-        <div class="phone-offer-hdr">
-          <span>NEW ${esc((shP.name || 'SHIFT').toUpperCase())}</span>
-          <span class="phone-offer-pay">${Math.round(poP.payout || 0).toLocaleString()} €</span>
-        </div>
-        ${poTags}
-        <div class="offer-item-line">${esc(poP.title || '')}</div>
-        <div class="offer-route-line">${pkTxtP}${esc(poP.route || '')}${poP.dist_km ? ` (${poP.dist_km} km)` : ''}</div>
-        <div class="phone-offer-btns">
-          <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
-          <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>
-          <button class="xs" onclick="openApp('dispatch')">Open</button>
-        </div>
-      `);
-    } else if (pob.classList.contains('show')) {
-      pob.classList.remove('show');
-      setHtmlCached('phone-offer-banner', '');
-    }
+  if (pob && pob.classList.contains('show')) {
+    pob.classList.remove('show');
+    setHtmlCached('phone-offer-banner', '');
   }
 
   // Live Activity mini-strip on top of the bottom dock (active shift / active job / active rental)

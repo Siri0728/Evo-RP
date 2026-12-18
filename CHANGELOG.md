@@ -47,6 +47,11 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/
 - `economy.py` `update_speed_limit()` now snaps the car directly onto `eifel_road_graph.json` via `ROAD_ROUTER.snap_to_edge(x, z)`, automatically hiding the speed sign when off-road (`> 22 m`), on `unpaved`/`track` edges, or on Nordschleife/circuits.
 
 ### Fixed
+- **TAB Hotkey, HUD Shift Offers & Home Banner:**
+  - Drained `_process_pending_commands()` directly inside `telemetry_worker()` (wrapped in `try/except` and protected by `_cmd_lock`) and stopped mixing WinForms `self._window.hide()` with raw Win32 `ShowWindow`, so `TAB` reliably toggles and slides the Phone even when all windows are hidden or in Dreaming mode.
+  - Because `TAB` now reliably updates `_phone_visible`, pending Cargo/Taxi/Ring shift offers immediately appear on the HUD when the Phone is hidden and stay hidden on HUD while the Phone is open.
+  - Removed `#phone-offer-banner` on the Home screen so new job offers appear only inside the Dispatch app (`#shift-banner`) and on the HUD when the Phone is hidden.
+- **Hybrid Town Polygons + Short-Range 60/70/80 Sign Overrides:** Generated 14 editable village polygons in `eifel_speed_limits.json` anchored to AC EVO's 25 town entrance/exit gates (Adenau & Breidscheid, Nürburg, Meuspath, Quiddelbach, Wiesemscheid, Barweiler, Wirft, Honerath, Wimbach, Welcherath, Drees, Kottenborn, Müllenbach, Herschbroich). Restricted physical sign proximity triggers to short-range `60/70/80` km/h junction overrides (380 m auto-expiry + `end-of-limit` clear), leaving all town limits strictly controlled by the editable polygons.
 - **HUD Button, Clock, Pinned Headers, DMG Badge & Phone Slide:**
   - Fixed `#btn-pills-toggle` (`HUD`) resizing on refresh by keeping `.top-hud-btn` in `app.js`.
   - Removed the bogus `SPageFileGraphic` float auto-scanner that latched onto the session elapsed timer (`00:01–00:02`) and sanitized saved `graphics_clock` offsets back to `1628` (cleanly falling back to local PC `HH:MM`).

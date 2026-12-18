@@ -436,6 +436,7 @@ class OverlayBridge:
         self._last_popup_y = -1
         self._last_tab_ts = 0.0
         self._cmd_queue = queue.Queue()
+        self._cmd_lock = threading.Lock()
         self._tray = None
         self._updater = UpdateManager(eco.config.get("update_repo", ""))
         if self._updater.repo:
@@ -575,17 +576,20 @@ class OverlayBridge:
             pass
 
     def _process_pending_commands(self):
-        while not self._cmd_queue.empty():
-            try:
-                cmd = self._cmd_queue.get_nowait()
-            except queue.Empty:
-                break
-            if cmd in ("toggle_phone", "toggle_compact"):
-                self._do_toggle_phone()
-            elif cmd == "toggle_pills":
-                self._do_toggle_pills()
-            elif cmd == "toggle_hide":
-                self._do_toggle_hide()
+        if self._cmd_queue.empty():
+            return
+        with self._cmd_lock:
+            while not self._cmd_queue.empty():
+                try:
+                    cmd = self._cmd_queue.get_nowait()
+                except queue.Empty:
+                    break
+                if cmd in ("toggle_phone", "toggle_compact"):
+                    self._do_toggle_phone()
+                elif cmd == "toggle_pills":
+                    self._do_toggle_pills()
+                elif cmd == "toggle_hide":
+                    self._do_toggle_hide()
 
     def _dist_km(self, x: float, z: float) -> float:
         px, _, pz = self._telemetry.state.coords
@@ -1162,6 +1166,16 @@ class OverlayBridge:
             self._init_pills_bar_size(has_banner)
         if not park_prompt or not self._visible or not self._pills_visible or not self._eco.is_awake:
             self._hide_popup()
+        elif self._popup_win and not self._popup_visible:
+            # Wake hidden popup WebView2 in case Chromium throttled its background setInterval
+            now_w = time.time()
+            if now_w - float(getattr(self, "_last_popup_wake_ts", 0.0)) >= 0.7:
+                self._last_popup_wake_ts = now_w
+                pw_ref = self._popup_win
+                threading.Thread(
+                    target=lambda: pw_ref.evaluate_js("if(typeof refreshState==='function')refreshState();"),
+                    daemon=True,
+                ).start()
 
         job_out = None
         if job:
@@ -2888,31 +2902,21 @@ class OverlayBridge:
             self._eco.config["window_w"] = self._window.width
             self._eco.config["window_h"] = self._window.height
             self._animate_phone_transition(False, px, py)
-            if show_tb and self._hwnd:
+            if os.name == "nt" and self._hwnd:
                 try:
-                    user32.ShowWindow(self._hwnd, SW_SHOWMINNOACTIVE)
+                    user32.ShowWindow(self._hwnd, SW_SHOWMINNOACTIVE if show_tb else SW_HIDE)
+                    user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
                 except Exception:
                     self._window.hide()
             else:
                 self._window.hide()
-            # Restore resting physical position while hidden so next restore/show never drifts down
-            if os.name == "nt" and self._hwnd:
-                try:
-                    user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
-                except Exception:
-                    pass
             self._phone_visible = False
         else:
             px, py = getattr(self, "_anim_phys_xy", None) or self._get_phys_xy()
-            if show_tb and self._hwnd:
-                try:
-                    user32.ShowWindow(self._hwnd, SW_RESTORE)
-                except Exception:
-                    pass
-            # Position off-bottom & transparent BEFORE showing so slide-up is crisp with zero flash
-            self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=True, alpha=0, show_in_taskbar=show_tb, rounded=True)
             if os.name == "nt" and self._hwnd:
                 try:
+                    if show_tb:
+                        user32.ShowWindow(self._hwnd, SW_RESTORE)
                     user32.SetLayeredWindowAttributes(self._hwnd, 0, 0, LWA_ALPHA)
                     user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py + 110, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
                     user32.ShowWindow(self._hwnd, SW_SHOWNOACTIVATE)
@@ -2923,11 +2927,12 @@ class OverlayBridge:
             self._phone_visible = True
             _set_window_app_icon(self._hwnd)
             self._animate_phone_transition(True, px, py)
-            try:
-                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
-                user32.SetLayeredWindowAttributes(self._hwnd, 0, PHONE_ALPHA, LWA_ALPHA)
-            except Exception:
-                pass
+            if os.name == "nt" and self._hwnd:
+                try:
+                    user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+                    user32.SetLayeredWindowAttributes(self._hwnd, 0, PHONE_ALPHA, LWA_ALPHA)
+                except Exception:
+                    pass
 
     def close_app(self):
         if self._window and self._phone_visible and self._visible:

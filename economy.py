@@ -3107,47 +3107,14 @@ class CareerEconomy:
             self.poll_speed_cameras_fast(tel)
             return
 
-        # 1. Check physical village entry/exit speed_face gates (18m corridor, +/-56 deg cone)
-        best_gate = None
-        best_gd = 18.0
-        best_gdot = 0.0
-        for gt in self.town_gates:
-            d = _dist_to_path(gt["x"], gt["z"])
-            if d < best_gd:
-                if self._move_heading is not None and "yaw" in gt:
-                    ny = math.radians(float(gt["yaw"]))
-                    gdot = self._move_heading[0] * math.sin(ny) + self._move_heading[1] * math.cos(ny)
-                    if abs(gdot) < 0.55:
-                        continue
-                    best_gdot = gdot
-                best_gd = d
-                best_gate = gt
-
-        if best_gate is not None:
-            gkey = f"{best_gate['name']}:{1 if best_gdot <= 0 else -1}"
-            if gkey != self._last_gate_hit_key:
-                self._last_gate_hit_key = gkey
-                if best_gdot <= -0.55:
-                    # Entering town/bypass past physical speed gate -> gate's configured limit (50 or 70 km/h)
-                    glim = int(best_gate.get("limit", 50))
-                    prev = self.current_speed_limit
-                    self._active_sign_limit = glim
-                    self._sign_driven_m = 0.0
-                    if prev == 0 or glim < prev:
-                        self.speed_limit_grace_until = max(self.speed_limit_grace_until, time.time() + 2.5)
-                elif best_gdot >= 0.55:
-                    # Exiting town/bypass past physical speed gate -> clear stale limit immediately
-                    glim = int(best_gate.get("limit", 50))
-                    if self._active_sign_limit is not None and self._active_sign_limit <= glim:
-                        self._active_sign_limit = None
-                        self._sign_driven_m = 0.0
-        elif self._last_gate_hit_key:
-            self._last_gate_hit_key = ""
-
-        # 2. Check physical road speed limit signs (22m wide-road corridor, segment sweep, +/-60 deg front-face cone)
+        # Hybrid Mode: Town limits (50/70) come strictly from editable town_zones polygons.
+        # Physical sign proximity ONLY applies short-range 60/70/80 junction overrides (plus limit==0 end-of-limit signs).
         best_sign = None
         best_sd = 22.0
         for sg in self.speed_signs:
+            lim_sg = int(sg.get("limit", 0))
+            if lim_sg not in (0, 60, 70, 80):
+                continue
             d = _dist_to_path(sg["x"], sg["z"])
             if d >= best_sd:
                 continue
@@ -3231,11 +3198,10 @@ class CareerEconomy:
                     new_limit = max(0, int(edge_lim))
                     self.speed_limit_source = "Unlimited" if new_limit == 0 else f"Road {new_limit}"
         else:
-            # Legacy v1 road graph fallback: calibrated town_zones + heading-filtered physical signs
+            # Hybrid Polygons + Short-Range 60/70/80 Sign Overrides (380 m auto-expiry)
             if self._active_sign_limit is not None and tel.speed_kmh > 1.0:
                 self._sign_driven_m += (tel.speed_kmh / 3.6) * dt
-                max_sign_m = 450.0 if self._active_sign_limit <= 50 else 1500.0
-                if self._sign_driven_m >= max_sign_m:
+                if self._sign_driven_m >= 380.0:
                     self._active_sign_limit = None
                     self._sign_driven_m = 0.0
 
