@@ -39,6 +39,18 @@ let LAST_BANNER_TS = 0;
 let LAST_FLASH_TS = 0;
 let RESET_ARM = 0;
 let CACHE = {};
+let UI_SCALE = 1.0;
+
+function applyTextScale(pct) {
+  if (IS_SIGN || IS_ALERT) return;
+  const v = [85, 100, 115, 130].includes(Number(pct)) ? Number(pct) : 100;
+  const z = v / 100;
+  if (Math.abs(z - UI_SCALE) < 0.001) return;
+  UI_SCALE = z;
+  document.documentElement.style.zoom = (v === 100) ? '' : String(z);
+  if (IS_PILLS) setTimeout(syncCompactSize, 40);
+  if (IS_POPUP && POPUP_SHOWN) setTimeout(() => syncPopupSize(true), 40);
+}
 
 function toggleSort(tbl, key) {
   const cur = SORT[tbl] || { key: null, dir: 1 };
@@ -182,14 +194,15 @@ function syncCompactSize() {
   const stack = document.getElementById('hud-stack');
   const ub = document.getElementById('under-banner');
   if (!stack) return;
+  const z = UI_SCALE || 1.0;
   const stRect = stack.getBoundingClientRect();
-  let needW = Math.max(Math.ceil(stRect.width), stack.scrollWidth || 0, stack.offsetWidth || 0) + 14;
-  let needH = Math.max(Math.ceil(stRect.height), stack.scrollHeight || 0, stack.offsetHeight || 0) + 14;
+  let needW = Math.max(Math.ceil(stRect.width), Math.ceil((stack.scrollWidth || 0) * z), Math.ceil((stack.offsetWidth || 0) * z)) + 16;
+  let needH = Math.max(Math.ceil(stRect.height), Math.ceil((stack.scrollHeight || 0) * z), Math.ceil((stack.offsetHeight || 0) * z)) + 16;
   if (ub && ub.classList.contains('show')) {
-    const estW = Math.min(560, Math.max(318, Math.ceil((ub.textContent || '').length * 8.4) + 36));
+    const estW = Math.min(Math.ceil(560 * z), Math.max(Math.ceil(318 * z), Math.ceil((ub.textContent || '').length * 8.4 * z) + 36));
     const ubRect = ub.getBoundingClientRect();
-    needW = Math.max(needW, estW + 12, Math.ceil(ubRect.width) + 12, (ub.scrollWidth || 0) + 12);
-    needH += Math.max(Math.ceil(ubRect.height), ub.scrollHeight || 0, ub.offsetHeight || 0) + 10;
+    needW = Math.max(needW, estW + 12, Math.ceil(ubRect.width) + 12, Math.ceil((ub.scrollWidth || 0) * z) + 12);
+    needH += Math.max(Math.ceil(ubRect.height), Math.ceil((ub.scrollHeight || 0) * z), Math.ceil((ub.offsetHeight || 0) * z)) + 14;
   }
   pywebview.api.fit_compact_size(needW, needH);
 }
@@ -212,8 +225,10 @@ function syncPopupSize(isShown) {
   const el = document.getElementById('park-popup');
   if (!el) return;
   // Measure intrinsic dimensions synchronously (never rely on rAF, which Chromium suspends while HWND is SW_HIDE!)
-  const w = Math.max(280, Math.ceil(el.offsetWidth || el.scrollWidth || 360));
-  const h = Math.max(76, Math.ceil(el.offsetHeight || el.scrollHeight || 92));
+  const z = UI_SCALE || 1.0;
+  const rect = el.getBoundingClientRect();
+  const w = Math.max(280, Math.ceil(Math.max(rect.width || 0, (el.offsetWidth || 0) * z, (el.scrollWidth || 0) * z, 360)) + 4);
+  const h = Math.max(76, Math.ceil(Math.max(rect.height || 0, (el.offsetHeight || 0) * z, (el.scrollHeight || 0) * z, 92)) + 8);
   POPUP_SHOWN = true;
   pywebview.api.fit_popup_size(w, h, true);
 }
@@ -262,6 +277,7 @@ function renderParkPopups(pp) {
   if (changed) {
     syncPopupSize(true);
     setTimeout(() => { if (POPUP_SHOWN) syncPopupSize(true); }, 60);
+    setTimeout(() => { if (POPUP_SHOWN) syncPopupSize(true); }, 180);
   }
 }
 
@@ -679,10 +695,12 @@ function renderActiveApp(s) {
     const ms = s.motorsport || {};
     const ev = ms.active_event;
     const shBadge = (s.shift_info && s.shift_info.active);
+    const hasOffer = Boolean(shBadge && s.shift_info.pending_offer && !s.active_job);
     const bdDisp = document.getElementById('badge-dispatch');
     if (bdDisp) {
       bdDisp.style.display = (s.active_job || shBadge) ? 'inline-block' : 'none';
-      bdDisp.textContent = s.active_job ? 'ACTIVE' : 'SHIFT';
+      bdDisp.textContent = hasOffer ? 'NEW' : (s.active_job ? 'ACTIVE' : 'SHIFT');
+      bdDisp.classList.toggle('pulse', hasOffer);
     }
     const raceActive = Boolean(
       s.active_daily_race ||
@@ -1610,6 +1628,13 @@ function renderActiveApp(s) {
     }
     const hsChk = document.getElementById('chk-hud-stats');
     if (hsChk) hsChk.checked = !!s.show_hud_stats;
+    const tbChk = document.getElementById('chk-taskbar');
+    if (tbChk) tbChk.checked = !!s.show_taskbar_icon;
+    const curScale = Number(s.text_scale || 100);
+    [85, 100, 115, 130].forEach(v => {
+      const b = document.getElementById('btn-scale-' + v);
+      if (b) b.classList.toggle('active', v === curScale);
+    });
     const tutChk = document.getElementById('chk-tutorials');
     if (tutChk) tutChk.checked = (s.show_tutorials !== false);
     const acChk = document.getElementById('chk-autoclose');
@@ -1668,6 +1693,7 @@ function renderActiveApp(s) {
 function renderState(s) {
   STATE = s;
   setCompactMode(IS_PILLS);
+  applyTextScale(s.text_scale || 100);
 
   if (IS_POPUP) {
     renderParkPopups(s.park_prompt);
@@ -1723,13 +1749,19 @@ function renderState(s) {
 
     if (rh) {
       if (hasRadar) {
-        const d = Number(ra.dist_m || 250);
-        const lvl = (d <= 50) ? 5 : (d <= 100 ? 4 : (d <= 150 ? 3 : (d <= 200 ? 2 : 1)));
+        const d = Number(ra.dist_m || 100);
+        // 100 m radar scale: 100 / 80 / 60 / 40 / 20 m LEDs (1 -> 5)
+        const lvl = (d <= 20) ? 5 : (d <= 40 ? 4 : (d <= 60 ? 3 : (d <= 80 ? 2 : 1)));
         const dimCls = window._radarBlinkDim ? ' blink-dim' : '';
         const cls = `radar-hud show lvl-${lvl}` + (ra.speeding ? ' over' : '') + dimCls;
         if (rh.className !== cls) rh.className = cls;
         const limEl = document.getElementById('radar-lim');
         if (limEl) limEl.textContent = String(ra.limit || 50);
+        const arrEl = document.getElementById('radar-arrow');
+        if (arrEl) {
+          const deg = Math.max(-75, Math.min(75, Number(ra.rel_deg || 0)));
+          arrEl.style.transform = `rotate(${deg}deg)`;
+        }
       } else if (rh.classList.contains('show')) {
         rh.className = 'radar-hud';
       }
@@ -1787,13 +1819,14 @@ function renderState(s) {
     const isPaused = Boolean(s.shm_connected && s.is_paused && !isMap);
     const isDriving = Boolean(s.shm_connected && !s.is_paused && !isMap);
 
+    const suppressDup = Boolean(s.park_prompt && (s.park_prompt.kind === 'payment' || s.park_prompt.kind === 'fine'));
     if (s.banner && s.banner.ts > LAST_BANNER_TS && s.banner.msg) {
       LAST_BANNER_TS = s.banner.ts;
-      showNotifications(s.banner.msg, s.banner.kind);
+      if (!suppressDup) showNotifications(s.banner.msg, s.banner.kind);
     }
-    // Keep the World Map POI list completely unobstructed: hide banner while map is open
+    // Keep the World Map POI list completely unobstructed & suppress duplicate banner during Payment/Fine popups
     const ubEl = document.getElementById('under-banner');
-    if (ubEl && isMap) ubEl.className = 'under-pill-banner';
+    if (ubEl && (isMap || suppressDup)) ubEl.className = 'under-pill-banner';
 
     // WORLD MAP MODE: show ONLY the minimal GPS destination hint, hide every other HUD element
     const mapGpsEl = document.getElementById('hud-map-gps');
@@ -1877,9 +1910,9 @@ function renderState(s) {
       }
     }
 
-    // HUD Balance Change Chip (briefly shown while driving whenever money is earned or spent)
+    // HUD Balance Change Chip (briefly shown while driving whenever money is earned or spent; suppressed on Payment/Fine popup)
     const txEl = document.getElementById('hud-tx-chip');
-    const bd = isDriving ? s.balance_delta : null;
+    const bd = (isDriving && !suppressDup) ? s.balance_delta : null;
     if (txEl && bd && bd.amount) {
       const isPos = bd.amount > 0;
       const amtStr = `${isPos ? '+' : '-'}${Math.abs(Math.round(bd.amount)).toLocaleString()} €`;
@@ -2022,6 +2055,31 @@ function renderState(s) {
   const mapLbl = s.map_label || s.session_tag || "EIFEL";
   document.getElementById('shm-txt').textContent = s.shm_connected ? (s.is_paused ? `PAUSED · ${mapLbl}` : `LIVE · ${mapLbl}`) : "WAITING";
 
+  // Incoming Taxi / Shift Dispatch Notification Banner on Phone (visible on any screen except Dispatch, which shows it inline)
+  const pob = document.getElementById('phone-offer-banner');
+  if (pob) {
+    const shP = s.shift_info || {};
+    const poP = (shP.active && !s.active_job && ACTIVE_APP !== 'dispatch') ? shP.pending_offer : null;
+    if (poP) {
+      pob.classList.add('show');
+      setHtmlCached('phone-offer-banner', `
+        <div class="phone-offer-hdr">
+          <span>NEW ${esc((shP.name || 'SHIFT').toUpperCase())} DISPATCH</span>
+          <span class="phone-offer-pay">${Math.round(poP.payout || 0).toLocaleString()} €</span>
+        </div>
+        <div class="phone-offer-sub"><strong>[${esc(poP.tier || 'REGULAR')}]</strong> ${esc(poP.title || '')} · ${esc(poP.route || '')}</div>
+        <div class="phone-offer-btns">
+          <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
+          <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>
+          <button class="xs" onclick="openApp('dispatch')">Open</button>
+        </div>
+      `);
+    } else if (pob.classList.contains('show')) {
+      pob.classList.remove('show');
+      setHtmlCached('phone-offer-banner', '');
+    }
+  }
+
   // Live Activity mini-strip on top of the bottom dock (active shift / active job / active rental)
   const liveStrip = document.getElementById('dock-live-strip');
   if (liveStrip) {
@@ -2030,7 +2088,7 @@ function renderState(s) {
     const rhD = s.active_rental_hud;
     if (shD.active) {
       const strk = shD.streak_pct > 0 ? ` · +${shD.streak_pct}%` : '';
-      const sub = hmD ? `${hmD.nav_dist ? hmD.nav_dist + ' → ' : ''}${hmD.route}${strk}` : `Searching${strk}`;
+      const sub = hmD ? `${hmD.nav_dist ? hmD.nav_dist + ' → ' : ''}${hmD.route}${strk}` : (shD.pending_offer ? `NEW OFFER · ${shD.pending_offer.route}` : `Searching${strk}`);
       liveStrip.style.display = 'flex';
       setHtmlCached('dock-live-strip', `<span class="dock-live-tag">ON DUTY · ${esc(shD.name.toUpperCase())}</span><span class="dock-live-txt">${esc(sub)}</span>`);
     } else if (hmD && s.active_job) {

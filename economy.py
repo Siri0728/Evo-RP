@@ -34,8 +34,8 @@ DEFAULT_BALANCE = {
     "offroad_snap_max_m": 22.0,
     "speed_limit_grace_sec": 2.5,
     "speeding_tolerance_kmh": 5.0,
-    "radar_detect_m": 250.0,
-    "radar_trigger_m": 38.0,
+    "radar_detect_m": 100.0,
+    "radar_trigger_m": 22.0,
     "active_cameras_per_session": 2,
     "camera_cooldown_sec": 45.0,
 }
@@ -101,6 +101,8 @@ DEFAULT_CONFIG = {
     "sign_bottom": 175,
     "show_hud_stats": False,
     "show_tutorials": True,
+    "show_taskbar_icon": False,
+    "text_scale": 100,
     "world_distance_mult": 1.15,
     "auto_close_with_game": False,
     "update_repo": GITHUB_REPO,
@@ -585,6 +587,19 @@ class CareerEconomy:
         if log_it:
             self.add_log(msg)
 
+    def notify_warning(self, key: str, msg: str, max_shows: int = 3):
+        """Shows a repetitive yellow mission warning up to max_shows times, then auto-mutes it (resettable in Settings)."""
+        counts = self.save.setdefault("warning_counts", {})
+        cur = int(counts.get(key, 0))
+        if cur >= max_shows:
+            return
+        cur += 1
+        counts[key] = cur
+        if cur == max_shows:
+            msg = f"{msg} (auto-muted after this — reset in Settings)"
+        self.notify(msg, "amber", False)
+        self.persist()
+
     def trigger_flash(self, icon: str, kind: str = "warn"):
         """Triggers a compact blinking center-screen icon alert (comfort / speed / cargo / car / bored / thrill / smooth)."""
         now = time.time()
@@ -870,6 +885,7 @@ class CareerEconomy:
             "visited_pois": [],
             "completed_regions": [],
             "seen_tutorials": [],
+            "warning_counts": {},
             "achievements": {},
             "car_collection": {},
             "active_daily_race": None,

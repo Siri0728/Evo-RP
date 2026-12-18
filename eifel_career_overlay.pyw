@@ -1,3 +1,4 @@
+import base64
 import ctypes
 from ctypes import wintypes
 import os
@@ -142,6 +143,27 @@ if __name__ == "__main__":
         css_src = f.read()
     with open(JS_FILE, "r", encoding="utf-8") as f:
         js_src = f.read()
+
+    # Inline locally bundled Rajdhani WOFF2 fonts as data URIs so WebView2 works 100% offline
+    font_rules = []
+    _unicode_ranges = {
+        "latin-ext": "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF",
+        "latin": "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    }
+    for _w in (400, 500, 600, 700):
+        for _sub in ("latin-ext", "latin"):
+            _fp = bundle_path(os.path.join("fonts", f"rajdhani-{_w}-{_sub}.woff2"))
+            if os.path.exists(_fp):
+                with open(_fp, "rb") as _ff:
+                    _b64 = base64.b64encode(_ff.read()).decode("ascii")
+                font_rules.append(
+                    f"@font-face{{font-family:'Rajdhani';font-style:normal;font-weight:{_w};"
+                    f"font-display:swap;src:url(data:font/woff2;base64,{_b64}) format('woff2');"
+                    f"unicode-range:{_unicode_ranges[_sub]};}}"
+                )
+    if font_rules:
+        css_src = "\n".join(font_rules) + "\n" + css_src
+
     html_base = html_src.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_src}\n</style>")
     pills_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("compact");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='pills';</script>\n<script>\n{js_src}\n</script>")
     popup_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("popup-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='popup';</script>\n<script>\n{js_src}\n</script>")
@@ -193,7 +215,7 @@ if __name__ == "__main__":
         transparent=False,
         on_top=True,
         easy_drag=False,
-        background_color="#101217"
+        background_color="#17161B"
     )
 
     # Window 3: German Speed Limit Sign above AC EVO speedometer (184x184 DPI-proof uncropped canvas, transparent, click-through)
@@ -214,16 +236,16 @@ if __name__ == "__main__":
         background_color="#010203"
     )
 
-    # Window 4: Center-Screen Icon Alert & Anti-Radar Speed Camera HUD (320x220 DPI-safe, transparent, click-through)
+    # Window 4: Center-Screen Icon Alert & Anti-Radar Speed Camera HUD (320x250 DPI-safe, transparent, click-through)
     alert_win = webview.create_window(
         ALERT_TITLE,
         html=alert_html,
         js_api=bridge,
         x=max(8, int((sw - 320) // 2)),
-        y=max(36, int(sh * 0.14) + safe_y // 2),
+        y=max(32, int(sh * 0.12) + safe_y // 2),
         width=320,
-        height=220,
-        min_size=(200, 150),
+        height=250,
+        min_size=(200, 180),
         frameless=True,
         shadow=False,
         transparent=True,
@@ -247,6 +269,6 @@ if __name__ == "__main__":
         transparent=False,
         on_top=True,
         easy_drag=False,
-        background_color="#090A0D"
+        background_color="#080709"
     )
     webview.start(bridge._attach_windows, (phone_win, pills_win, popup_win, sign_win, alert_win))

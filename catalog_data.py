@@ -455,7 +455,7 @@ TUTORIAL_TIPS = {
     },
     "speed_camera_first": {
         "title": "SPEED CAMERA ANTI-RADAR",
-        "body": "2 mobile speed cameras spawn each session. Within 250 m ahead, the 5-LED radar lights up progressively (green if legal, red if speeding). Pass under the limit for a green clear signal or pay an automatic fine.",
+        "body": "2 mobile speed cameras spawn each session. Within 100 m ahead, the 5-LED radar lights up every 20 m (green if legal, red if speeding) with a direction arrow above. Pass under the limit for a green clear signal or pay an automatic fine.",
     },
     "discovery_first": {
         "title": "EIFEL LANDMARK DISCOVERY",

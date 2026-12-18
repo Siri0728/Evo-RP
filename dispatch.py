@@ -1469,11 +1469,11 @@ class DispatchManager:
                     self.eco.trigger_flash("comfort", "error")
                 if not speeding_now and int(old_c // 15) > int(new_c // 15):
                     if is_fragile_cargo:
-                        self.eco.notify(f"FRAGILE CARGO DAMAGED! Integrity dropped to {new_c:.0f}% (affects payout).", "amber", False)
+                        self.eco.notify_warning("fragile_cargo", f"FRAGILE CARGO DAMAGED! Integrity dropped to {new_c:.0f}% (affects payout).")
                     elif is_chauffeur:
-                        self.eco.notify(f"STRICT PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}%.", "amber", False)
+                        self.eco.notify_warning("strict_discomfort", f"STRICT PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}%.")
                     else:
-                        self.eco.notify(f"PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}% (affects payout & tip).", "amber", False)
+                        self.eco.notify_warning("pax_discomfort", f"PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}% (affects payout & tip).")
                 self.eco.persist()
             elif speeding_warn_only:
                 # Pre-penalty amber speeding warning (during 10s adjustment grace!)
@@ -1517,7 +1517,7 @@ class DispatchManager:
                         job["hold_sec"] = 0.0
                         job["hold_start_ts"] = None
                         job["hold_kind"] = ""
-                        self.eco.notify("MOVED TOO EARLY — Stop at pickup to load.", "amber", False)
+                        self.eco.notify_warning("moved_early_pickup", "MOVED TOO EARLY — Stop at pickup to load.")
                     return
                 if self.eco.is_in_garage_ui(tel) or math.hypot(tel.coords[0], tel.coords[2]) <= 10.0:
                     return
@@ -1564,7 +1564,7 @@ class DispatchManager:
                         job["hold_start_ts"] = None
                         job["hold_kind"] = ""
                         job["frozen_elapsed"] = None
-                        self.eco.notify("MOVED TOO EARLY — Stop at destination to unload.", "amber", False)
+                        self.eco.notify_warning("moved_early_dropoff", "MOVED TOO EARLY — Stop at destination to unload.")
                     return
                 if is_tf_run and not job.get("official_btg_sec"):
                     cur_shm_s = float(getattr(tel, "current_lap_sec", 0.0))
@@ -1777,6 +1777,8 @@ class DispatchManager:
             sh["no_jobs_msg"] = False
             coords_now = player_coords if (player_coords and math.hypot(player_coords[0], player_coords[2]) > 10.0) else [float(job.get("dest_x", 4041.4)), 0.0, float(job.get("dest_z", 4816.3))]
             sh["pending_offer"] = self._build_shift_offer(sh["kind"], coords_now)
+            po_next = sh["pending_offer"]
+            self.eco.notify(f"NEW {sh.get('name', 'SHIFT').upper()} DISPATCH: {po_next['route']} ({po_next['payout']:,} EUR)!", "ok", False)
         self.eco.persist(immediate=True)
 
     def get_race_base_purse(self, car_id: str = "", kind: str = "circuit_race") -> tuple[int, str]:

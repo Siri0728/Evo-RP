@@ -9,8 +9,8 @@
   "offroad_snap_max_m": 22.0,
   "speed_limit_grace_sec": 2.5,
   "speeding_tolerance_kmh": 5.0,
-  "radar_detect_m": 250.0,
-  "radar_trigger_m": 38.0,
+  "radar_detect_m": 100.0,
+  "radar_trigger_m": 22.0,
   "active_cameras_per_session": 2,
   "camera_cooldown_sec": 45.0
 }

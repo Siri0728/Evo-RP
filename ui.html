@@ -9,13 +9,7 @@
 <!-- CHROMA-KEYED TRANSPARENT ICON-FIRST AC EVO HUD + MISSION CARD + UNDER-HUD BANNER -->
 <div id="driving-hud">
   <div id="hud-stack" class="hud-stack">
-    <!-- TOP PRIORITY 1: ACTIVE MISSION CARD (ALWAYS ON TOP OF HUD STACK) -->
-    <div id="hud-mission-card" class="mission-card" style="display:none;"></div>
-
-    <!-- WORLD MAP MINIMAL GPS TARGET HINT (ONLY ELEMENT SHOWN WHEN IN-GAME MAP IS OPEN) -->
-    <div id="hud-map-gps" class="map-gps-chip" style="display:none;"></div>
-
-    <!-- OPTIONAL MONEY · LEVEL · REPUTATION (ALSO AUTO-FLASHES ON ANY CHANGE!) -->
+    <!-- TOP PRIORITY 1: MONEY · LEVEL · REPUTATION (ALWAYS ABOVE MISSION CARD WHEN SHOWN) -->
     <div id="hud-row-stats" class="hud-stats-row" style="display:none;">
       <div class="hud-stats">
         <span id="fp-money" class="hud-money">18,000 €</span>
@@ -31,6 +25,12 @@
         </span>
       </div>
     </div>
+
+    <!-- TOP PRIORITY 2: ACTIVE MISSION CARD -->
+    <div id="hud-mission-card" class="mission-card" style="display:none;"></div>
+
+    <!-- WORLD MAP MINIMAL GPS TARGET HINT (ONLY ELEMENT SHOWN WHEN IN-GAME MAP IS OPEN) -->
+    <div id="hud-map-gps" class="map-gps-chip" style="display:none;"></div>
 
     <!-- NUTRITION BAR (HIDDEN ABOVE 25%; YELLOW 10-25%, RED <=10%) -->
     <div id="row-food" class="hud-vital-row" title="Nutrition" style="display:none;">
@@ -79,6 +79,9 @@
 <!-- CENTER-SCREEN ALERT ICON & ANTI-RADAR SPEED CAMERA DETECTOR -->
 <div id="alert-hud">
   <div id="radar-hud" class="radar-hud">
+    <div id="radar-arrow" class="radar-arrow" title="Camera direction">
+      <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 21 20 12 15 3 20 12 2"/></svg>
+    </div>
     <div id="radar-lim" class="radar-lim">50</div>
     <div class="radar-pill">
       <div class="radar-dots left">
@@ -121,6 +124,8 @@
   </div>
 
   <div class="phone-body">
+  <!-- INCOMING TAXI / SHIFT DISPATCH NOTIFICATION (VISIBLE ON ANY PHONE SCREEN) -->
+  <div id="phone-offer-banner" class="phone-offer-banner"></div>
   <div class="screen-area">
 
     <!-- HOME SCREEN -->
@@ -671,17 +676,33 @@
         </div>
 
         <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
-          <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">DISPLAY &amp; TIPS</span>
-          <label class="ace-toggle-lbl" style="font-size:13px;">
+          <span style="font-weight:700;color:#fff;letter-spacing:0.6px;">TEXT SCALE</span>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
+            <button id="btn-scale-85" class="xs scale-btn" onclick="pywebview.api.set_text_scale(85).then(refreshState)">85%</button>
+            <button id="btn-scale-100" class="xs scale-btn active" onclick="pywebview.api.set_text_scale(100).then(refreshState)">100%</button>
+            <button id="btn-scale-115" class="xs scale-btn" onclick="pywebview.api.set_text_scale(115).then(refreshState)">115%</button>
+            <button id="btn-scale-130" class="xs scale-btn" onclick="pywebview.api.set_text_scale(130).then(refreshState)">130%</button>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
+          <span style="font-weight:700;color:#fff;letter-spacing:0.6px;">DISPLAY &amp; TIPS</span>
+          <label class="ace-toggle-lbl">
             <input id="chk-hud-stats" type="checkbox" onchange="pywebview.api.set_show_hud_stats(this.checked).then(refreshState)"> <span>Show Money, Level &amp; Rating on Driving HUD</span>
           </label>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <label class="ace-toggle-lbl" style="font-size:13px;">
+          <label class="ace-toggle-lbl">
+            <input id="chk-taskbar" type="checkbox" onchange="pywebview.api.set_show_taskbar_icon(this.checked).then(refreshState)"> <span>Show icon in Windows Taskbar (off = Tray only)</span>
+          </label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <label class="ace-toggle-lbl">
               <input id="chk-tutorials" type="checkbox" onchange="pywebview.api.set_show_tutorials(this.checked).then(refreshState)"> <span>Show first-time tips</span>
             </label>
-            <button class="xs" onclick="pywebview.api.reset_tutorials().then(refreshState)">Reset Tips</button>
+            <div style="display:flex;gap:4px;">
+              <button class="xs" onclick="pywebview.api.reset_tutorials().then(refreshState)">Reset Tips</button>
+              <button class="xs" onclick="pywebview.api.reset_warnings().then(refreshState)" title="Re-enable auto-muted yellow mission warnings">Reset Warnings</button>
+            </div>
           </div>
-          <label class="ace-toggle-lbl" style="font-size:13px;">
+          <label class="ace-toggle-lbl">
             <input id="chk-autoclose" type="checkbox" onchange="pywebview.api.set_autoclose(this.checked)"> <span>Auto-close overlay when AC EVO exits</span>
           </label>
         </div>

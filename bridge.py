@@ -7,13 +7,14 @@ import queue
 import re
 import subprocess
 import sys
+import threading
 import time
 
 from catalog_data import (
     CAR_BY_ID, CAR_CATALOG, EIFEL_SPRINT_ROUTES, TIME_TRIAL_ROUTES
 )
 from dispatch import DispatchManager, STOP_HOLD_SECONDS, _hold_action_text
-from economy import CONFIG_FILE, CareerEconomy, ROAD_ROUTER, compute_level_from_xp, format_mmss, format_variant_trim, get_car_variants, save_json
+from economy import CONFIG_FILE, CareerEconomy, ROAD_ROUTER, compute_level_from_xp, format_mmss, format_variant_trim, get_car_variants, match_catalog_car_from_shm, save_json
 from paths import APP_DIR, APP_VERSION, DATA_DIR, PORTABLE_MODE
 from telemetry import ACEvoTelemetryReader
 from updater import UpdateManager
@@ -25,12 +26,17 @@ SIGN_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL SPEED SIGN"
 ALERT_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL FLASH ALERT"
 
 user32 = ctypes.windll.user32
+gdi32 = ctypes.windll.gdi32
+kernel32 = ctypes.windll.kernel32
 winmm = ctypes.windll.winmm
 dwmapi = ctypes.windll.dwmapi
 
 HWND_TOPMOST = -1
 SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
+SW_SHOWMINNOACTIVE = 7
+SW_RESTORE = 9
+WS_POPUP = 0x80000000
 SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
 SWP_NOACTIVATE = 0x0010
@@ -45,8 +51,9 @@ WS_EX_APPWINDOW = 0x00040000
 WS_EX_NOACTIVATE = 0x08000000
 LWA_COLORKEY = 0x00000001
 LWA_ALPHA = 0x00000002
-HUD_ALPHA = 208    # ~82% opacity — translucent AC EVO-style HUD & notifications while keeping #010203 100% clear
-POPUP_ALPHA = 218  # ~85% opacity — translucent AC EVO-style clickable service popup
+HUD_ALPHA = 196    # ~77% opacity — sleek semi-transparent acevo.gg HUD while keeping #010203 100% clear
+POPUP_ALPHA = 214  # ~84% opacity — sleek semi-transparent clickable service popup
+PHONE_ALPHA = 244  # ~96% opacity — subtle glass translucency on the smartphone shell
 WM_NCLBUTTONDOWN = 0x00A1
 HTCAPTION = 2
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
@@ -160,8 +167,8 @@ def get_logical_screen_width(hwnd: int) -> int:
     return get_logical_screen_size(hwnd)[0]
 
 
-def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = False, keep_hidden: bool = False, alpha: int = 255) -> int:
-    """Applies Win32 topmost, chroma-key/alpha translucency, square corners, and Alt+Tab hiding. Returns the live HWND."""
+def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = False, keep_hidden: bool = False, alpha: int = 255, show_in_taskbar: bool = False) -> int:
+    """Applies Win32 topmost, chroma-key/alpha translucency, square corners, and taskbar/Alt+Tab visibility. Returns the live HWND."""
     result_hwnd = [int(hwnd or 0)]
 
     def _apply_win32(h: int):
@@ -184,7 +191,10 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
             if was_vis:
                 user32.ShowWindow(h, SW_HIDE)
             ex_style = user32.GetWindowLongW(h, GWL_EXSTYLE)
-            ex_style = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
+            if show_in_taskbar:
+                ex_style = (ex_style | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW
+            else:
+                ex_style = (ex_style | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW
             a_val = max(40, min(255, int(alpha)))
             if compact:
                 ex_style |= WS_EX_LAYERED
@@ -218,9 +228,10 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
             form = window.native
             def _update_form():
                 key = Color.FromArgb(1, 2, 3)  # #010203 -> COLORREF 0x00030201
-                # Only flip ShowInTaskbar when currently True (avoids needless WinForms HWND recreation!)
-                if getattr(form, "ShowInTaskbar", True):
-                    form.ShowInTaskbar = False
+                # Only flip ShowInTaskbar when it actually differs (avoids needless WinForms HWND recreation!)
+                want_tb = bool(show_in_taskbar)
+                if getattr(form, "ShowInTaskbar", True) != want_tb:
+                    form.ShowInTaskbar = want_tb
                 if compact:
                     if form.BackColor != key:
                         form.BackColor = key
@@ -246,6 +257,69 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
     return result_hwnd[0]
 
 
+def _flash_fullscreen_red_win32(color_bgr: int = 0x002124E5, peak_alpha: int = 148, duration_s: float = 0.46):
+    """Spawns a brief, zero-focus, click-through full-screen Win32 layered red flash (for speed camera capture)."""
+    if os.name != "nt":
+        return
+    try:
+        WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [
+                ("style", wintypes.UINT),
+                ("lpfnWndProc", WNDPROC),
+                ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wintypes.HINSTANCE),
+                ("hIcon", wintypes.HICON),
+                ("hCursor", wintypes.HANDLE),
+                ("hbrBackground", wintypes.HBRUSH),
+                ("lpszMenuName", wintypes.LPCWSTR),
+                ("lpszClassName", wintypes.LPCWSTR),
+            ]
+
+        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user32.DefWindowProcW.restype = ctypes.c_ssize_t
+        hinst = kernel32.GetModuleHandleW(None)
+        cls_name = f"EVORPScreenFlash_{os.getpid()}_{threading.get_ident()}"
+        brush = gdi32.CreateSolidBrush(color_bgr)
+
+        def _proc(hwnd, msg, wp, lp):
+            return user32.DefWindowProcW(hwnd, msg, wp, lp)
+
+        wp_cb = WNDPROC(_proc)
+        wc = WNDCLASSW()
+        wc.lpfnWndProc = wp_cb
+        wc.hInstance = hinst
+        wc.hbrBackground = brush
+        wc.lpszClassName = cls_name
+        user32.RegisterClassW(ctypes.byref(wc))
+
+        sw = user32.GetSystemMetrics(0)
+        sh = user32.GetSystemMetrics(1)
+        ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | 0x00000008
+        hwnd = user32.CreateWindowExW(ex, cls_name, "", WS_POPUP, 0, 0, sw, sh, 0, 0, hinst, None)
+        if hwnd:
+            user32.SetLayeredWindowAttributes(hwnd, 0, peak_alpha, LWA_ALPHA)
+            user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+            user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, sw, sh, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            user32.UpdateWindow(hwnd)
+            steps = 18
+            step_dt = duration_s / steps
+            for i in range(1, steps + 1):
+                time.sleep(step_dt)
+                # Fast camera-shutter decay curve
+                t = i / steps
+                a = int(round(peak_alpha * ((1.0 - t) ** 1.8)))
+                user32.SetLayeredWindowAttributes(hwnd, 0, max(0, a), LWA_ALPHA)
+            user32.DestroyWindow(hwnd)
+        user32.UnregisterClassW(cls_name, hinst)
+        if brush:
+            gdi32.DeleteObject(brush)
+    except Exception:
+        pass
+
+
 class OverlayBridge:
     def __init__(self, eco: CareerEconomy, disp: DispatchManager, telemetry: ACEvoTelemetryReader, worker_starter):
         self._eco = eco
@@ -266,6 +340,7 @@ class OverlayBridge:
         self._phone_visible = True # Phone visibility (Tab)
         self._phone_active_app = "home"
         self._pills_visible = True # Pills/HUD visibility (Phone top button)
+        self._last_caught_flash_ts = 0.0
         self._popup_visible = False
         self._sign_shown = False   # Speed sign physically hidden via SW_HIDE when idle (zero grey squares!)
         self._alert_shown = False  # Center alert/radar physically hidden via SW_HIDE when idle (zero grey squares!)
@@ -351,16 +426,18 @@ class OverlayBridge:
                 user32.ShowWindow(self._alert_hwnd, SW_HIDE)
             self._alert_shown = False
         self._position_sign_and_alert()
-        self._hwnd = apply_window_style(self._window, self._hwnd, False)
+        show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
+        self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=show_tb)
         self._compact_interactive = False
         self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, alpha=HUD_ALPHA)
         self._worker_starter(self)
 
-        # Re-assert TOOLWINDOW (no Alt+Tab) & chroma-key once WebView2 finishes mounting Chromium child windows
+        # Re-assert taskbar/TOOLWINDOW & chroma-key once WebView2 finishes mounting Chromium child windows
         def _post_mount_fix():
             time.sleep(1.8)
             try:
-                self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=not self._phone_visible)
+                tb_now = bool(self._eco.config.get("show_taskbar_icon", False))
+                self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=not self._phone_visible, alpha=PHONE_ALPHA, show_in_taskbar=tb_now)
                 self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=not (self._visible and self._pills_visible), alpha=HUD_ALPHA)
                 if self._sign_win:
                     self._sign_hwnd = apply_window_style(self._sign_win, self._sign_hwnd, True, interactive=False, keep_hidden=not self._sign_shown)
@@ -443,9 +520,9 @@ class OverlayBridge:
     def fit_compact_size(self, w: int, h: int):
         if not self._pills_win or not self._visible:
             return
-        sw = get_logical_screen_width(self._pills_hwnd)
+        sw, sh = get_logical_screen_size(self._pills_hwnd)
         desired_w = max(240, min(sw - 24, int(math.ceil(w))))
-        desired_h = max(84, min(580, int(math.ceil(h))))
+        desired_h = max(84, min(max(240, sh - 80), 760, int(math.ceil(h))))
         if abs(desired_w - self._last_pill_w) >= 4 or abs(desired_h - self._last_pill_h) >= 4:
             self._last_pill_w = desired_w
             self._last_pill_h = desired_h
@@ -469,7 +546,7 @@ class OverlayBridge:
             return
         sw, sh = get_logical_screen_size(self._popup_hwnd)
         desired_w = max(240, min(sw - 24, int(math.ceil(w))))
-        desired_h = max(56, min(200, int(math.ceil(h))))
+        desired_h = max(56, min(max(240, sh - 120), 620, int(math.ceil(h)) + 10))
         safe_x = max(0, int(self._eco.config.get("hud_safe_x", 0)))
         safe_y = max(0, int(self._eco.config.get("hud_safe_y", 0)))
         pills_y = max(0, int(self._eco.config.get("pills_y", COMPACT_TOP_Y)) + safe_y)
@@ -599,6 +676,42 @@ class OverlayBridge:
     def set_show_hud_stats(self, val: bool):
         self._eco.config["show_hud_stats"] = bool(val)
         save_json(CONFIG_FILE, self._eco.config)
+
+    def set_text_scale(self, val: int):
+        try:
+            v = int(val)
+        except Exception:
+            v = 100
+        if v not in (85, 100, 115, 130):
+            v = 100
+        self._eco.config["text_scale"] = v
+        save_json(CONFIG_FILE, self._eco.config)
+        # Force popup/pills re-measure on next tick
+        self._last_popup_w = 0
+        self._last_popup_h = 0
+        self._last_pill_w = 0
+        self._last_pill_h = 0
+
+    def set_show_taskbar_icon(self, val: bool):
+        want = bool(val)
+        self._eco.config["show_taskbar_icon"] = want
+        save_json(CONFIG_FILE, self._eco.config)
+        if self._window and self._hwnd:
+            self._hwnd = apply_window_style(
+                self._window, self._hwnd, False,
+                keep_hidden=not (self._phone_visible and self._visible),
+                alpha=PHONE_ALPHA,
+                show_in_taskbar=want,
+            )
+        self._eco.notify("Taskbar icon " + ("enabled." if want else "hidden (System Tray only)."), "info", False)
+
+    def reset_warnings(self):
+        self._eco.save["warning_counts"] = {}
+        self._eco.persist(immediate=True)
+        self._eco.notify("Auto-muted yellow mission warnings have been reset.", "ok", False)
+
+    def trigger_screen_flash(self):
+        threading.Thread(target=_flash_fullscreen_red_win32, daemon=True).start()
 
     def get_state(self):
         self._process_pending_commands()
@@ -1566,6 +1679,9 @@ class OverlayBridge:
         rr_raw = getattr(self._eco, "radar_result", None)
         if driving_ok and rr_raw and (time.time() - float(rr_raw.get("ts", 0.0)) < 2.5):
             radar_res = rr_raw
+            if rr_raw.get("caught") and float(rr_raw.get("ts", 0.0)) != self._last_caught_flash_ts:
+                self._last_caught_flash_ts = float(rr_raw.get("ts", 0.0))
+                self.trigger_screen_flash()
 
         radar_live = None
         if (
@@ -1584,17 +1700,31 @@ class OverlayBridge:
                 st_m = job.get("stage", "pickup")
                 k_m = job.get("kind", "taxi")
                 is_tf_m = k_m in ("tf_taxi", "tf_client_car")
-                pick_rad_m = 350.0 if k_m in ("car_delivery", "tf_client_car") else (140.0 if is_tf_m else self._disp._poi_radius(job.get("origin_name", ""), 65.0))
-                at_pickup = (
-                    st_m == "pickup"
-                    and (
-                        float(job.get("hold_sec", 0.0)) > 0.0
-                        or (
-                            math.hypot(tel.coords[0], tel.coords[2]) > 10.0
-                            and math.hypot(tel.coords[0] - float(job["origin_x"]), tel.coords[2] - float(job["origin_z"])) <= pick_rad_m
+                is_car_swap_m = k_m in ("car_delivery", "tf_client_car")
+                if is_car_swap_m:
+                    matched_m = match_catalog_car_from_shm(tel.car_model) if tel.connected else None
+                    car_ok_m = bool(
+                        (matched_m and matched_m["id"] == job.get("delivery_car_id"))
+                        or job.get("entered_origin_garage")
+                        or job.get("swapped_at_origin")
+                    )
+                    in_pick_m = (
+                        math.hypot(tel.coords[0], tel.coords[2]) > 10.0
+                        and math.hypot(tel.coords[0] - float(job["origin_x"]), tel.coords[2] - float(job["origin_z"])) <= 150.0
+                    )
+                    at_pickup = bool(st_m == "pickup" and (float(job.get("hold_sec", 0.0)) > 0.0 or (car_ok_m and in_pick_m)))
+                else:
+                    pick_rad_m = 140.0 if is_tf_m else self._disp._poi_radius(job.get("origin_name", ""), 65.0)
+                    at_pickup = (
+                        st_m == "pickup"
+                        and (
+                            float(job.get("hold_sec", 0.0)) > 0.0
+                            or (
+                                math.hypot(tel.coords[0], tel.coords[2]) > 10.0
+                                and math.hypot(tel.coords[0] - float(job["origin_x"]), tel.coords[2] - float(job["origin_z"])) <= pick_rad_m
+                            )
                         )
                     )
-                )
                 if st_m == "pickup" and not at_pickup:
                     map_gps_hint = {"stage": "PICKUP", "target": job["origin_name"], "next_dest": ""}
                 elif is_tf_m:
@@ -1652,6 +1782,8 @@ class OverlayBridge:
             "free_repair": bool(s.get("free_repair_credit", False)),
             "show_hud_stats": bool(self._eco.config.get("show_hud_stats", False)),
             "show_tutorials": bool(self._eco.config.get("show_tutorials", True)),
+            "show_taskbar_icon": bool(self._eco.config.get("show_taskbar_icon", False)),
+            "text_scale": int(self._eco.config.get("text_scale", 100)),
             "sign_right": int(self._eco.config.get("sign_right", 190)),
             "sign_bottom": int(self._eco.config.get("sign_bottom", 175)),
             "hud_safe_x": int(self._eco.config.get("hud_safe_x", 0)),
@@ -2378,7 +2510,7 @@ class OverlayBridge:
             self._position_sign_and_alert()
             if self._window and self._phone_visible:
                 self._window.show()
-                self._hwnd = apply_window_style(self._window, self._hwnd, False)
+                self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)))
 
     def _do_toggle_phone(self):
         if not self._window:
@@ -2391,12 +2523,23 @@ class OverlayBridge:
             self._eco.config["window_y"] = self._window.y
             self._eco.config["window_w"] = self._window.width
             self._eco.config["window_h"] = self._window.height
-            self._window.hide()
+            if self._eco.config.get("show_taskbar_icon", False) and self._hwnd:
+                try:
+                    user32.ShowWindow(self._hwnd, SW_SHOWMINNOACTIVE)
+                except Exception:
+                    self._window.hide()
+            else:
+                self._window.hide()
             self._phone_visible = False
         else:
+            if self._eco.config.get("show_taskbar_icon", False) and self._hwnd:
+                try:
+                    user32.ShowWindow(self._hwnd, SW_RESTORE)
+                except Exception:
+                    pass
             self._window.show()
             self._phone_visible = True
-            self._hwnd = apply_window_style(self._window, self._hwnd, False)
+            self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)))
 
     def close_app(self):
         if self._window and self._phone_visible and self._visible:
