@@ -2468,6 +2468,19 @@ function refreshState() {
   }
 }
 
+// Movable Phone window: native Win32 drag from the top status bar (ignoring button clicks)
+if (!IS_PILLS && !IS_POPUP && !IS_SIGN && !IS_ALERT) {
+  const sb = document.querySelector('#phone-shell .status-bar');
+  if (sb) {
+    sb.addEventListener('mousedown', e => {
+      if (e.button !== 0 || !window.pywebview || !pywebview.api) return;
+      if (e.target && e.target.closest('button')) return;
+      e.preventDefault();
+      pywebview.api.start_phone_drag();
+    });
+  }
+}
+
 // Movable Driving Pills: native Win32 drag moves ALL pills together as one rigid bar
 if (IS_PILLS) {
   const pillRow = document.querySelector('#driving-hud .pill-row');

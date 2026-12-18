@@ -25,7 +25,9 @@ POPUP_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL SERVICE POPUP"
 SIGN_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL SPEED SIGN"
 ALERT_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL FLASH ALERT"
 
-user32 = ctypes.windll.user32
+# Use a private WinDLL instance for user32 so our explicit argtypes NEVER collide with
+# pywebview's shared ctypes.windll.user32 (which passes None for cx/cy in BrowserForm.move)!
+user32 = ctypes.WinDLL("user32", use_last_error=True)
 gdi32 = ctypes.windll.gdi32
 kernel32 = ctypes.windll.kernel32
 winmm = ctypes.windll.winmm
@@ -477,6 +479,15 @@ class OverlayBridge:
             ax = max(8, int((sw - 320) // 2))
             ay = max(36, min(sh - 230, int(sh * 0.14) + safe_y // 2))
             self._alert_win.move(ax, ay)
+        self._ensure_phone_on_top()
+
+    def _ensure_phone_on_top(self):
+        """Keeps the Phone window strictly above all HUD windows (Speed Sign, Radar, Pills, Popups)."""
+        if os.name == "nt" and self._phone_visible and self._hwnd and user32.IsWindow(self._hwnd):
+            try:
+                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            except Exception:
+                pass
 
     def _attach_windows(self, phone_win, pills_win, popup_win=None, sign_win=None, alert_win=None):
         self._window = phone_win
@@ -553,6 +564,7 @@ class OverlayBridge:
                     self._alert_hwnd = apply_window_style(self._alert_win, self._alert_hwnd, True, interactive=False, keep_hidden=not self._alert_shown)
                 if self._popup_win:
                     self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, False, keep_hidden=not self._popup_visible, alpha=POPUP_ALPHA)
+                self._ensure_phone_on_top()
             except Exception:
                 pass
         import threading
@@ -570,6 +582,7 @@ class OverlayBridge:
             if want:
                 self._sign_hwnd = apply_window_style(self._sign_win, self._sign_hwnd, True, interactive=False, keep_hidden=True)
                 user32.ShowWindow(self._sign_hwnd, SW_SHOWNOACTIVATE)
+                self._ensure_phone_on_top()
             else:
                 user32.ShowWindow(self._sign_hwnd, SW_HIDE)
         except Exception:
@@ -587,6 +600,7 @@ class OverlayBridge:
             if want:
                 self._alert_hwnd = apply_window_style(self._alert_win, self._alert_hwnd, True, interactive=False, keep_hidden=True)
                 user32.ShowWindow(self._alert_hwnd, SW_SHOWNOACTIVATE)
+                self._ensure_phone_on_top()
             else:
                 user32.ShowWindow(self._alert_hwnd, SW_HIDE)
         except Exception:
@@ -695,6 +709,7 @@ class OverlayBridge:
                     self._popup_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
                 )
+                self._ensure_phone_on_top()
             except Exception:
                 pass
 
@@ -708,6 +723,26 @@ class OverlayBridge:
         px, py = self._compute_pills_xy(desired_w)
         self._pills_win.resize(desired_w, desired_h)
         self._pills_win.move(px, py)
+
+    def start_phone_drag(self):
+        """Native Win32 drag for the Phone window from its status bar, then persists final position."""
+        if not self._window or getattr(self._window, "native", None) is None:
+            return
+        try:
+            from System import Action
+            form = self._window.native
+            hwnd = self._hwnd or form.Handle.ToInt32()
+            def _native_drag():
+                user32.ReleaseCapture()
+                user32.SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0)
+            form.Invoke(Action(_native_drag))
+            self._anim_phys_xy = self._get_phys_xy()
+            self._eco.config["window_x"] = int(self._window.x)
+            self._eco.config["window_y"] = int(self._window.y)
+            save_json(CONFIG_FILE, self._eco.config)
+            self._ensure_phone_on_top()
+        except Exception:
+            pass
 
     def start_pills_drag(self):
         """Native Win32 drag for the entire Driving Pills bar as one unit, then persists position."""
@@ -876,6 +911,7 @@ class OverlayBridge:
                     self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=False, alpha=HUD_ALPHA)
                     if self._pills_hwnd:
                         user32.ShowWindow(self._pills_hwnd, SW_SHOWNOACTIVATE)
+                    self._ensure_phone_on_top()
                     pw = self._pills_win
                     threading.Thread(
                         target=lambda: pw.evaluate_js("if(typeof refreshState==='function')refreshState();"),
@@ -2875,6 +2911,7 @@ class OverlayBridge:
                 if self._pills_hwnd:
                     user32.ShowWindow(self._pills_hwnd, SW_SHOWNOACTIVATE)
                 self._position_sign_and_alert()
+                self._ensure_phone_on_top()
                 pw = self._pills_win
                 threading.Thread(
                     target=lambda: pw.evaluate_js("if(typeof refreshState==='function')refreshState();"),

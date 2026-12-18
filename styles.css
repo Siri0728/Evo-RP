@@ -128,7 +128,7 @@ html.alert-mode, body.alert-mode { background: transparent !important; }
 .status-bar {
   display: flex; align-items: center; justify-content: space-between;
   padding: 9px 10px; min-height: 44px; cursor: grab;
-  -webkit-app-region: drag; user-select: none;
+  user-select: none;
 }
 .status-bar:active { cursor: grabbing; }
 .status-left { display: flex; align-items: center; gap: 8px; min-width: 0; pointer-events: none; }
@@ -145,7 +145,7 @@ html.alert-mode, body.alert-mode { background: transparent !important; }
 .shm-pill.live { color: var(--text); }
 .shm-pill.live .dot { background: var(--green); }
 .dot { width: 7px; height: 7px; border-radius: 0; background: var(--amber); flex-shrink: 0; }
-.top-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; -webkit-app-region: no-drag; }
+.top-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
 .top-ico-btn svg { width: 13px; height: 13px; display: block; }
 .top-ico-btn.close-btn { border-color: rgba(230, 0, 18, 0.55); color: #FCA5A5; }
 .top-ico-btn.close-btn:hover { background: var(--red); border-color: var(--red); color: #fff; }

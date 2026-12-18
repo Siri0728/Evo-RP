@@ -47,6 +47,10 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/
 - `economy.py` `update_speed_limit()` now snaps the car directly onto `eifel_road_graph.json` via `ROAD_ROUTER.snap_to_edge(x, z)`, automatically hiding the speed sign when off-road (`> 22 m`), on `unpaved`/`track` edges, or on Nordschleife/circuits.
 
 ### Fixed
+- **Phone Drag, Always-On-Top Z-Order & `pywebview` `move()` Collision:**
+  - Isolated `bridge.py`'s Win32 `user32` calls into a private `ctypes.WinDLL("user32", use_last_error=True)` so explicit `SetWindowPos.argtypes` never breaks `pywebview.platforms.winforms.BrowserForm.move()` (which passes `None` for `cx`/`cy` on the shared `ctypes.windll.user32`) — restoring Speed Sign sliders, HUD Safezone sliders, and on-screen notification/popup positioning.
+  - Removed `-webkit-app-region: drag` (which blocked WebView2 `mousedown`) and added native Win32 `start_phone_drag()` on `.status-bar` so the Phone drags smoothly from its top bar while persisting its position.
+  - Added `_ensure_phone_on_top()` after showing or moving any HUD window (Speed Sign, Radar/Alert, Driving Pills, Popups) so the Phone always stays above all HUD overlays.
 - **DPI Positioning, HUD Popup Visibility, New Icon, Clean Rounded Corners & Steam Launch (v0.5.0 Build):**
   - Fixed mission cards (`_pills_win`) and HUD action popups (`_popup_win`, including new Cargo/Taxi/Ring shift offers) spawning off-screen to the right on scaled Windows monitors (`125%–200%` DPI) by switching startup coordinates in `eifel_career_overlay.pyw` and `get_logical_screen_size()` to DPI-scaled logical pixels (`GetDpiForWindow` / `GetDpiForSystem`), starting `popup_win` on the primary monitor instead of `(-2400, -2400)`, clamping off-screen `pills_win` positions in `fit_compact_size()`, and waking `_popup_win` immediately when hiding the Phone.
   - Updated `build.py` to generate multi-resolution `evo_rp.ico` from `evo-rp icon.png` and bumped `APP_VERSION` to `0.5.0`.
