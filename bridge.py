@@ -668,6 +668,7 @@ class OverlayBridge:
             except Exception:
                 pass
         self._popup_visible = False
+        self._last_popup_sig = ""
 
     def fit_popup_size(self, w: int, h: int, show: bool = True):
         if not self._popup_win or not self._popup_hwnd:
@@ -1237,14 +1238,20 @@ class OverlayBridge:
             self._init_pills_bar_size(has_banner)
         if not park_prompt or not self._visible or not self._pills_visible or not self._eco.is_awake:
             self._hide_popup()
-        elif self._popup_win and not self._popup_visible:
-            # Wake hidden popup WebView2 in case Chromium throttled its background setInterval
+        elif self._popup_win:
+            # Show & push directly from Python so hidden WebView2 timer throttling can NEVER block HUD job cards/popups!
             now_w = time.time()
-            if now_w - float(getattr(self, "_last_popup_wake_ts", 0.0)) >= 0.7:
+            pp_sig = f"{park_prompt.get('zone_id')}|{park_prompt.get('title')}|{park_prompt.get('route_line','')}|{len(park_prompt.get('lines') or [])}"
+            need_push = (not self._popup_visible) or (pp_sig != getattr(self, "_last_popup_sig", ""))
+            if need_push and (now_w - float(getattr(self, "_last_popup_wake_ts", 0.0)) >= 0.35):
                 self._last_popup_wake_ts = now_w
+                self._last_popup_sig = pp_sig
+                if not self._popup_visible:
+                    self.fit_popup_size(self._last_popup_w or 360, self._last_popup_h or 124, True)
                 pw_ref = self._popup_win
+                pp_js = json.dumps(park_prompt, ensure_ascii=False)
                 threading.Thread(
-                    target=lambda: pw_ref.evaluate_js("if(typeof refreshState==='function')refreshState();"),
+                    target=lambda: pw_ref.evaluate_js(f"if(typeof renderParkPopups==='function')renderParkPopups({pp_js});"),
                     daemon=True,
                 ).start()
 

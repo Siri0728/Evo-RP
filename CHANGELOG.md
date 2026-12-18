@@ -47,6 +47,9 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/
 - `economy.py` `update_speed_limit()` now snaps the car directly onto `eifel_road_graph.json` via `ROAD_ROUTER.snap_to_edge(x, z)`, automatically hiding the speed sign when off-road (`> 22 m`), on `unpaved`/`track` edges, or on Nordschleife/circuits.
 
 ### Fixed
+- **Stuck Phone Drag & Instant HUD Job/Popup Display:**
+  - Removed `pywebview-drag-region` from `.status-bar` so it no longer conflicts with native Win32 `start_phone_drag()` (`ReleaseCapture` + `WM_NCLBUTTONDOWN / HTCAPTION`), eliminating the stuck-drag bug after releasing the mouse button.
+  - Made `bridge.py` directly show `_popup_win` (`fit_popup_size`) and push `park_prompt` JSON straight into `renderParkPopups(...)` whenever a new shift job card, receipt, damage evaluation, or venue menu is pending, bypassing WebView2 background timer throttling on hidden windows.
 - **Phone Drag, Always-On-Top Z-Order & `pywebview` `move()` Collision:**
   - Isolated `bridge.py`'s Win32 `user32` calls into a private `ctypes.WinDLL("user32", use_last_error=True)` so explicit `SetWindowPos.argtypes` never breaks `pywebview.platforms.winforms.BrowserForm.move()` (which passes `None` for `cx`/`cy` on the shared `ctypes.windll.user32`) — restoring Speed Sign sliders, HUD Safezone sliders, and on-screen notification/popup positioning.
   - Removed `-webkit-app-region: drag` (which blocked WebView2 `mousedown`) and added native Win32 `start_phone_drag()` on `.status-bar` so the Phone drags smoothly from its top bar while persisting its position.
