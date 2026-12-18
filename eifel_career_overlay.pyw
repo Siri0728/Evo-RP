@@ -64,7 +64,8 @@ def start_background_workers(bridge: OverlayBridge):
         while True:
             tel = bridge._telemetry.poll()
             now = time.time()
-            bridge._eco.poll_speed_signs_fast(tel)
+            if getattr(bridge._eco, "is_awake", True):
+                bridge._eco.poll_speed_signs_fast(tel)
 
             cfg = bridge._eco.config
             alt_down = bool(user32.GetAsyncKeyState(VK_MENU) & 0x8000)
@@ -113,7 +114,8 @@ def start_background_workers(bridge: OverlayBridge):
             if now - last_tick >= 1.0:
                 dt = now - last_tick
                 last_tick = now
-                bridge._eco.tick_economy_and_survival(tel, dt, bridge._disp)
+                if getattr(bridge._eco, "is_awake", True):
+                    bridge._eco.tick_economy_and_survival(tel, dt, bridge._disp)
                 if bridge._eco.config.get("auto_close_with_game"):
                     running = is_acevo_running()
                     if running:
@@ -128,6 +130,12 @@ def start_background_workers(bridge: OverlayBridge):
 
 
 if __name__ == "__main__":
+    # Give EVO-RP its own Windows taskbar AppUserModelID so it uses evo_rp.ico instead of python.exe's icon
+    if os.name == "nt":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Siri0728.EVORP.Overlay")
+        except Exception:
+            pass
     eco = CareerEconomy()
     disp = DispatchManager(eco)
     telemetry = ACEvoTelemetryReader(eco.config)

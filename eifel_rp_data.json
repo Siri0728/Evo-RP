@@ -1,0 +1,30 @@
+{
+  "people_names": [
+    "Lukas M.", "Jonas K.", "Leon W.", "Maximilian B.", "Felix S.", "Paul H.", "Tim R.", "Julian F.",
+    "Niklas D.", "Moritz P.", "Jan T.", "Tobias N.", "Philipp G.", "Stefan L.", "Markus V.", "Andreas Z.",
+    "Hannah M.", "Emma K.", "Mia S.", "Sofia B.", "Lina W.", "Lea H.", "Marie R.", "Clara F.",
+    "Laura D.", "Anna P.", "Julia N.", "Sarah G.", "Katharina L.", "Lisa T.", "Nina V.", "Elena Z.",
+    "Marco R.", "Matteo B.", "Luca F.", "Claire D.", "Julien M.", "Bram V.", "Sven J.", "Liam O.",
+    "Oliver T.", "Chloe W.", "Kenji T.", "Yuki S.", "Tomasz K.", "Andrei P.", "Carlos G.", "Sofia A."
+  ],
+  "cargo_items": [
+    {"name": "Fresh Espresso Beans", "size": "small", "fragile": false, "venues": ["Restaurant", "Hotel", "Gas Station"]},
+    {"name": "Hot Tomato Soup Crates", "size": "small", "fragile": true, "venues": ["Restaurant", "Hotel"]},
+    {"name": "Artisan Craft Beer Cases", "size": "medium", "fragile": true, "venues": ["Restaurant", "Hotel", "Gas Station"]},
+    {"name": "Bakery Pastry Trays", "size": "small", "fragile": true, "venues": ["Restaurant", "Hotel", "Gas Station"]},
+    {"name": "Gourmet Wine Bottles", "size": "small", "fragile": true, "venues": ["Restaurant", "Hotel"]},
+    {"name": "Chilled Soft Drink Crates", "size": "medium", "fragile": false, "venues": ["Gas Station", "Restaurant"]},
+    {"name": "Clean Hotel Linens", "size": "large", "fragile": false, "venues": ["Hotel"]},
+    {"name": "Ceramic Brake Rotors", "size": "medium", "fragile": true, "venues": ["Garage", "POI"]},
+    {"name": "Synthetic Race Oil Drums", "size": "medium", "fragile": true, "venues": ["Garage", "Gas Station"]},
+    {"name": "Telemetry Laptop Kit", "size": "small", "fragile": true, "venues": ["Garage", "POI", "Meeting Point"]},
+    {"name": "Spare Spark Plug Box", "size": "small", "fragile": false, "venues": ["Garage"]},
+    {"name": "Semi-Slick Tyre Set", "size": "large", "fragile": false, "venues": ["Garage"]},
+    {"name": "Carbon Splitter Crate", "size": "large", "fragile": true, "venues": ["Garage"]},
+    {"name": "Motorsport Merch Boxes", "size": "medium", "fragile": false, "venues": ["POI", "Meeting Point"]},
+    {"name": "Glass Trophy Cases", "size": "small", "fragile": true, "venues": ["POI", "Hotel", "Garage"]},
+    {"name": "Signed Race Documents", "size": "small", "fragile": false, "venues": ["Meeting Point", "Garage", "POI"]},
+    {"name": "First-Aid Refill Kits", "size": "small", "fragile": false, "venues": ["Gas Station", "Meeting Point", "POI"]},
+    {"name": "Camera Lens Pelican Case", "size": "small", "fragile": true, "venues": ["POI", "Meeting Point"]}
+  ]
+}

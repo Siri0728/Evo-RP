@@ -15,7 +15,7 @@ from catalog_data import (
 )
 from dispatch import DispatchManager, STOP_HOLD_SECONDS, _hold_action_text
 from economy import CONFIG_FILE, CareerEconomy, ROAD_ROUTER, compute_level_from_xp, format_mmss, format_variant_trim, get_car_variants, match_catalog_car_from_shm, save_json
-from paths import APP_DIR, APP_VERSION, DATA_DIR, PORTABLE_MODE
+from paths import APP_DIR, APP_VERSION, DATA_DIR, PORTABLE_MODE, bundle_path
 from telemetry import ACEvoTelemetryReader
 from updater import UpdateManager
 
@@ -37,6 +37,11 @@ SW_SHOWNOACTIVATE = 4
 SW_SHOWMINNOACTIVE = 7
 SW_RESTORE = 9
 WS_POPUP = 0x80000000
+WM_SETICON = 0x0080
+ICON_SMALL = 0
+ICON_BIG = 1
+IMAGE_ICON = 1
+LR_LOADFROMFILE = 0x0010
 SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
 SWP_NOACTIVATE = 0x0010
@@ -167,8 +172,64 @@ def get_logical_screen_width(hwnd: int) -> int:
     return get_logical_screen_size(hwnd)[0]
 
 
-def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = False, keep_hidden: bool = False, alpha: int = 255, show_in_taskbar: bool = False) -> int:
-    """Applies Win32 topmost, chroma-key/alpha translucency, square corners, and taskbar/Alt+Tab visibility. Returns the live HWND."""
+def _set_window_app_icon(hwnd: int, form=None):
+    """Applies EVO-RP's evo_rp.ico to both the Win32 HWND (taskbar/Alt+Tab) and WinForms Form."""
+    if os.name != "nt" or not hwnd:
+        return
+    ico_path = bundle_path("evo_rp.ico")
+    if not os.path.exists(ico_path):
+        return
+    try:
+        h_big = user32.LoadImageW(0, ico_path, IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+        h_sml = user32.LoadImageW(0, ico_path, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+        if h_big:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_big)
+        if h_sml:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_sml)
+    except Exception:
+        pass
+    if form is not None:
+        try:
+            from System.Drawing import Icon
+            form.Icon = Icon(ico_path)
+        except Exception:
+            pass
+
+
+def _copy_to_clipboard_win32(text: str) -> bool:
+    """Copies Unicode text to the Windows clipboard via Win32 API (works cleanly in pythonw & frozen .exe)."""
+    if os.name != "nt":
+        return False
+    CF_UNICODETEXT = 13
+    GMEM_MOVEABLE = 0x0002
+    try:
+        data = (text + "\0").encode("utf-16-le")
+        kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+        kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+        kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+        kernel32.GlobalLock.restype = ctypes.c_void_p
+        kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+        user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+        h_mem = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        if not h_mem:
+            return False
+        ptr = kernel32.GlobalLock(h_mem)
+        ctypes.memmove(ptr, data, len(data))
+        kernel32.GlobalUnlock(h_mem)
+        if not user32.OpenClipboard(0):
+            return False
+        try:
+            user32.EmptyClipboard()
+            user32.SetClipboardData(CF_UNICODETEXT, h_mem)
+        finally:
+            user32.CloseClipboard()
+        return True
+    except Exception:
+        return False
+
+
+def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = False, keep_hidden: bool = False, alpha: int = 255, show_in_taskbar: bool = False, rounded: bool = False) -> int:
+    """Applies Win32 topmost, chroma-key/alpha translucency, corner rounding, and taskbar/Alt+Tab visibility. Returns the live HWND."""
     result_hwnd = [int(hwnd or 0)]
 
     def _apply_win32(h: int):
@@ -178,7 +239,7 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
         try:
             backdrop = ctypes.c_int(DWMSBT_NONE)
             dwmapi.DwmSetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
-            pref = ctypes.c_int(DWMWCP_DONOTROUND)
+            pref = ctypes.c_int(DWMWCP_ROUND if rounded else DWMWCP_DONOTROUND)
             dwmapi.DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(pref), ctypes.sizeof(pref))
             if compact or alpha < 255:
                 no_border = ctypes.c_int(DWMWA_COLOR_NONE)
@@ -232,6 +293,8 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
                 want_tb = bool(show_in_taskbar)
                 if getattr(form, "ShowInTaskbar", True) != want_tb:
                     form.ShowInTaskbar = want_tb
+                if rounded or want_tb:
+                    _set_window_app_icon(form.Handle.ToInt32(), form)
                 if compact:
                     if form.BackColor != key:
                         form.BackColor = key
@@ -257,8 +320,8 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
     return result_hwnd[0]
 
 
-def _flash_fullscreen_red_win32(color_bgr: int = 0x002124E5, peak_alpha: int = 148, duration_s: float = 0.46):
-    """Spawns a brief, zero-focus, click-through full-screen Win32 layered red flash (for speed camera capture)."""
+def _flash_fullscreen_overlay_win32(color_bgr: int = 0x002124E5, peak_alpha: int = 148, fade_in_s: float = 0.0, hold_s: float = 0.0, fade_out_s: float = 0.46):
+    """Spawns a zero-focus, click-through full-screen Win32 layered overlay (red camera flash or slow black micro-sleep)."""
     if os.name != "nt":
         return
     try:
@@ -300,17 +363,27 @@ def _flash_fullscreen_red_win32(color_bgr: int = 0x002124E5, peak_alpha: int = 1
         ex = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | 0x00000008
         hwnd = user32.CreateWindowExW(ex, cls_name, "", WS_POPUP, 0, 0, sw, sh, 0, 0, hinst, None)
         if hwnd:
-            user32.SetLayeredWindowAttributes(hwnd, 0, peak_alpha, LWA_ALPHA)
+            start_a = 0 if fade_in_s > 0.01 else peak_alpha
+            user32.SetLayeredWindowAttributes(hwnd, 0, start_a, LWA_ALPHA)
             user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
             user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, sw, sh, SWP_NOACTIVATE | SWP_SHOWWINDOW)
             user32.UpdateWindow(hwnd)
-            steps = 18
-            step_dt = duration_s / steps
+            if fade_in_s > 0.01:
+                steps_in = max(8, int(fade_in_s / 0.025))
+                dt_in = fade_in_s / steps_in
+                for i in range(1, steps_in + 1):
+                    time.sleep(dt_in)
+                    t = i / steps_in
+                    a = int(round(peak_alpha * (t * t)))
+                    user32.SetLayeredWindowAttributes(hwnd, 0, min(255, max(0, a)), LWA_ALPHA)
+            if hold_s > 0.01:
+                time.sleep(hold_s)
+            steps = max(10, int(fade_out_s / 0.025))
+            step_dt = fade_out_s / steps
             for i in range(1, steps + 1):
                 time.sleep(step_dt)
-                # Fast camera-shutter decay curve
                 t = i / steps
-                a = int(round(peak_alpha * ((1.0 - t) ** 1.8)))
+                a = int(round(peak_alpha * ((1.0 - t) ** 1.6)))
                 user32.SetLayeredWindowAttributes(hwnd, 0, max(0, a), LWA_ALPHA)
             user32.DestroyWindow(hwnd)
         user32.UnregisterClassW(cls_name, hinst)
@@ -341,6 +414,8 @@ class OverlayBridge:
         self._phone_active_app = "home"
         self._pills_visible = True # Pills/HUD visibility (Phone top button)
         self._last_caught_flash_ts = 0.0
+        self._last_sleep_blackout_ts = 0.0
+        self._dream_hud_hidden = False
         self._popup_visible = False
         self._sign_shown = False   # Speed sign physically hidden via SW_HIDE when idle (zero grey squares!)
         self._alert_shown = False  # Center alert/radar physically hidden via SW_HIDE when idle (zero grey squares!)
@@ -427,9 +502,14 @@ class OverlayBridge:
             self._alert_shown = False
         self._position_sign_and_alert()
         show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
-        self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=show_tb)
+        self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=show_tb, rounded=True)
+        _set_window_app_icon(self._hwnd)
         self._compact_interactive = False
-        self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, alpha=HUD_ALPHA)
+        keep_pills_hidden = not getattr(self._eco, "is_awake", False)
+        self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=keep_pills_hidden, alpha=HUD_ALPHA)
+        if keep_pills_hidden and self._pills_hwnd:
+            user32.ShowWindow(self._pills_hwnd, SW_HIDE)
+            self._dream_hud_hidden = True
         self._worker_starter(self)
 
         # Re-assert taskbar/TOOLWINDOW & chroma-key once WebView2 finishes mounting Chromium child windows
@@ -437,8 +517,10 @@ class OverlayBridge:
             time.sleep(1.8)
             try:
                 tb_now = bool(self._eco.config.get("show_taskbar_icon", False))
-                self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=not self._phone_visible, alpha=PHONE_ALPHA, show_in_taskbar=tb_now)
-                self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=not (self._visible and self._pills_visible), alpha=HUD_ALPHA)
+                awake_now = bool(getattr(self._eco, "is_awake", False))
+                self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=not self._phone_visible, alpha=PHONE_ALPHA, show_in_taskbar=tb_now, rounded=True)
+                _set_window_app_icon(self._hwnd)
+                self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=not (self._visible and self._pills_visible and awake_now), alpha=HUD_ALPHA)
                 if self._sign_win:
                     self._sign_hwnd = apply_window_style(self._sign_win, self._sign_hwnd, True, interactive=False, keep_hidden=not self._sign_shown)
                 if self._alert_win:
@@ -454,7 +536,7 @@ class OverlayBridge:
         """Physically hides/shows the Speed Sign window so idle frames can NEVER paint a grey square."""
         if not self._sign_win or not self._sign_hwnd:
             return
-        want = bool(show and self._visible and self._pills_visible)
+        want = bool(show and self._visible and self._pills_visible and getattr(self._eco, "is_awake", False))
         if want == self._sign_shown:
             return
         self._sign_shown = want
@@ -471,7 +553,7 @@ class OverlayBridge:
         """Physically hides/shows the Center Alert & Speed Camera Radar window so idle frames NEVER paint a grey square."""
         if not self._alert_win or not self._alert_hwnd:
             return
-        want = bool(show and self._visible and self._pills_visible)
+        want = bool(show and self._visible and self._pills_visible and getattr(self._eco, "is_awake", False))
         if want == self._alert_shown:
             return
         self._alert_shown = want
@@ -541,7 +623,7 @@ class OverlayBridge:
     def fit_popup_size(self, w: int, h: int, show: bool = True):
         if not self._popup_win or not self._popup_hwnd:
             return
-        if not show or not self._visible or not self._pills_visible:
+        if not show or not self._visible or not self._pills_visible or not getattr(self._eco, "is_awake", False):
             self._hide_popup()
             return
         sw, sh = get_logical_screen_size(self._popup_hwnd)
@@ -702,7 +784,9 @@ class OverlayBridge:
                 keep_hidden=not (self._phone_visible and self._visible),
                 alpha=PHONE_ALPHA,
                 show_in_taskbar=want,
+                rounded=True,
             )
+            _set_window_app_icon(self._hwnd)
         self._eco.notify("Taskbar icon " + ("enabled." if want else "hidden (System Tray only)."), "info", False)
 
     def reset_warnings(self):
@@ -710,8 +794,83 @@ class OverlayBridge:
         self._eco.persist(immediate=True)
         self._eco.notify("Auto-muted yellow mission warnings have been reset.", "ok", False)
 
+    def note_damage_icon_seen(self):
+        if getattr(self._eco, "is_awake", False):
+            self._eco.notify_warning(
+                "damage_icons_info",
+                "DAMAGE ICONS: Amber wrench = light damage, Red = heavy (25%+), Green = free Not-At-Fault repair at any garage.",
+                max_shows=3,
+            )
+
     def trigger_screen_flash(self):
-        threading.Thread(target=_flash_fullscreen_red_win32, daemon=True).start()
+        threading.Thread(target=_flash_fullscreen_overlay_win32, args=(0x002124E5, 148, 0.0, 0.0, 0.46), daemon=True).start()
+
+    def trigger_sleep_blackout(self):
+        threading.Thread(target=_flash_fullscreen_overlay_win32, args=(0x00000000, 220, 1.35, 0.55, 1.65), daemon=True).start()
+
+    def _sync_hud_windows_for_awake(self):
+        awake = bool(getattr(self._eco, "is_awake", False))
+        if not awake:
+            if self._pills_hwnd:
+                try:
+                    user32.ShowWindow(self._pills_hwnd, SW_HIDE)
+                except Exception:
+                    pass
+            if self._sign_hwnd:
+                try:
+                    user32.ShowWindow(self._sign_hwnd, SW_HIDE)
+                except Exception:
+                    pass
+            self._sign_shown = False
+            if self._alert_hwnd:
+                try:
+                    user32.ShowWindow(self._alert_hwnd, SW_HIDE)
+                except Exception:
+                    pass
+            self._alert_shown = False
+            self._hide_popup()
+            self._dream_hud_hidden = True
+        elif self._dream_hud_hidden:
+            self._dream_hud_hidden = False
+            if self._pills_win and self._visible and self._pills_visible:
+                try:
+                    self._pills_win.show()
+                    self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, alpha=HUD_ALPHA)
+                except Exception:
+                    pass
+
+    def wake_up_slot(self, slot: int):
+        ok, msg = self._eco.wake_up_slot(int(slot))
+        self._sync_hud_windows_for_awake()
+        return {"ok": ok, "msg": msg}
+
+    def enter_dreaming(self):
+        ok, msg = self._eco.enter_dreaming()
+        self._sync_hud_windows_for_awake()
+        return {"ok": ok, "msg": msg}
+
+    def rename_slot(self, slot: int, new_name: str):
+        ok, msg = self._eco.rename_slot(int(slot), str(new_name or ""))
+        return {"ok": ok, "msg": msg}
+
+    def copy_slot(self, src_slot: int, dst_slot: int):
+        ok, msg = self._eco.copy_slot(int(src_slot), int(dst_slot))
+        return {"ok": ok, "msg": msg}
+
+    def delete_slot(self, slot: int):
+        ok, msg = self._eco.delete_slot(int(slot))
+        self._sync_hud_windows_for_awake()
+        return {"ok": ok, "msg": msg}
+
+    def reset_slot(self, slot: int):
+        ok, msg = self._eco.reset_slot(int(slot))
+        return {"ok": ok, "msg": msg}
+
+    def trigger_flashback(self):
+        ok, msg = self._eco.trigger_flashback()
+        if not ok:
+            self._eco.notify(msg, "amber", False)
+        return {"ok": ok, "msg": msg}
 
     def get_state(self):
         self._process_pending_commands()
@@ -924,12 +1083,20 @@ class OverlayBridge:
             tel.connected and not tel.is_paused and tel.graphics_status == 2
             and not map_open and not in_garage_ui
         )
-        if map_open:
+        if not self._eco.is_awake:
+            self._sync_hud_windows_for_awake()
+        else:
+            sb_ts = float(getattr(self._eco, "sleep_blackout_ts", 0.0))
+            if sb_ts > 0.0 and sb_ts != self._last_sleep_blackout_ts:
+                self._last_sleep_blackout_ts = sb_ts
+                self.trigger_sleep_blackout()
+
+        if map_open or not self._eco.is_awake:
             park_prompt = None
-        if self._pills_win and self._visible and self._pills_visible:
+        if self._pills_win and self._visible and self._pills_visible and self._eco.is_awake:
             # Pills stay 100% transparent & click-through; clickable buttons live in dedicated popup_win!
             self._init_pills_bar_size(has_banner)
-        if not park_prompt or not self._visible or not self._pills_visible:
+        if not park_prompt or not self._visible or not self._pills_visible or not self._eco.is_awake:
             self._hide_popup()
 
         job_out = None
@@ -1599,6 +1766,12 @@ class OverlayBridge:
             "garages_owned": len(s["owned_garages"]),
             "total_garages": len(self._eco.garages),
             "km_driven": round(float(km_tot), 1),
+            "drive_sec": round(float(stats_d.get("drive_sec", 0.0)), 1),
+            "drive_time_str": (
+                f"{int(float(stats_d.get('drive_sec', 0.0)) // 3600)}h {int((float(stats_d.get('drive_sec', 0.0)) % 3600) // 60)}m"
+                if float(stats_d.get("drive_sec", 0.0)) >= 3600.0
+                else f"{int(float(stats_d.get('drive_sec', 0.0)) // 60)}m"
+            ),
             "jobs_completed": int(stats_d.get("jobs_completed", 0)),
             "cars_delivered": int(stats_d.get("cars_delivered", 0)),
             "daily_races": int(stats_d.get("daily_races", 0)),
@@ -1768,6 +1941,11 @@ class OverlayBridge:
 
         return {
             "app_version": APP_VERSION,
+            "is_awake": bool(self._eco.is_awake),
+            "active_slot": self._eco.active_slot,
+            "status_label": self._eco.get_status_label(),
+            "save_slots": self._eco.get_save_slots_summary(),
+            "flashback": self._eco.get_flashback_status(),
             "data_dir": DATA_DIR,
             "portable_mode": PORTABLE_MODE,
             "update_info": self._updater.get_state(),
@@ -1814,6 +1992,8 @@ class OverlayBridge:
                 "name": rental.get("name", "Rental"),
                 "rate": int(rental.get("rent_per_min", 0)),
                 "elapsed_mmss": format_mmss(float(rental.get("elapsed_sec", 0.0))),
+                "in_trial": float(rental.get("elapsed_sec", 0.0)) < float(rental.get("free_sec", float(self._eco.bal("test_drive_free_sec") or 600.0))),
+                "trial_rem_mmss": format_mmss(max(0.0, float(rental.get("free_sec", float(self._eco.bal("test_drive_free_sec") or 600.0))) - float(rental.get("elapsed_sec", 0.0)))),
                 "accrued": round(float(rental.get("accrued_rent", 0.0))),
             } if rental else None,
             "speed_limit": speed_limit_info,
@@ -1995,8 +2175,15 @@ class OverlayBridge:
             "insurance": init_ins,
             "initial_setup_done": False, "setup_grace_until": time.time() + 900.0,
         })
-        if not self._eco.save["active_car_uid"] and not self._eco.save["active_rental"]:
+        cur_r = self._eco.save.get("active_rental")
+        if cur_r and cur_r.get("car_id") == car["id"]:
+            # Player just bought the car they were currently renting/test-driving -> end rent immediately & register owned!
+            self._eco.settle_active_rental("CONVERTED TO OWNED")
             self._eco.save["active_car_uid"] = uid
+            self._eco.last_shm_car = ""
+        elif not self._eco.save["active_car_uid"] and not self._eco.save["active_rental"]:
+            self._eco.save["active_car_uid"] = uid
+            self._eco.last_shm_car = ""
 
         self._eco.touch_car_collection(car["id"])
         # Clear any pending AC EVO customization writes from pre-purchase showroom config so they aren't billed as aftermarket mods
@@ -2398,10 +2585,26 @@ class OverlayBridge:
         self.bind_input(mapped, label)
 
     def copy_steam_opt(self):
-        vbs = os.path.join(APP_DIR, "launch_with_game.vbs")
-        cmd = f'wscript.exe //nologo "{vbs}" %command%'
-        subprocess.run(["clip"], input=cmd, text=True)
-        self._eco.notify("Silent Steam Launch Option copied (no .cmd window)!", "ok")
+        vbs = bundle_path("launch_with_game.vbs")
+        if not os.path.exists(vbs):
+            vbs = os.path.join(APP_DIR, "launch_with_game.vbs")
+        if os.path.exists(vbs):
+            cmd = f'wscript.exe //nologo "{vbs}" %command%'
+        elif getattr(sys, "frozen", False):
+            cmd = f'"{sys.executable}" & %command%'
+        else:
+            cmd = f'pythonw.exe "{os.path.join(APP_DIR, "eifel_career_overlay.pyw")}" & %command%'
+        ok = _copy_to_clipboard_win32(cmd)
+        if not ok:
+            try:
+                subprocess.run(["clip"], input=cmd, text=True, creationflags=0x08000000, check=True)
+                ok = True
+            except Exception:
+                ok = False
+        if ok:
+            self._eco.notify("Silent Steam Launch Option copied!", "ok")
+        else:
+            self._eco.notify(f"Copy failed — paste manually: {cmd}", "amber")
 
     def make_shortcut(self):
         desktop = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -2512,18 +2715,40 @@ class OverlayBridge:
                 self._window.show()
                 self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)))
 
+    def _animate_phone_transition(self, show: bool, target_x: int, target_y: int):
+        """Short ~140ms fade + vertical slide from the bottom for Phone display & hide."""
+        if os.name != "nt" or not self._hwnd:
+            return
+        try:
+            offset_px = 22
+            steps = 7
+            dt = 0.02
+            for i in range(1, steps + 1):
+                t = i / steps
+                eased = 1.0 - (1.0 - t) ** 3 if show else t * t
+                a = int(round(PHONE_ALPHA * eased)) if show else int(round(PHONE_ALPHA * (1.0 - eased)))
+                yy = int(round(target_y + offset_px * (1.0 - eased))) if show else int(round(target_y + offset_px * eased))
+                user32.SetLayeredWindowAttributes(self._hwnd, 0, max(0, min(255, a)), LWA_ALPHA)
+                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, int(target_x), yy, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+                time.sleep(dt)
+        except Exception:
+            pass
+
     def _do_toggle_phone(self):
         if not self._window:
             return
         if not self._visible:
             self._do_toggle_hide()
             return
+        show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
         if self._phone_visible:
-            self._eco.config["window_x"] = self._window.x
-            self._eco.config["window_y"] = self._window.y
+            wx, wy = int(self._window.x), int(self._window.y)
+            self._eco.config["window_x"] = wx
+            self._eco.config["window_y"] = wy
             self._eco.config["window_w"] = self._window.width
             self._eco.config["window_h"] = self._window.height
-            if self._eco.config.get("show_taskbar_icon", False) and self._hwnd:
+            self._animate_phone_transition(False, wx, wy)
+            if show_tb and self._hwnd:
                 try:
                     user32.ShowWindow(self._hwnd, SW_SHOWMINNOACTIVE)
                 except Exception:
@@ -2532,14 +2757,22 @@ class OverlayBridge:
                 self._window.hide()
             self._phone_visible = False
         else:
-            if self._eco.config.get("show_taskbar_icon", False) and self._hwnd:
+            wx = int(self._eco.config.get("window_x", self._window.x))
+            wy = int(self._eco.config.get("window_y", self._window.y))
+            if show_tb and self._hwnd:
                 try:
                     user32.ShowWindow(self._hwnd, SW_RESTORE)
                 except Exception:
                     pass
             self._window.show()
             self._phone_visible = True
-            self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)))
+            self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=40, show_in_taskbar=show_tb, rounded=True)
+            _set_window_app_icon(self._hwnd)
+            self._animate_phone_transition(True, wx, wy)
+            try:
+                user32.SetLayeredWindowAttributes(self._hwnd, 0, PHONE_ALPHA, LWA_ALPHA)
+            except Exception:
+                pass
 
     def close_app(self):
         if self._window and self._phone_visible and self._visible:

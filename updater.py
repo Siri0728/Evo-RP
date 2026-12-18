@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import urllib.error
 import urllib.request
 import webbrowser
 import zipfile
@@ -82,12 +83,36 @@ class UpdateManager:
             self.error_msg = ""
             try:
                 api_url = f"https://api.github.com/repos/{self.repo}/releases/latest"
-                req = urllib.request.Request(
-                    api_url,
-                    headers={"User-Agent": f"EVO-RP/{APP_VERSION}", "Accept": "application/vnd.github+json"},
-                )
-                with urllib.request.urlopen(req, timeout=8.0) as resp:
-                    data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                headers = {"User-Agent": f"EVO-RP/{APP_VERSION}", "Accept": "application/vnd.github+json"}
+                data = None
+                try:
+                    req = urllib.request.Request(api_url, headers=headers)
+                    with urllib.request.urlopen(req, timeout=8.0) as resp:
+                        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+                except urllib.error.HTTPError as he:
+                    if he.code == 404:
+                        # /releases/latest returns 404 when no stable release (or only prereleases) exist
+                        list_url = f"https://api.github.com/repos/{self.repo}/releases?per_page=1"
+                        try:
+                            req2 = urllib.request.Request(list_url, headers=headers)
+                            with urllib.request.urlopen(req2, timeout=8.0) as resp2:
+                                items = json.loads(resp2.read().decode("utf-8", errors="ignore"))
+                            if isinstance(items, list) and items:
+                                data = items[0]
+                            else:
+                                self.latest_version = APP_VERSION
+                                self.release_url = f"https://github.com/{self.repo}/releases"
+                                self.status = "up_to_date"
+                                self.error_msg = ""
+                                return
+                        except Exception:
+                            self.latest_version = APP_VERSION
+                            self.release_url = f"https://github.com/{self.repo}/releases"
+                            self.status = "up_to_date"
+                            self.error_msg = ""
+                            return
+                    else:
+                        raise
                 tag = str(data.get("tag_name") or data.get("name") or "").lstrip("vV").strip()
                 self.latest_version = tag
                 self.release_url = str(data.get("html_url") or f"https://github.com/{self.repo}/releases")

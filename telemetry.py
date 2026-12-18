@@ -25,6 +25,7 @@ class TelemetryState:
         self.flag_type = 0
         self.car_model = "Not Connected"
         self.track = "eifel_freeroam"
+        self.session_name = ""
         self.speed_kmh = 0.0
         self.gas = 0.0
         self.gear = 1
@@ -300,6 +301,7 @@ class ACEvoTelemetryReader:
             car_model = gfx_car or self.state.car_model
             track = self.state.track
             max_fuel = self.state.max_fuel
+            sess_name_raw = ""
             sess = 2 if g_sess == 2 else 0
             s_buf = self.v_stat.read()
             if s_buf:
@@ -308,7 +310,8 @@ class ACEvoTelemetryReader:
                     if cm:
                         car_model = cm
                 tr = self._read_text(s_buf, off.get("static_track", 136), 33)
-                sess_name = self._read_text(s_buf, off.get("static_session_name", 36), 33).lower()
+                sess_name_raw = self._read_text(s_buf, off.get("static_session_name", 36), 33)
+                sess_name = sess_name_raw.lower()
                 if "race" in sess_name:
                     sess = 2
                 mf_off = off.get("static_max_fuel", 324)
@@ -338,6 +341,7 @@ class ACEvoTelemetryReader:
             self.state.flag_type = flg
             self.state.car_model = car_model
             self.state.track = track
+            self.state.session_name = sess_name_raw
             self.state.speed_kmh = abs(speed)
             self.state.gas = max(0.0, min(1.0, gas)) if (not math.isnan(gas) and -0.1 <= gas <= 1.1) else 0.0
             self.state.gear = gear if (0 <= gear <= 10) else 1

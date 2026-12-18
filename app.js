@@ -40,6 +40,8 @@ let LAST_FLASH_TS = 0;
 let RESET_ARM = 0;
 let CACHE = {};
 let UI_SCALE = 1.0;
+let DREAM_SLOTS_OPEN = false;
+let _DMG_ICON_NOTIFIED = false;
 
 function applyTextScale(pct) {
   if (IS_SIGN || IS_ALERT) return;
@@ -47,9 +49,104 @@ function applyTextScale(pct) {
   const z = v / 100;
   if (Math.abs(z - UI_SCALE) < 0.001) return;
   UI_SCALE = z;
-  document.documentElement.style.zoom = (v === 100) ? '' : String(z);
+  // Scale only the 3-tier CSS font-size variables (never CSS zoom, which clips 100vw/100vh or leaves black borders!)
+  document.documentElement.style.zoom = '';
+  document.documentElement.style.setProperty('--ui-scale', String(z));
   if (IS_PILLS) setTimeout(syncCompactSize, 40);
   if (IS_POPUP && POPUP_SHOWN) setTimeout(() => syncPopupSize(true), 40);
+}
+
+function showDreamSlots(open) {
+  DREAM_SLOTS_OPEN = !!open;
+  const w = document.getElementById('dream-welcome');
+  const s = document.getElementById('dream-slots-wrap');
+  if (w) w.style.display = DREAM_SLOTS_OPEN ? 'none' : 'flex';
+  if (s) s.style.display = DREAM_SLOTS_OPEN ? 'flex' : 'none';
+  if (DREAM_SLOTS_OPEN && STATE) renderDreamSlots(STATE);
+}
+
+function onStatusPillClick() {
+  if (!STATE) return;
+  if (STATE.is_awake) {
+    if (confirm('Return to Dreaming? (Pauses all RP HUD & lets you switch/manage save slots)')) {
+      DREAM_SLOTS_OPEN = true;
+      pywebview.api.enter_dreaming().then(refreshState);
+    }
+  } else {
+    showDreamSlots(!DREAM_SLOTS_OPEN);
+  }
+}
+
+function confirmFlashback() {
+  const fb = (STATE && STATE.flashback) || { remaining: 0, limit: 4 };
+  if (fb.remaining <= 0) {
+    alert(`No "It Was All a Dream" Flashbacks remaining this month (0/${fb.limit}).`);
+    return;
+  }
+  if (!confirm(`"It Was All a Dream"\n\nRevert your entire current session back to when you woke up?\nThis uses 1 of your ${fb.remaining} remaining monthly Flashbacks.`)) return;
+  pywebview.api.trigger_flashback().then(refreshState);
+}
+
+function renderDreamSlots(s) {
+  const list = document.getElementById('dream-slots-list');
+  if (!list) return;
+  const slots = s.save_slots || [];
+  const html = slots.map(sl => {
+    if (sl.exists) {
+      const hrs = sl.hours >= 1 ? `${sl.hours.toFixed(1)} hrs` : `${Math.round((sl.drive_sec || 0) / 60)} min`;
+      return `
+        <div class="dream-slot occupied">
+          <div class="dream-slot-top">
+            <span class="dream-slot-name">${esc(sl.name)}</span>
+            <span class="dream-slot-cash">${Number(sl.balance || 0).toLocaleString()} €</span>
+          </div>
+          <div class="dream-slot-meta">${sl.cars} cars · ${sl.garages} garages · ${hrs} · ${Number(sl.km || 0).toLocaleString()} km</div>
+          <div class="dream-slot-btns">
+            <button class="green xs" onclick="wakeSlot(${sl.slot})">Load</button>
+            <button class="xs" onclick="renameSlotUI(${sl.slot}, '${esc(sl.name).replace(/'/g, "\\'")}')">Rename</button>
+            <button class="xs" onclick="copySlotUI(${sl.slot})">Copy</button>
+            <button class="amber xs" onclick="resetSlotUI(${sl.slot}, '${esc(sl.name).replace(/'/g, "\\'")}')">Reset</button>
+            <button class="danger xs" onclick="deleteSlotUI(${sl.slot}, '${esc(sl.name).replace(/'/g, "\\'")}')">Delete</button>
+          </div>
+        </div>`;
+    }
+    return `
+      <div class="dream-slot">
+        <div class="dream-slot-top">
+          <span class="dream-slot-name" style="color:var(--dim);">SLOT ${sl.slot} · EMPTY</span>
+        </div>
+        <div class="dream-slot-meta">Start a fresh Eifel career in this slot.</div>
+        <div class="dream-slot-btns">
+          <button class="cyan xs" onclick="wakeSlot(${sl.slot})">New Career</button>
+        </div>
+      </div>`;
+  }).join('');
+  setHtmlCached('dream-slots-list', html);
+}
+
+function wakeSlot(slot) {
+  pywebview.api.wake_up_slot(slot).then(() => { DREAM_SLOTS_OPEN = false; goHome(); refreshState(); });
+}
+function renameSlotUI(slot, cur) {
+  const nn = prompt(`Rename Slot ${slot}:`, cur || `SLOT ${slot}`);
+  if (nn === null || !nn.trim()) return;
+  pywebview.api.rename_slot(slot, nn.trim()).then(refreshState);
+}
+function copySlotUI(slot) {
+  const dst = prompt(`Copy Slot ${slot} into which slot? (Enter 1, 2, or 3 — overwrites destination with 30-day backup):`, '');
+  if (!dst) return;
+  const dn = parseInt(dst.trim(), 10);
+  if (![1, 2, 3].includes(dn) || dn === slot) { alert('Please enter a different slot number (1, 2, or 3).'); return; }
+  if (!confirm(`Overwrite Slot ${dn} with a copy of Slot ${slot}? (Previous Slot ${dn} is backed up for 30 days.)`)) return;
+  pywebview.api.copy_slot(slot, dn).then(refreshState);
+}
+function resetSlotUI(slot, name) {
+  if (!confirm(`Start over in "${name}" (Slot ${slot})? A 30-day backup will be saved.`)) return;
+  pywebview.api.reset_slot(slot).then(refreshState);
+}
+function deleteSlotUI(slot, name) {
+  if (!confirm(`Delete "${name}" (Slot ${slot})? A 30-day backup will be archived in backups/.`)) return;
+  pywebview.api.delete_slot(slot).then(refreshState);
 }
 
 function toggleSort(tbl, key) {
@@ -194,15 +291,13 @@ function syncCompactSize() {
   const stack = document.getElementById('hud-stack');
   const ub = document.getElementById('under-banner');
   if (!stack) return;
-  const z = UI_SCALE || 1.0;
   const stRect = stack.getBoundingClientRect();
-  let needW = Math.max(Math.ceil(stRect.width), Math.ceil((stack.scrollWidth || 0) * z), Math.ceil((stack.offsetWidth || 0) * z)) + 16;
-  let needH = Math.max(Math.ceil(stRect.height), Math.ceil((stack.scrollHeight || 0) * z), Math.ceil((stack.offsetHeight || 0) * z)) + 16;
+  let needW = Math.max(Math.ceil(stRect.width), stack.scrollWidth || 0, stack.offsetWidth || 0) + 16;
+  let needH = Math.max(Math.ceil(stRect.height), stack.scrollHeight || 0, stack.offsetHeight || 0) + 16;
   if (ub && ub.classList.contains('show')) {
-    const estW = Math.min(Math.ceil(560 * z), Math.max(Math.ceil(318 * z), Math.ceil((ub.textContent || '').length * 8.4 * z) + 36));
     const ubRect = ub.getBoundingClientRect();
-    needW = Math.max(needW, estW + 12, Math.ceil(ubRect.width) + 12, Math.ceil((ub.scrollWidth || 0) * z) + 12);
-    needH += Math.max(Math.ceil(ubRect.height), Math.ceil((ub.scrollHeight || 0) * z), Math.ceil((ub.offsetHeight || 0) * z)) + 14;
+    needW = Math.max(needW, Math.ceil(ubRect.width) + 14, (ub.scrollWidth || 0) + 14);
+    needH += Math.max(Math.ceil(ubRect.height), ub.scrollHeight || 0, ub.offsetHeight || 0) + 14;
   }
   pywebview.api.fit_compact_size(needW, needH);
 }
@@ -225,10 +320,9 @@ function syncPopupSize(isShown) {
   const el = document.getElementById('park-popup');
   if (!el) return;
   // Measure intrinsic dimensions synchronously (never rely on rAF, which Chromium suspends while HWND is SW_HIDE!)
-  const z = UI_SCALE || 1.0;
   const rect = el.getBoundingClientRect();
-  const w = Math.max(280, Math.ceil(Math.max(rect.width || 0, (el.offsetWidth || 0) * z, (el.scrollWidth || 0) * z, 360)) + 4);
-  const h = Math.max(76, Math.ceil(Math.max(rect.height || 0, (el.offsetHeight || 0) * z, (el.scrollHeight || 0) * z, 92)) + 8);
+  const w = Math.max(280, Math.ceil(Math.max(rect.width || 0, el.offsetWidth || 0, el.scrollWidth || 0, 360)) + 6);
+  const h = Math.max(76, Math.ceil(Math.max(rect.height || 0, el.offsetHeight || 0, el.scrollHeight || 0, 92)) + 10);
   POPUP_SHOWN = true;
   pywebview.api.fit_popup_size(w, h, true);
 }
@@ -395,6 +489,7 @@ function renderProfileDrawer(s) {
         <div class="prof-stat"><span class="prof-stat-k">Garage Fleet</span><span class="prof-stat-v">${p.cars_owned} / ${p.total_slots} cars</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Owned Garages</span><span class="prof-stat-v">${p.garages_owned} / ${p.total_garages}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Total Distance</span><span class="prof-stat-v cyan">${p.km_driven.toLocaleString()} km</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Time Driven</span><span class="prof-stat-v cyan">${p.drive_time_str || '0m'}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Lifetime Earned</span><span class="prof-stat-v green">${p.total_earned.toLocaleString()} €</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Contracts Done</span><span class="prof-stat-v">${p.jobs_completed}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Cars Delivered</span><span class="prof-stat-v">${p.cars_delivered}</span></div>
@@ -1628,6 +1723,17 @@ function renderActiveApp(s) {
     }
     const hsChk = document.getElementById('chk-hud-stats');
     if (hsChk) hsChk.checked = !!s.show_hud_stats;
+    const slotLbl = document.getElementById('lbl-active-slot');
+    if (slotLbl) {
+      slotLbl.textContent = s.status_label || (s.is_awake ? 'AWAKE' : 'DREAMING');
+      slotLbl.style.color = s.is_awake ? 'var(--green-hi)' : 'var(--dim)';
+    }
+    const fbBtn = document.getElementById('btn-flashback');
+    if (fbBtn) {
+      const fb = s.flashback || { remaining: 0, limit: 4, available: false };
+      fbBtn.textContent = `It Was All a Dream (${fb.remaining} left)`;
+      fbBtn.disabled = !fb.available;
+    }
     const tbChk = document.getElementById('chk-taskbar');
     if (tbChk) tbChk.checked = !!s.show_taskbar_icon;
     const curScale = Number(s.text_scale || 100);
@@ -1676,7 +1782,7 @@ function renderActiveApp(s) {
       else if (upd.status === 'available') {
         usEl.innerHTML = `<strong style="color:#4ADE80;">v${esc(upd.latest_version)} available!</strong> Your save data stays untouched.`;
       } else if (upd.status === 'up_to_date') {
-        usEl.textContent = `Up to date (v${upd.current_version || '3.0.0'}).`;
+        usEl.textContent = `Up to date (v${upd.current_version || s.app_version || '0.5.0'}).`;
       } else if (upd.status === 'error') {
         usEl.textContent = `Check failed: ${upd.error_msg || 'offline'}`;
       } else {
@@ -1696,11 +1802,15 @@ function renderState(s) {
   applyTextScale(s.text_scale || 100);
 
   if (IS_POPUP) {
-    renderParkPopups(s.park_prompt);
+    renderParkPopups(s.is_awake ? s.park_prompt : null);
     return;
   }
 
   if (IS_SIGN) {
+    if (!s.is_awake) {
+      if (window.pywebview && pywebview.api) pywebview.api.set_sign_visible(false);
+      return;
+    }
     const sl = s.speed_limit || { visible: false, limit: 100, speeding: false, changed: false, change_dir: 'down' };
     const signEl = document.getElementById('hud-speed-sign');
     const txtEl = document.getElementById('hud-speed-txt');
@@ -1724,6 +1834,10 @@ function renderState(s) {
   }
 
   if (IS_ALERT) {
+    if (!s.is_awake) {
+      if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(false);
+      return;
+    }
     const cf = document.getElementById('center-flash');
     const rh = document.getElementById('radar-hud');
     const rrEl = document.getElementById('radar-result');
@@ -1815,6 +1929,14 @@ function renderState(s) {
   }
 
   if (IS_PILLS) {
+    if (!s.is_awake) {
+      ['hud-row-stats','row-food','row-energy','hud-mission-card','hud-map-gps','hud-recovery-card','hud-gps-card'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.style.display = 'none';
+      });
+      const ub0 = document.getElementById('under-banner');
+      if (ub0) ub0.className = 'under-pill-banner';
+      return;
+    }
     const isMap = Boolean(s.shm_connected && s.map_open);
     const isPaused = Boolean(s.shm_connected && s.is_paused && !isMap);
     const isDriving = Boolean(s.shm_connected && !s.is_paused && !isMap);
@@ -1897,30 +2019,59 @@ function renderState(s) {
       if (statChanged) requestAnimationFrame(syncCompactSize);
     }
 
+    // Inline icon micro-badges inside #hud-row-stats (text-only style: key + time + price, amber/red/green wrench + %)
+    const SVG_KEY = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/></svg>`;
+    const SVG_DMG = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6 6 2.8 2.8 6-6a4 4 0 0 0 5.4-5.4l-2.1 2.1-2.8-2.8 2.1-2.1z"/></svg>`;
+    const micros = [];
+    let hasDmgIcon = false;
+    if (isDriving) {
+      const rh = s.active_rental_hud;
+      if (rh && rh.rate > 0) {
+        if (rh.in_trial) {
+          micros.push(`<span class="hud-stat-pair green" title="Free 10-min test drive remaining">${SVG_KEY}<span>${rh.trial_rem_mmss}</span></span>`);
+        } else {
+          micros.push(`<span class="hud-stat-pair amber" title="${esc(rh.name)} · ${rh.rate} €/min">${SVG_KEY}<span>${rh.elapsed_mmss} ${rh.accrued.toLocaleString()}€</span></span>`);
+        }
+      } else if (s.active_rental_rate > 0) {
+        micros.push(`<span class="hud-stat-pair amber" title="Active Rental">${SVG_KEY}<span>${s.active_rental_rate}€/m</span></span>`);
+      }
+      if (s.active_dmg_pct > 0) {
+        hasDmgIcon = true;
+        const dCls = s.free_repair ? 'green' : (s.active_dmg_pct >= 25 ? 'red' : 'amber');
+        const dTip = s.free_repair ? 'Free Not-At-Fault Repair Pass' : 'Vehicle Damage';
+        micros.push(`<span class="hud-stat-pair ${dCls}" title="${dTip}">${SVG_DMG}<span>${Math.round(s.active_dmg_pct)}%</span></span>`);
+      }
+    }
+    if (hasDmgIcon && !_DMG_ICON_NOTIFIED) {
+      _DMG_ICON_NOTIFIED = true;
+      if (window.pywebview && pywebview.api && pywebview.api.note_damage_icon_seen) pywebview.api.note_damage_icon_seen();
+    } else if (!hasDmgIcon) {
+      _DMG_ICON_NOTIFIED = false;
+    }
+
     const rowStats = document.getElementById('hud-row-stats');
-    const showStatsNow = isDriving && (Boolean(s.show_hud_stats) || nowMs < (window._hudStatsUntil || 0));
+    const coreStats = document.getElementById('hud-stats-core');
+    const inlineMicros = document.getElementById('hud-inline-micros');
+    const showCoreStats = isDriving && (Boolean(s.show_hud_stats) || nowMs < (window._hudStatsUntil || 0));
+    const showRowStats = showCoreStats || micros.length > 0;
     if (rowStats) {
-      rowStats.style.display = showStatsNow ? 'flex' : 'none';
-      if (showStatsNow) {
+      rowStats.style.display = showRowStats ? 'flex' : 'none';
+      if (inlineMicros) {
+        if (micros.length > 0) {
+          inlineMicros.style.display = 'inline-flex';
+          setHtmlCached('hud-inline-micros', micros.join('<span class="hud-sep">·</span>') + (showCoreStats ? '<span class="hud-sep">·</span>' : ''));
+        } else {
+          inlineMicros.style.display = 'none';
+        }
+      }
+      if (coreStats) coreStats.style.display = showCoreStats ? 'inline-flex' : 'none';
+      if (showCoreStats) {
         if (!window._balAnimRaf) {
           document.getElementById('fp-money').textContent = `${curBal.toLocaleString()} €`;
         }
         document.getElementById('fp-lvl').textContent = `${curLvl}`;
         document.getElementById('fp-rep').textContent = `${curRep.toFixed(1)}`;
       }
-    }
-
-    // HUD Balance Change Chip (briefly shown while driving whenever money is earned or spent; suppressed on Payment/Fine popup)
-    const txEl = document.getElementById('hud-tx-chip');
-    const bd = (isDriving && !suppressDup) ? s.balance_delta : null;
-    if (txEl && bd && bd.amount) {
-      const isPos = bd.amount > 0;
-      const amtStr = `${isPos ? '+' : '-'}${Math.abs(Math.round(bd.amount)).toLocaleString()} €`;
-      txEl.className = 'hud-tx-chip num' + (isPos ? '' : ' neg');
-      txEl.style.display = 'inline-flex';
-      setHtmlCached('hud-tx-chip', `<span>${amtStr}</span><span class="hud-tx-reason">${bd.reason || ''}</span>`);
-    } else if (txEl) {
-      txEl.style.display = 'none';
     }
 
     // Rows 2 & 3: Nutrition & Energy bars (driving only, visible <= 25%: Yellow 10-25%, Red <= 10%)
@@ -1939,35 +2090,6 @@ function renderState(s) {
     if (bFtg) {
       bFtg.style.width = `${enerRem.toFixed(1)}%`;
       bFtg.style.background = vitalBarColor(enerRem);
-    }
-
-    // Crisp icon micro-badges (driving only: active rental or free-roam damage)
-    const SVG_KEY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/></svg>`;
-    const SVG_DMG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6 6 2.8 2.8 6-6a4 4 0 0 0 5.4-5.4l-2.1 2.1-2.8-2.8 2.1-2.1z"/></svg>`;
-    const microEl = document.getElementById('hud-micro-row');
-    const micros = [];
-    if (isDriving) {
-      const rh = s.active_rental_hud;
-      if (rh && rh.rate > 0) {
-        micros.push(`<span class="hud-micro amber" title="${esc(rh.name)} · ${rh.rate} €/min (billed at end)">${SVG_KEY}<span>${rh.elapsed_mmss} · ${rh.accrued.toLocaleString()} €</span></span>`);
-      } else if (s.active_rental_rate > 0) {
-        micros.push(`<span class="hud-micro amber" title="Active Rental">${SVG_KEY}<span>${s.active_rental_rate} €/m</span></span>`);
-      }
-      if (!s.hud_mission && s.active_dmg_pct > 0) {
-        if (s.free_repair) {
-          micros.push(`<span class="hud-micro green" title="Not-At-Fault Free Repair Pass — Drive to Garage">${SVG_DMG}<span>${Math.round(s.active_dmg_pct)}% · FREE REPAIR → GARAGE</span></span>`);
-        } else {
-          micros.push(`<span class="hud-micro ${s.active_dmg_pct >= 25 ? 'red' : 'amber'}" title="Vehicle Damage">${SVG_DMG}<span>${Math.round(s.active_dmg_pct)}%</span></span>`);
-        }
-      } else if (s.free_repair && s.active_dmg_pct > 0) {
-        micros.push(`<span class="hud-micro green" title="Not-At-Fault Free Repair Pass — Drive to Garage">${SVG_DMG}<span>FREE REPAIR → GARAGE</span></span>`);
-      }
-    }
-    if (micros.length) {
-      microEl.style.display = 'flex';
-      setHtmlCached('hud-micro-row', micros.join(''));
-    } else {
-      microEl.style.display = 'none';
     }
 
     // Live Eating / Sleeping / Owned-Garage Recovery Progress Card (driving/parked only, hidden on map/pause)
@@ -2051,9 +2173,24 @@ function renderState(s) {
   const clkEl = document.getElementById('lbl-clock');
   if (clkEl && s.clock_txt) clkEl.textContent = s.clock_txt;
   const shmEl = document.getElementById('lbl-shm');
-  shmEl.className = s.shm_connected ? "shm-pill live" : "shm-pill";
-  const mapLbl = s.map_label || s.session_tag || "EIFEL";
-  document.getElementById('shm-txt').textContent = s.shm_connected ? (s.is_paused ? `PAUSED · ${mapLbl}` : `LIVE · ${mapLbl}`) : "WAITING";
+  shmEl.className = (s.is_awake && s.shm_connected) ? "shm-pill clickable live" : "shm-pill clickable";
+  document.getElementById('shm-txt').textContent = s.status_label || (s.is_awake ? "AWAKE" : "DREAMING");
+
+  // Dreaming / WAKE UP 3-slot overlay
+  const dreamEl = document.getElementById('dream-overlay');
+  const dockEl = document.getElementById('career-dock');
+  if (dreamEl) {
+    const showDream = !s.is_awake;
+    dreamEl.classList.toggle('show', showDream);
+    if (dockEl) dockEl.style.display = showDream ? 'none' : '';
+    if (showDream) {
+      const dw = document.getElementById('dream-welcome');
+      const ds = document.getElementById('dream-slots-wrap');
+      if (dw) dw.style.display = DREAM_SLOTS_OPEN ? 'none' : 'flex';
+      if (ds) ds.style.display = DREAM_SLOTS_OPEN ? 'flex' : 'none';
+      if (DREAM_SLOTS_OPEN) renderDreamSlots(s);
+    }
+  }
 
   // Incoming Taxi / Shift Dispatch Notification Banner on Phone (visible on any screen except Dispatch, which shows it inline)
   const pob = document.getElementById('phone-offer-banner');

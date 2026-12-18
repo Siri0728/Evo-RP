@@ -85,6 +85,20 @@ CAR_CATALOG = [
     {"id": "ferrari_sf25", "name": "Ferrari SF-25", "cat": "Formula 1", "price": 3000000, "rent": 980, "cargo": "none", "seats": 1, "legal": False, "race_class": "f1", "new": False}
 ]
 
+try:
+    import json as _json, os as _os
+    from paths import bundle_path as _bundle_path
+    _ovr_path = _bundle_path("eifel_cars_override.json")
+    if _os.path.exists(_ovr_path):
+        with open(_ovr_path, "r", encoding="utf-8") as _of:
+            _ovr = _json.load(_of)
+        if isinstance(_ovr, dict):
+            for _c in CAR_CATALOG:
+                if _c["id"] in _ovr and isinstance(_ovr[_c["id"]], dict):
+                    _c.update(_ovr[_c["id"]])
+except Exception:
+    pass
+
 CAR_BY_ID = {c["id"]: c for c in CAR_CATALOG}
 
 TRIM_LEVELS = [

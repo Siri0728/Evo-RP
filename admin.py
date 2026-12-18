@@ -28,23 +28,29 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from catalog_data import SPEED_CAMERA_SPOTS
+from catalog_data import CAR_CATALOG, SPEED_CAMERA_SPOTS
 from eifel_world import EIFEL_TRANSFORM
 from paths import APP_VERSION
 
 HTML_PATH = os.path.join(ROOT, "admin_panel.html")
+FONTS_DIR = os.path.join(ROOT, "fonts")
 GRAPH_PATH = os.path.join(ROOT, "eifel_road_graph.json")
 LOC_PATH = os.path.join(ROOT, "eifel_locations.json")
 SPEEDS_PATH = os.path.join(ROOT, "eifel_speed_limits.json")
 BALANCE_PATH = os.path.join(ROOT, "balance.json")
+CARS_OVR_PATH = os.path.join(ROOT, "eifel_cars_override.json")
+CAR_VAR_PATH = os.path.join(ROOT, "eifel_car_variants.json")
+RP_DATA_PATH = os.path.join(ROOT, "eifel_rp_data.json")
 
 DEFAULT_BALANCE = {
     "starting_balance": 18000.0,
     "fuel_price_per_liter": 1.85,
     "tow_fee": 200.0,
     "emergency_sleep_tow_fee": 600.0,
-    "hunger_drain_per_min": 1.0,
-    "fatigue_drain_per_min": 0.8,
+    "hunger_drain_per_min": 1.5,
+    "fatigue_drain_per_min": 0.5,
+    "test_drive_free_sec": 600.0,
+    "flashbacks_per_month": 4,
     "default_country_limit": 100,
     "offroad_snap_max_m": 22.0,
     "speed_limit_grace_sec": 2.5,
@@ -115,6 +121,19 @@ def _load_bundle() -> dict:
             if k in balance and isinstance(v, (int, float)):
                 balance[k] = v
 
+    cars_ovr = _read_json(CARS_OVR_PATH, {})
+    cars_out = []
+    for c in CAR_CATALOG:
+        item = dict(c)
+        if isinstance(cars_ovr, dict) and c["id"] in cars_ovr and isinstance(cars_ovr[c["id"]], dict):
+            item.update(cars_ovr[c["id"]])
+        cars_out.append(item)
+
+    car_variants = _read_json(CAR_VAR_PATH, {})
+    rp_data = _read_json(RP_DATA_PATH, {"people_names": [], "cargo_items": []})
+    rp_data.setdefault("people_names", [])
+    rp_data.setdefault("cargo_items", [])
+
     return {
         "version": APP_VERSION,
         "root": ROOT,
@@ -123,6 +142,9 @@ def _load_bundle() -> dict:
         "speeds": speeds,
         "balance": balance,
         "default_balance": DEFAULT_BALANCE,
+        "cars": cars_out,
+        "car_variants": car_variants,
+        "rp_data": rp_data,
     }
 
 
@@ -157,6 +179,22 @@ class AdminHandler(BaseHTTPRequestHandler):
                 return
             with open(HTML_PATH, "r", encoding="utf-8") as f:
                 self._send_text(f.read(), "text/html; charset=utf-8")
+            return
+        if path.startswith("/fonts/"):
+            fname = os.path.basename(path)
+            if fname.endswith(".woff2"):
+                fp = os.path.join(FONTS_DIR, fname)
+                if os.path.isfile(fp):
+                    with open(fp, "rb") as ff:
+                        body = ff.read()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "font/woff2")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "public, max-age=86400")
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+            self._send_text("Not found", status=HTTPStatus.NOT_FOUND)
             return
         if path == "/api/health":
             self._send_json({"ok": True, "version": APP_VERSION, "root": ROOT})
@@ -252,6 +290,30 @@ class AdminHandler(BaseHTTPRequestHandler):
                             spd_cur["default_country_limit"] = clean_bal["default_country_limit"]
                             _write_json_atomic(SPEEDS_PATH, spd_cur, compact=False)
                             saved.append("eifel_speed_limits.json")
+
+                if "cars_override" in payload:
+                    co = payload["cars_override"]
+                    if not isinstance(co, dict):
+                        raise ValueError("cars_override must be an object")
+                    _write_json_atomic(CARS_OVR_PATH, co, compact=False)
+                    saved.append("eifel_cars_override.json")
+                    sizes["eifel_cars_override.json"] = os.path.getsize(CARS_OVR_PATH)
+
+                if "car_variants" in payload:
+                    cv = payload["car_variants"]
+                    if not isinstance(cv, dict):
+                        raise ValueError("car_variants must be an object")
+                    _write_json_atomic(CAR_VAR_PATH, cv, compact=False)
+                    saved.append("eifel_car_variants.json")
+                    sizes["eifel_car_variants.json"] = os.path.getsize(CAR_VAR_PATH)
+
+                if "rp_data" in payload:
+                    rpd = payload["rp_data"]
+                    if not isinstance(rpd, dict):
+                        raise ValueError("rp_data must be an object")
+                    _write_json_atomic(RP_DATA_PATH, rpd, compact=False)
+                    saved.append("eifel_rp_data.json")
+                    sizes["eifel_rp_data.json"] = os.path.getsize(RP_DATA_PATH)
 
             self._send_json({"ok": True, "saved": saved, "sizes": sizes})
         except Exception as exc:

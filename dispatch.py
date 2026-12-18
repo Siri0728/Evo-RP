@@ -1001,15 +1001,11 @@ class DispatchManager:
             "no_jobs_msg": False,
         }
         offer = self._build_shift_offer(kind, player_coords)
-        job = dict(offer["job_payload"])
-        if job.get("kind") == "tf_taxi":
-            veh = self.eco.get_active_vehicle_info()
-            if veh:
-                job["car_id"] = veh["car_id"]
-        self.eco.save["active_job"] = job
+        self.eco.save["active_shift"]["pending_offer"] = offer
         self.eco.maybe_show_tutorial("dispatch_first")
+        self.eco.notify(f"NEW {opt['name'].upper()} DISPATCH: {offer['route']} ({offer['payout']:,} EUR)!", "ok", False)
         self.eco.persist(immediate=True)
-        return True, f"{opt['name'].upper()} SHIFT STARTED ({opt['tier']}): {job['origin_name']} -> {job['dest_name']} ({job['dist_km']} km)"
+        return True, f"{opt['name'].upper()} SHIFT STARTED ({opt['tier']}) — First offer ready: {offer['route']}"
 
     def accept_shift_offer(self, player_coords: list) -> tuple[bool, str]:
         sh = self.eco.save.get("active_shift")

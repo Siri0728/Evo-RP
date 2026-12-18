@@ -21,9 +21,13 @@ datas = [
     (os.path.join(ROOT, "eifel_road_graph.json"), "."),
     (os.path.join(ROOT, "eifel_speed_limits.json"), "."),
     (os.path.join(ROOT, "eifel_car_variants.json"), "."),
+    (os.path.join(ROOT, "eifel_rp_data.json"), "."),
     (os.path.join(ROOT, "balance.json"), "."),
+    (os.path.join(ROOT, "launch_with_game.vbs"), "."),
     (os.path.join(ROOT, "fonts"), "fonts"),
 ]
+if os.path.exists(os.path.join(ROOT, "eifel_cars_override.json")):
+    datas.append((os.path.join(ROOT, "eifel_cars_override.json"), "."))
 binaries = []
 hiddenimports = [
     "webview",

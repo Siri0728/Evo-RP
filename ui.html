@@ -9,30 +9,27 @@
 <!-- CHROMA-KEYED TRANSPARENT ICON-FIRST AC EVO HUD + MISSION CARD + UNDER-HUD BANNER -->
 <div id="driving-hud">
   <div id="hud-stack" class="hud-stack">
-    <!-- TOP PRIORITY 1: MONEY · LEVEL · REPUTATION (ALWAYS ABOVE MISSION CARD WHEN SHOWN) -->
+    <!-- TOP PRIORITY 1: MONEY · LEVEL · REPUTATION + INLINE MICRO-BADGES (ALWAYS AT TOP) -->
     <div id="hud-row-stats" class="hud-stats-row" style="display:none;">
       <div class="hud-stats">
-        <span id="fp-money" class="hud-money">18,000 €</span>
-        <span class="hud-sep">·</span>
-        <span id="fp-lvl-wrap" class="hud-stat-pair hud-lvl" title="Driver Level">
-          <svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 4h12v5a6 6 0 0 1-12 0V4z"/><path d="M6 6H3v3a3 3 0 0 0 3 3"/><path d="M18 6h3v3a3 3 0 0 1-3 3"/><path d="M12 15v5"/><path d="M8 20h8"/></svg>
-          <span id="fp-lvl">1</span>
-        </span>
-        <span class="hud-sep">·</span>
-        <span id="fp-rep-wrap" class="hud-stat-pair hud-rep" title="Driver Rating">
-          <svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          <span id="fp-rep">5.0</span>
+        <span id="hud-inline-micros" style="display:none;align-items:center;gap:8px;"></span>
+        <span id="hud-stats-core" style="display:inline-flex;align-items:center;gap:8px;">
+          <span id="fp-money" class="hud-money">18,000 €</span>
+          <span class="hud-sep">·</span>
+          <span id="fp-lvl-wrap" class="hud-stat-pair hud-lvl" title="Driver Level">
+            <svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 4h12v5a6 6 0 0 1-12 0V4z"/><path d="M6 6H3v3a3 3 0 0 0 3 3"/><path d="M18 6h3v3a3 3 0 0 1-3 3"/><path d="M12 15v5"/><path d="M8 20h8"/></svg>
+            <span id="fp-lvl">1</span>
+          </span>
+          <span class="hud-sep">·</span>
+          <span id="fp-rep-wrap" class="hud-stat-pair hud-rep" title="Driver Rating">
+            <svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span id="fp-rep">5.0</span>
+          </span>
         </span>
       </div>
     </div>
 
-    <!-- TOP PRIORITY 2: ACTIVE MISSION CARD -->
-    <div id="hud-mission-card" class="mission-card" style="display:none;"></div>
-
-    <!-- WORLD MAP MINIMAL GPS TARGET HINT (ONLY ELEMENT SHOWN WHEN IN-GAME MAP IS OPEN) -->
-    <div id="hud-map-gps" class="map-gps-chip" style="display:none;"></div>
-
-    <!-- NUTRITION BAR (HIDDEN ABOVE 25%; YELLOW 10-25%, RED <=10%) -->
+    <!-- TOP PRIORITY 2: NUTRITION BAR (ALWAYS RIGHT BELOW STATS) -->
     <div id="row-food" class="hud-vital-row" title="Nutrition" style="display:none;">
       <span class="hud-ico">
         <svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 3v7a3 3 0 0 0 6 0V3"/><path d="M7 3v18"/><path d="M16 3v18"/><path d="M16 3c3 0 4 3 4 6v4h-4"/></svg>
@@ -40,7 +37,7 @@
       <div class="hud-bar-track"><div id="bar-hng" class="hud-bar-fill" style="width:88%;"></div></div>
     </div>
 
-    <!-- ENERGY BAR (HIDDEN ABOVE 25%; YELLOW 10-25%, RED <=10%) -->
+    <!-- TOP PRIORITY 3: ENERGY BAR (ALWAYS RIGHT BELOW NUTRITION) -->
     <div id="row-energy" class="hud-vital-row" title="Energy" style="display:none;">
       <span class="hud-ico">
         <svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -48,11 +45,11 @@
       <div class="hud-bar-track"><div id="bar-ftg" class="hud-bar-fill" style="width:90%;"></div></div>
     </div>
 
-    <!-- HUD BALANCE CHANGE CHIP (+950 € / -45 €) -->
-    <div id="hud-tx-chip" class="hud-tx-chip" style="display:none;"></div>
+    <!-- ACTIVE MISSION CARD -->
+    <div id="hud-mission-card" class="mission-card" style="display:none;"></div>
 
-    <!-- ICON MICRO-BADGES (RENTAL / DAMAGE / GREEN FREE-REPAIR INDICATOR) -->
-    <div id="hud-micro-row" class="hud-micro-row" style="display:none;"></div>
+    <!-- WORLD MAP MINIMAL GPS TARGET HINT (ONLY ELEMENT SHOWN WHEN IN-GAME MAP IS OPEN) -->
+    <div id="hud-map-gps" class="map-gps-chip" style="display:none;"></div>
 
     <!-- LIVE EATING / SLEEPING / GARAGE REST PROGRESS CARD -->
     <div id="hud-recovery-card" class="mission-card" style="display:none;border-left-color:#4ADE80;"></div>
@@ -109,7 +106,7 @@
     <div class="status-bar pywebview-drag-region">
       <div class="status-left">
         <span id="lbl-clock" class="top-clock num">14:25</span>
-        <div id="lbl-shm" class="shm-pill"><span class="dot"></span><span id="shm-txt">WAITING</span></div>
+        <div id="lbl-shm" class="shm-pill clickable" onclick="onStatusPillClick()" title="Click to manage Save Slots or return to Dreaming"><span class="dot"></span><span id="shm-txt">DREAMING</span></div>
       </div>
       <div class="top-actions">
         <button id="btn-pills-toggle" class="xs top-hud-btn" onclick="pywebview.api.toggle_pills().then(refreshState)" title="Show/Hide Driving HUD">HUD</button>
@@ -234,7 +231,7 @@
         </button>
       </div>
 
-      <div id="dispatch-idle" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;padding-right:2px;">
+      <div id="dispatch-idle" style="display:flex;flex-direction:column;gap:10px;">
         <div id="shift-banner" class="shift-active-bar" style="display:none;"></div>
         <div id="shift-section" class="shift-hero-wrap" style="display:flex;flex-direction:column;gap:8px;flex-shrink:0;">
           <div class="disp-sec-hdr hero">START YOUR SHIFT</div>
@@ -484,7 +481,7 @@
             <button class="amber xs" style="padding:7px 4px;" onclick="pywebview.api.take_loan(40000, 11).then(refreshState)">+40,000€<br><span style="font-size:9px;opacity:0.85;">11% · Lvl 8+</span></button>
           </div>
         </div>
-        <div id="loans-list" style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;"></div>
+        <div id="loans-list" style="display:flex;flex-direction:column;gap:5px;"></div>
         <div style="display:flex;justify-content:flex-end;flex-shrink:0;">
           <button class="danger xs" onclick="resetCareer()">Reset Career Save</button>
         </div>
@@ -676,6 +673,18 @@
         </div>
 
         <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-weight:700;color:#fff;letter-spacing:0.6px;">CAREER SAVE &amp; DREAMING</span>
+            <span id="lbl-active-slot" class="num" style="color:var(--green-hi);font-weight:700;">DREAMING</span>
+          </div>
+          <div class="set-hint">Return to Dreaming to pause all RP HUD &amp; economy tracking, switch between 3 save slots, or use a monthly Flashback to revert the current session.</div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="xs" style="flex:1;" onclick="pywebview.api.enter_dreaming().then(refreshState)">Return to Dreaming</button>
+            <button class="xs amber" id="btn-flashback" style="flex:1;" onclick="confirmFlashback()">It Was All a Dream (4 left)</button>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
           <span style="font-weight:700;color:#fff;letter-spacing:0.6px;">TEXT SCALE</span>
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;">
             <button id="btn-scale-85" class="xs scale-btn" onclick="pywebview.api.set_text_scale(85).then(refreshState)">85%</button>
@@ -792,6 +801,23 @@
       <button class="xs" onclick="event.stopPropagation(); toggleProfile(false)" title="Collapse Profile (Esc)">▼ CLOSE</button>
     </div>
     <div id="profile-body" class="profile-body"></div>
+  </div>
+  <!-- DREAMING / WAKE UP 3-SLOT SAVE PICKER OVERLAY (DEFAULT STARTUP STATE) -->
+  <div id="dream-overlay" class="dream-overlay show">
+    <div id="dream-welcome" class="dream-hero">
+      <div class="dream-tag">ASSETTO CORSA EVO · EIFEL</div>
+      <div class="dream-title">DREAMING</div>
+      <div class="dream-sub">All career HUD, economy, rentals, and penalties are paused while dreaming. Wake up to pick your save slot.</div>
+      <button class="dream-wake-btn" onclick="showDreamSlots(true)">WAKE UP</button>
+    </div>
+    <div id="dream-slots-wrap" style="display:none;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:var(--fs-title);font-weight:700;letter-spacing:1px;color:#fff;">SELECT SAVE SLOT</span>
+        <button class="xs" onclick="showDreamSlots(false)">Back</button>
+      </div>
+      <div id="dream-slots-list" class="dream-slots"></div>
+      <div class="set-hint" style="text-align:center;">Deleted or overwritten slots are automatically backed up for 30 days in <code>%LOCALAPPDATA%\EVO-RP\backups\</code>.</div>
+    </div>
   </div>
   </div>
 

@@ -1,9 +1,11 @@
+import copy
 import difflib
 import json
 import math
 import os
 import random
 import re
+import shutil
 import time
 import unicodedata
 
@@ -18,6 +20,8 @@ from telemetry import TelemetryState
 
 CONFIG_FILE = data_path("config.json")
 SAVE_FILE = data_path("career_save.json")
+BACKUPS_DIR = data_path("backups")
+NUM_SAVE_SLOTS = 3
 LOCATIONS_FILE = bundle_path("eifel_locations.json")
 SPEED_LIMITS_FILE = bundle_path("eifel_speed_limits.json")
 CAR_VARIANTS_FILE = bundle_path("eifel_car_variants.json")
@@ -28,8 +32,10 @@ DEFAULT_BALANCE = {
     "fuel_price_per_liter": 1.85,
     "tow_fee": 200.0,
     "emergency_sleep_tow_fee": 600.0,
-    "hunger_drain_per_min": 1.0,
-    "fatigue_drain_per_min": 0.8,
+    "hunger_drain_per_min": 1.5,
+    "fatigue_drain_per_min": 0.5,
+    "test_drive_free_sec": 600.0,
+    "flashbacks_per_month": 4,
     "default_country_limit": 100,
     "offroad_snap_max_m": 22.0,
     "speed_limit_grace_sec": 2.5,
@@ -309,11 +315,15 @@ class CareerEconomy:
         self._last_speed_warn_ts = 0.0
         self.flash_alert = {"icon": "", "kind": "warn", "ts": 0.0}
 
-        self.save = load_json(SAVE_FILE, None)
-        if not self.save:
-            self.reset_new_career()
-        else:
-            self._migrate_save()
+        self.is_awake = False
+        self.active_slot = None  # 1..3 when awake; None when Dreaming
+        self._last_flush_ts = time.time()
+        self._dirty = False
+        self._migrate_legacy_save_to_slot1()
+        self._prune_old_backups(days=30)
+        # Keep an in-memory placeholder career object while Dreaming (never persisted while asleep)
+        self.save = {}
+        self.reset_new_career(save_to_disk=False)
 
         self.last_damage = None
         self.last_damage_vec = [0.0, 0.0, 0.0, 0.0, 0.0]
@@ -324,6 +334,11 @@ class CareerEconomy:
         self.last_coords = None
         self._last_valid_coords = None
         self._last_session_key = ""
+        self._last_session_name = ""
+        self._last_pkt_id = -1
+        self._last_garage_ui_ts = 0.0
+        self._last_zero_coord_ts = 0.0
+        self._last_non_live_ts = 0.0
         self._connected_since = 0.0
         self._last_car_swap_ts = 0.0
         self.last_crash_dispute = None
@@ -363,6 +378,7 @@ class CareerEconomy:
 
         self._dirty = False
         self._last_flush_ts = time.time()
+        self.sleep_blackout_ts = 0.0
         # Session state: random Eifel Speed Cameras (Blitzer), Radar HUD, StVO Fines, Tutorials, Session Summary
         n_cams = max(0, min(int(self.bal("active_cameras_per_session")), len(self.camera_spots)))
         self.session_cameras = random.sample(self.camera_spots, n_cams) if n_cams > 0 else []
@@ -868,10 +884,274 @@ class CareerEconomy:
         self.notify(f"INSURANCE AUTO-RENEW {st} for all owned vehicles.", "info", False)
         return True, f"Auto-renew {st} for all cars."
 
-    def reset_new_career(self):
+    # --- 3-Slot "Dreaming" Save System, 30-Day Backup Archive & Monthly Flashback ---
+    @staticmethod
+    def slot_path(slot: int) -> str:
+        return data_path(f"save_slot_{int(slot)}.json")
+
+    @staticmethod
+    def _session_snap_path(slot: int) -> str:
+        os.makedirs(BACKUPS_DIR, exist_ok=True)
+        return os.path.join(BACKUPS_DIR, f"session_snap_slot_{int(slot)}.json")
+
+    def _migrate_legacy_save_to_slot1(self):
+        s1 = self.slot_path(1)
+        if not os.path.exists(s1) and os.path.exists(SAVE_FILE):
+            try:
+                data = load_json(SAVE_FILE, None)
+                if isinstance(data, dict):
+                    data.setdefault("slot_name", "SLOT 1")
+                    save_json(s1, data)
+            except Exception:
+                pass
+
+    def _backup_slot(self, slot: int, reason: str = "backup"):
+        sp = self.slot_path(slot)
+        if not os.path.exists(sp):
+            return
+        try:
+            os.makedirs(BACKUPS_DIR, exist_ok=True)
+            stamp = time.strftime("%Y%m%d_%H%M%S", time.localtime())
+            dst = os.path.join(BACKUPS_DIR, f"slot_{int(slot)}_{reason}_{stamp}.json")
+            shutil.copy2(sp, dst)
+        except Exception:
+            pass
+        self._prune_old_backups(days=30)
+
+    @staticmethod
+    def _prune_old_backups(days: int = 30):
+        if not os.path.isdir(BACKUPS_DIR):
+            return
+        cutoff = time.time() - days * 86400.0
+        try:
+            for fn in os.listdir(BACKUPS_DIR):
+                fp = os.path.join(BACKUPS_DIR, fn)
+                if os.path.isfile(fp) and not fn.startswith("session_snap_slot_"):
+                    try:
+                        if os.path.getmtime(fp) < cutoff:
+                            os.remove(fp)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    def get_flashback_status(self) -> dict:
+        ym = time.strftime("%Y-%m", time.localtime())
+        usage = self.config.setdefault("flashback_usage", {})
+        used = int(usage.get(ym, 0))
+        limit = max(0, int(self.bal("flashbacks_per_month") or 4))
+        has_snap = bool(self.is_awake and self.active_slot and os.path.exists(self._session_snap_path(self.active_slot)))
+        return {"month": ym, "used": used, "limit": limit, "remaining": max(0, limit - used), "available": bool(has_snap and used < limit)}
+
+    def get_save_slots_summary(self) -> list[dict]:
+        out = []
+        for idx in range(1, NUM_SAVE_SLOTS + 1):
+            sp = self.slot_path(idx)
+            data = load_json(sp, None) if os.path.exists(sp) else None
+            if isinstance(data, dict):
+                st = data.get("stats") or {}
+                drive_s = float(st.get("drive_sec", 0.0))
+                out.append({
+                    "slot": idx,
+                    "exists": True,
+                    "active": bool(self.is_awake and self.active_slot == idx),
+                    "name": str(data.get("slot_name") or f"SLOT {idx}").strip()[:24] or f"SLOT {idx}",
+                    "balance": round(float(data.get("balance", 0.0))),
+                    "cars": len(data.get("owned_cars") or []),
+                    "garages": len(data.get("owned_garages") or []),
+                    "hours": round(drive_s / 3600.0, 1),
+                    "drive_sec": round(drive_s, 1),
+                    "km": round(float(st.get("km_driven", 0.0)), 1),
+                })
+            else:
+                out.append({
+                    "slot": idx, "exists": False, "active": False,
+                    "name": f"SLOT {idx}", "balance": 0, "cars": 0, "garages": 0,
+                    "hours": 0.0, "drive_sec": 0.0, "km": 0.0,
+                })
+        return out
+
+    def get_status_label(self) -> str:
+        if not self.is_awake or self.active_slot is None:
+            return "DREAMING"
+        nm = str(self.save.get("slot_name") or f"SLOT {self.active_slot}").strip().upper()
+        return f"AWAKE - {nm}"
+
+    def _reset_runtime_session_state(self):
+        self.last_damage = None
+        self.last_damage_vec = [0.0, 0.0, 0.0, 0.0, 0.0]
+        self.last_fuel = None
+        self._parked_entry_fuel = None
+        self.last_shm_car = ""
+        self.last_coords = None
+        self._last_valid_coords = None
+        self._last_session_key = ""
+        self._last_session_name = ""
+        self._connected_since = 0.0
+        self.radar_alert = None
+        self.radar_result = None
+        self.pending_fine = None
+        self.pending_payment_ack = None
+        self.pending_repair_choice = None
+        self.pending_tutorial = None
+        self.active_recovery = None
+        self.last_crash_dispute = None
+        self.banner = {"msg": "", "kind": "info", "ts": 0.0}
+        self.balance_delta = None
+        self.is_speeding = False
+        self.current_speed_limit = 0
+        self.session_start_ts = time.time()
+        self.session_earned = 0.0
+        self.session_costs = {"fuel": 0.0, "repairs": 0.0, "fines": 0.0, "rentals": 0.0, "other": 0.0}
+        self.session_km = 0.0
+        self.session_jobs = 0
+
+    def wake_up_slot(self, slot: int) -> tuple[bool, str]:
+        slot = int(slot)
+        if slot not in range(1, NUM_SAVE_SLOTS + 1):
+            return False, "Invalid save slot."
+        if self.is_awake and self.active_slot is not None:
+            self.persist(immediate=True)
+        sp = self.slot_path(slot)
+        data = load_json(sp, None) if os.path.exists(sp) else None
+        self.active_slot = slot
+        self.is_awake = True
+        self._reset_runtime_session_state()
+        if isinstance(data, dict):
+            self.save = data
+            self.save.setdefault("slot_name", f"SLOT {slot}")
+            self._migrate_save()
+            # Snapshot for "It Was All a Dream" Flashback
+            save_json(self._session_snap_path(slot), self.save)
+            self.persist(immediate=True)
+            nm = self.save["slot_name"]
+            self.notify(f"AWAKE — Loaded {nm}.", "ok", False)
+            return True, f"Loaded {nm}."
+        else:
+            self.reset_new_career(save_to_disk=True, slot_name=f"SLOT {slot}")
+            save_json(self._session_snap_path(slot), self.save)
+            return True, f"Started new career in SLOT {slot}."
+
+    def enter_dreaming(self) -> tuple[bool, str]:
+        if self.is_awake and self.active_slot is not None:
+            self.persist(immediate=True)
+        self.is_awake = False
+        self.active_slot = None
+        self._reset_runtime_session_state()
+        return True, "Entered Dreaming state."
+
+    def rename_slot(self, slot: int, new_name: str) -> tuple[bool, str]:
+        slot = int(slot)
+        if slot not in range(1, NUM_SAVE_SLOTS + 1):
+            return False, "Invalid save slot."
+        clean = (new_name or "").strip()[:24] or f"SLOT {slot}"
+        sp = self.slot_path(slot)
+        if self.is_awake and self.active_slot == slot:
+            self.save["slot_name"] = clean
+            self.persist(immediate=True)
+            return True, f"Renamed slot {slot} to {clean}."
+        if os.path.exists(sp):
+            data = load_json(sp, None)
+            if isinstance(data, dict):
+                data["slot_name"] = clean
+                save_json(sp, data)
+                return True, f"Renamed slot {slot} to {clean}."
+        return False, "Slot is empty."
+
+    def copy_slot(self, src_slot: int, dst_slot: int) -> tuple[bool, str]:
+        src_slot, dst_slot = int(src_slot), int(dst_slot)
+        if src_slot == dst_slot or src_slot not in range(1, NUM_SAVE_SLOTS + 1) or dst_slot not in range(1, NUM_SAVE_SLOTS + 1):
+            return False, "Invalid source or destination slot."
+        if self.is_awake and self.active_slot == src_slot:
+            self.persist(immediate=True)
+        sp = self.slot_path(src_slot)
+        if not os.path.exists(sp):
+            return False, f"Slot {src_slot} is empty."
+        self._backup_slot(dst_slot, reason="overwrite")
+        data = load_json(sp, None)
+        if not isinstance(data, dict):
+            return False, "Could not read source slot."
+        data["slot_name"] = f"{str(data.get('slot_name') or f'SLOT {src_slot}')[:18]} COPY"
+        save_json(self.slot_path(dst_slot), data)
+        if self.is_awake and self.active_slot == dst_slot:
+            self.save = data
+            self._migrate_save()
+        return True, f"Copied Slot {src_slot} to Slot {dst_slot} (previous backup saved)."
+
+    def delete_slot(self, slot: int) -> tuple[bool, str]:
+        slot = int(slot)
+        if slot not in range(1, NUM_SAVE_SLOTS + 1):
+            return False, "Invalid save slot."
+        if self.is_awake and self.active_slot == slot:
+            self.enter_dreaming()
+        self._backup_slot(slot, reason="deleted")
+        sp = self.slot_path(slot)
+        if os.path.exists(sp):
+            try:
+                os.remove(sp)
+            except Exception as exc:
+                return False, f"Could not delete slot: {exc}"
+        snap = self._session_snap_path(slot)
+        if os.path.exists(snap):
+            try:
+                os.remove(snap)
+            except Exception:
+                pass
+        return True, f"Deleted Slot {slot} (30-day backup archived)."
+
+    def reset_slot(self, slot: int) -> tuple[bool, str]:
+        slot = int(slot)
+        if slot not in range(1, NUM_SAVE_SLOTS + 1):
+            return False, "Invalid save slot."
+        self._backup_slot(slot, reason="reset")
+        if self.is_awake and self.active_slot == slot:
+            self.reset_new_career(save_to_disk=True, slot_name=f"SLOT {slot}")
+            save_json(self._session_snap_path(slot), self.save)
+            return True, f"Slot {slot} reset (30-day backup archived)."
+        # Temporarily build and write a fresh save for inactive slot
+        prev_save = self.save
+        prev_awake = self.is_awake
+        prev_slot = self.active_slot
+        try:
+            self.active_slot = slot
+            self.is_awake = True
+            self.reset_new_career(save_to_disk=True, slot_name=f"SLOT {slot}")
+        finally:
+            self.save = prev_save
+            self.is_awake = prev_awake
+            self.active_slot = prev_slot
+        return True, f"Slot {slot} reset (30-day backup archived)."
+
+    def trigger_flashback(self) -> tuple[bool, str]:
+        """'It Was All a Dream': reverts the active slot to the wake-up snapshot (4 activations/calendar month)."""
+        if not self.is_awake or self.active_slot is None:
+            return False, "Wake up into a save slot first."
+        fb = self.get_flashback_status()
+        if fb["remaining"] <= 0:
+            return False, f"No Flashbacks remaining this month ({fb['used']}/{fb['limit']} used)."
+        snap_p = self._session_snap_path(self.active_slot)
+        if not os.path.exists(snap_p):
+            return False, "No wake-up snapshot available for this session."
+        snap_data = load_json(snap_p, None)
+        if not isinstance(snap_data, dict):
+            return False, "Wake-up snapshot is unreadable."
+        self._backup_slot(self.active_slot, reason="pre_flashback")
+        self.save = copy.deepcopy(snap_data)
+        self._migrate_save()
+        usage = self.config.setdefault("flashback_usage", {})
+        usage[fb["month"]] = fb["used"] + 1
+        save_json(CONFIG_FILE, self.config)
+        self._reset_runtime_session_state()
+        self.persist(immediate=True)
+        rem = max(0, fb["limit"] - (fb["used"] + 1))
+        self.notify(f"IT WAS ALL A DREAM — Session reverted! ({rem} Flashbacks left this month)", "ok", True)
+        return True, f"Session reverted ({rem} left this month)."
+
+    def reset_new_career(self, save_to_disk: bool = True, slot_name: str = ""):
         starter_candidates = [g for g in self.garages if g.get("starter")]
         chosen_starter = random.choice(starter_candidates or self.garages[:3])
         self.save = {
+            "slot_name": slot_name or (f"SLOT {self.active_slot}" if self.active_slot else "SLOT 1"),
             "balance": float(self.bal("starting_balance")),
             "xp": 0,
             "podiums": 0,
@@ -911,7 +1191,7 @@ class CareerEconomy:
             "xp_v20_migrated": True,
             "stats": {
                 "jobs_completed": 0, "cars_delivered": 0, "daily_races": 0,
-                "total_earned": 0.0, "km_driven": 0.0,
+                "total_earned": 0.0, "km_driven": 0.0, "drive_sec": 0.0,
                 "ta_medals": 0, "clean_ta": 0, "ta_silvers": 0, "ta_golds": 0, "ta_platinums": 0,
                 "clean_good_races": 0,
                 "clean_ring_laps": 0, "ring_5star": 0,
@@ -922,7 +1202,8 @@ class CareerEconomy:
                 "Starting Capital: 18,000 EUR | Level 1 | National C License."
             ]
         }
-        self.persist(immediate=True)
+        if save_to_disk:
+            self.persist(immediate=True)
 
     def _migrate_save(self):
         self.save.setdefault("balance", 18000.0)
@@ -1026,7 +1307,7 @@ class CareerEconomy:
         self.save.setdefault("active_job", None)
         self.save.setdefault("stats", {"jobs_completed": 0, "cars_delivered": 0, "daily_races": 0, "total_earned": 0.0, "km_driven": 0.0})
         for sk, sv in (
-            ("km_driven", 0.0), ("ta_medals", 0), ("ta_golds", 0),
+            ("km_driven", 0.0), ("drive_sec", 0.0), ("ta_medals", 0), ("ta_golds", 0),
             ("ta_platinums", 0), ("clean_ring_laps", 0), ("ring_5star", 0),
             ("five_star_jobs", 0), ("speed_fines", 0),
         ):
@@ -1039,16 +1320,20 @@ class CareerEconomy:
         self.refresh_sponsor_offers(notify_new=False)
 
     def persist(self, immediate: bool = False):
+        if not self.is_awake or self.active_slot is None:
+            return
         self._dirty = True
         now = time.time()
         if immediate or (now - self._last_flush_ts >= 3.0):
-            save_json(SAVE_FILE, self.save)
+            save_json(self.slot_path(self.active_slot), self.save)
             self._dirty = False
             self._last_flush_ts = now
 
     def flush_if_dirty(self):
+        if not self.is_awake or self.active_slot is None:
+            return
         if self._dirty and (time.time() - self._last_flush_ts >= 3.0):
-            save_json(SAVE_FILE, self.save)
+            save_json(self.slot_path(self.active_slot), self.save)
             self._dirty = False
             self._last_flush_ts = time.time()
 
@@ -1739,21 +2024,31 @@ class CareerEconomy:
                     else:
                         self.unpaid_rental_lock = False
                         now = time.time()
+                        free_s = max(0.0, float(self.bal("test_drive_free_sec") or 600.0))
+                        free_min = int(round(free_s / 60.0))
                         self.save["active_rental"] = {
                             "car_id": matched["id"],
                             "name": matched["name"],
                             "rent_per_min": rate,
                             "elapsed_sec": 0.0,
+                            "free_sec": free_s,
                             "accrued_rent": 0.0,
                             "start_ts": now,
                             "last_billed_ts": now,
                             "equipped_tire": "sport",
                             "damage_pct": 0.0,
+                            "trial_ended_notified": False,
                         }
-                        self.notify(
-                            f"AUTO-RENTAL ACTIVE: {matched['name']} ({rate} €/min — tracked on HUD, billed at end).",
-                            "amber", True
-                        )
+                        if not self.save.get("owned_cars"):
+                            self.notify(
+                                f"FREE {free_min}-MIN TEST DRIVE: {matched['name']}! Open Dealership to buy your first car before rent ({rate} €/min) begins.",
+                                "ok", True,
+                            )
+                        else:
+                            self.notify(
+                                f"FREE {free_min}-MIN TEST DRIVE: {matched['name']} ({rate} €/min after trial, billed at end).",
+                                "ok", True,
+                            )
                         self.persist(immediate=True)
 
     def _handle_garage_refuel_telemetry(self, tel: TelemetryState):
@@ -3119,12 +3414,40 @@ class CareerEconomy:
         if not tel.connected:
             self._connected_since = 0.0
             self.last_coords = None
+            self._last_pkt_id = -1
         elif self._connected_since == 0.0:
             self._connected_since = now
 
+        # Track Garage UI, loading-screen zero coords, non-live status, server/session switches & packet resets
+        if self.is_in_garage_ui(tel):
+            self._last_garage_ui_ts = now
+        if tel.connected:
+            if tel.graphics_status != 2:
+                self._last_non_live_ts = now
+            if math.hypot(tel.coords[0], tel.coords[2]) <= 10.0:
+                self._last_zero_coord_ts = now
+            cur_sname = (getattr(tel, "session_name", "") or "").strip()
+            if cur_sname != self._last_session_name:
+                self._last_session_name = cur_sname
+                self.last_coords = None
+                self._connected_since = now
+            if self._last_pkt_id >= 0 and tel.packet_id >= 0 and tel.packet_id < self._last_pkt_id - 5:
+                # Shared memory packet counter reset (server switch / session reload)
+                self.last_coords = None
+                self._connected_since = now
+            if tel.packet_id >= 0:
+                self._last_pkt_id = tel.packet_id
+
         # Auto-Detect Teleport / Fast Travel / Car Reset -> Automatic ADAC Tow Billing
-        # Exempts normal garage entry/exit/bay spawns within 350m of the SAME official garage (e.g. GP Fahrerlager!)
-        if tel.connected and not in_circuit_race and (now - self._connected_since >= 3.0) and (now - self._last_car_swap_ts >= 3.0):
+        # Exempts garage entry/exit/setup changes (e.g. Adenau Garage) and server switches / loading screens!
+        tow_grace_ok = (
+            (now - self._connected_since >= 4.0)
+            and (now - self._last_car_swap_ts >= 4.0)
+            and (now - self._last_garage_ui_ts >= 12.0)
+            and (now - self._last_zero_coord_ts >= 10.0)
+            and (now - self._last_non_live_ts >= 3.0)
+        )
+        if tel.connected and not in_circuit_race and tow_grace_ok:
             cx, cz = tel.coords[0], tel.coords[2]
             if math.hypot(cx, cz) > 10.0:
                 if self.last_coords is not None:
@@ -3133,8 +3456,8 @@ class CareerEconomy:
                     max_spd = max(tel.speed_kmh, self.last_speed)
                     threshold = 180.0 if max_spd < 15.0 else max(250.0, (max_spd / 3.6) * dt * 2.5 + 180.0)
                     same_garage_entry = any(
-                        math.hypot(cx - g["x"], cz - g["z"]) <= 350.0
-                        and math.hypot(lx - g["x"], lz - g["z"]) <= 350.0
+                        math.hypot(cx - g["x"], cz - g["z"]) <= 450.0
+                        and math.hypot(lx - g["x"], lz - g["z"]) <= 450.0
                         for g in self.garages
                     )
                     if jump_m > threshold and not same_garage_entry:
@@ -3197,10 +3520,16 @@ class CareerEconomy:
                 elif d_tf > 480.0:
                     self._was_at_tf_gate = False
 
+        if tel.connected and not in_circuit_race and not tow_grace_ok and math.hypot(tel.coords[0], tel.coords[2]) > 10.0:
+            # Refresh baseline coords while in grace period (garage setup / server switch) so exit never triggers a jump!
+            if not self.is_in_garage_ui(tel) and tel.graphics_status == 2:
+                self.last_coords = (tel.coords[0], tel.coords[2])
+
         # Odometer, Component Wear & Distance-Based Insurance Countdown
         if tel.connected and tel.speed_kmh > 1.0:
             km_step = (tel.speed_kmh / 3600.0) * dt
             self.save["stats"]["km_driven"] = round(self.save["stats"].get("km_driven", 0.0) + km_step, 3)
+            self.save["stats"]["drive_sec"] = round(float(self.save["stats"].get("drive_sec", 0.0)) + dt, 2)
             self.session_km = round(getattr(self, "session_km", 0.0) + km_step, 3)
             cur_matched = match_catalog_car_from_shm(tel.car_model)
             if cur_matched:
@@ -3299,6 +3628,7 @@ class CareerEconomy:
 
         if self.save["fatigue"] >= 100.0:
             sleep_tow = float(self.bal("emergency_sleep_tow_fee"))
+            self.sleep_blackout_ts = now
             self.save["balance"] -= sleep_tow
             self.record_tx(-sleep_tow, "Emergency tow", "other")
             self.save["fatigue"] = 50.0
@@ -3315,7 +3645,14 @@ class CareerEconomy:
             else:
                 el_s = round(float(rental.get("elapsed_sec", 0.0)) + dt, 2)
                 rental["elapsed_sec"] = el_s
-                acc_cost = round((el_s / 60.0) * float(rental.get("rent_per_min", 0)), 2)
+                free_s = float(rental.get("free_sec", float(self.bal("test_drive_free_sec") or 600.0)))
+                billable_s = max(0.0, el_s - free_s)
+                if billable_s > 0.0 and not rental.get("trial_ended_notified") and free_s > 0.0:
+                    rental["trial_ended_notified"] = True
+                    r_rate = float(rental.get("rent_per_min", 0))
+                    buy_hint = " Open Dealership to buy your first car!" if not self.save.get("owned_cars") else ""
+                    self.notify(f"FREE TEST DRIVE ENDED ({rental['name']}) — Rent now {r_rate:.0f} €/min.{buy_hint}", "amber", True)
+                acc_cost = round((billable_s / 60.0) * float(rental.get("rent_per_min", 0)), 2)
                 rental["accrued_rent"] = acc_cost
                 if self.save["balance"] < acc_cost:
                     if not self.unpaid_rental_lock:
@@ -3351,21 +3688,40 @@ class CareerEconomy:
                     center_delta = max(0.0, tel.damage[4] - self.last_damage_vec[4]) if len(tel.damage) > 4 else 0.0
                     side_delta = max(left_delta, right_delta)
                     # Physics-verified No-Fault Heuristic:
-                    # 1) Stationary/slow roll hit (<8 km/h before impact)
+                    # 0) Never award Not-At-Fault when backing up (gear == 0 / reverse in AC EVO SHM!)
+                    # 1) Stationary/slow roll hit (<8 km/h before impact, NOT reversing)
                     # 2) Speed INCREASED across impact (+3 km/h — a static wall can never push you faster!)
                     # 3) Clean rear-end hit while not reversing
-                    was_stationary = (prev_speed < 8.0)
+                    # 4) Sudden side-impact (T-bone / oncoming glance) with strong lateral delta-V while holding lane
+                    reversing = bool(tel.gear <= 0 and (prev_speed > 0.8 or tel.speed_kmh > 0.8 or tel.gas > 0.15))
+                    was_stationary = (prev_speed < 8.0) and not reversing
                     tiny_curb_accel = (tel.gas > 0.85 and delta_dmg < 0.03 and front_delta < 0.01 and rear_delta < 0.01)
-                    pushed_faster = (tel.speed_kmh > prev_speed + 3.0 and delta_dmg >= 0.015 and not tiny_curb_accel)
+                    pushed_faster = (tel.speed_kmh > prev_speed + 3.0 and delta_dmg >= 0.015 and not tiny_curb_accel and not reversing)
                     rear_hit = (
                         rear_delta > 0.02
                         and rear_delta > front_delta * 1.5
-                        and tel.gear != 0
+                        and not reversing
+                        and tel.gear > 0
                         and (tel.speed_kmh >= prev_speed - 6.0 or prev_speed < 8.0)
+                    )
+                    lat_g = abs(float(tel.acc_g[0])) if tel.acc_g else 0.0
+                    side_hit = (
+                        side_delta > 0.025
+                        and side_delta > front_delta * 1.4
+                        and lat_g >= 1.3
+                        and not reversing
+                        and tel.speed_kmh >= prev_speed * 0.55
+                    )
+                    oncoming_glance = (
+                        front_delta > 0.04
+                        and side_delta > 0.025
+                        and lat_g >= 1.6
+                        and not reversing
+                        and (prev_speed - tel.speed_kmh) < 25.0
                     )
                     chassis_only_jump = (center_delta > 0.02 and front_delta < 0.005 and rear_delta < 0.005 and side_delta < 0.005)
                     clear_headon_wall = (front_delta > 0.05 and rear_delta < 0.005 and side_delta < 0.01 and (prev_speed - tel.speed_kmh) > 30.0)
-                    not_at_fault = (was_stationary or pushed_faster or rear_hit) and not chassis_only_jump
+                    not_at_fault = (was_stationary or pushed_faster or rear_hit or side_hit or oncoming_glance) and not chassis_only_jump and not reversing
 
                     if active_oc:
                         active_oc["crashes"] = active_oc.get("crashes", 0) + 1

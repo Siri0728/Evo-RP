@@ -3,376 +3,386 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EVO-RP — Local Admin Control Panel</title>
+<title>EVO-RP — Admin Control Panel</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
 <style>
+  @font-face{font-family:'Rajdhani';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/rajdhani-400-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+20AC,U+2190-2193;}
+  @font-face{font-family:'Rajdhani';font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/rajdhani-500-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+20AC,U+2190-2193;}
+  @font-face{font-family:'Rajdhani';font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/rajdhani-600-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+20AC,U+2190-2193;}
+  @font-face{font-family:'Rajdhani';font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/rajdhani-700-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+20AC,U+2190-2193;}
+  @font-face{font-family:'Rajdhani';font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/rajdhani-600-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA;}
+  @font-face{font-family:'Rajdhani';font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/rajdhani-700-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA;}
+
+  /* ACEVO.GG + RAJDHANI MOTORSPORT THEME */
   :root {
-    --bg: #0b0e14;
-    --panel: #111622;
-    --card: #182030;
-    --card-hi: #1f293d;
-    --border: #263248;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #e11d48;
-    --accent-hi: #f43f5e;
-    --ok: #22c55e;
-    --warn: #f59e0b;
-    --sidebar-w: 348px;
-    --topbar-h: 50px;
+    --bg: #080709;
+    --panel: #121116;
+    --card: #17161B;
+    --card-hi: #27252D;
+    --border: #3D3B42;
+    --border-hi: #525157;
+    --text: #F4F4F6;
+    --muted: #A9A8AB;
+    --red: #E52421;
+    --red-hi: #ED1C24;
+    --red-dark: #891614;
+    --green: #22C55E;
+    --green-hi: #4ADE80;
+    --gold: #FFD900;
+    --blue: #2F80ED;
+    --fs-title: 20px;
+    --fs-body: 15.5px;
+    --fs-sub: 13px;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --sidebar-w: 350px;
+    --topbar-h: 54px;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; font-family: 'Rajdhani', 'Segoe UI', sans-serif; }
   html, body {
     margin: 0; padding: 0; height: 100%; width: 100%;
     background: var(--bg); color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-    font-size: 13px; overflow: hidden;
+    font-size: var(--fs-body); overflow: hidden;
+    -webkit-font-smoothing: antialiased;
   }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--red); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
   /* Topbar */
   #topbar {
-    height: var(--topbar-h);
-    background: var(--panel);
-    border-bottom: 1px solid var(--border);
+    height: var(--topbar-h); background: var(--panel);
+    border-top: 3px solid var(--red);
     display: flex; align-items: center; gap: 10px;
-    padding: 0 14px; user-select: none;
+    padding: 0 16px; user-select: none;
   }
   .brand {
     display: flex; align-items: center; gap: 8px;
-    font-weight: 800; letter-spacing: 0.04em; font-size: 14px;
-    margin-right: 6px;
+    font-weight: 700; letter-spacing: 0.08em; font-size: var(--fs-title);
+    margin-right: 8px; color: #fff;
   }
   .brand-badge {
-    background: var(--accent); color: #fff;
-    padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 800;
+    background: var(--red); color: #fff;
+    padding: 1px 7px; border-radius: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em;
   }
+  .nav-tabs { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 3px; }
+  .nav-tab {
+    border: none; background: transparent; color: var(--muted);
+    padding: 6px 16px; border-radius: 2px; font-size: var(--fs-body); font-weight: 700;
+    letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+    transition: background 0.14s var(--ease), color 0.14s var(--ease);
+  }
+  .nav-tab:hover { color: #fff; background: var(--card); }
+  .nav-tab.active { background: var(--red); color: #fff; }
+
   .sep { width: 1px; height: 24px; background: var(--border); margin: 0 2px; }
-  .tool-group { display: flex; gap: 4px; background: var(--bg); padding: 3px; border-radius: 7px; border: 1px solid var(--border); }
+  .tool-group { display: flex; gap: 3px; background: var(--bg); padding: 3px; border-radius: 3px; }
+  #map-toolbar { display: flex; align-items: center; gap: 8px; }
+
+  /* Buttons: borderless for large buttons, 1px border for small action buttons */
   .btn {
-    appearance: none; border: 1px solid var(--border);
-    background: var(--card); color: var(--text);
-    padding: 6px 10px; border-radius: 6px;
-    font-size: 12px; font-weight: 600; cursor: pointer;
+    appearance: none; border: none; background: var(--card-hi); color: var(--text);
+    padding: 6px 12px; border-radius: 3px; font-size: var(--fs-sub); font-weight: 700;
+    letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;
     display: inline-flex; align-items: center; gap: 5px;
-    transition: background .12s, border-color .12s, transform .06s;
+    transition: background 0.13s var(--ease), border-color 0.13s, transform 0.07s;
   }
-  .btn:hover:not(:disabled) { background: var(--card-hi); border-color: #3b4b6b; }
-  .btn:active:not(:disabled) { transform: translateY(1px); }
-  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
-  .btn.tool { border-color: transparent; background: transparent; padding: 5px 9px; }
+  .btn:hover:not(:disabled) { background: #36333E; }
+  .btn:active:not(:disabled) { transform: scale(0.97) translateY(1px); }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  .btn.sm { padding: 4px 9px; font-size: 12px; border: 1px solid var(--border-hi); }
+  .btn.sm:hover:not(:disabled) { border-color: #9CA3AF; }
+  .btn.tool { background: transparent; padding: 5px 10px; }
   .btn.tool:hover { background: var(--card); }
-  .btn.tool.active { background: var(--accent); color: #fff; border-color: var(--accent-hi); }
-  .btn.primary { background: var(--accent); border-color: var(--accent-hi); color: #fff; }
-  .btn.primary:hover:not(:disabled) { background: var(--accent-hi); }
-  .btn.ok { background: #16a34a; border-color: #22c55e; color: #fff; }
-  .btn.danger { background: #7f1d1d; border-color: #b91c1c; color: #fecaca; }
-  .btn.danger:hover:not(:disabled) { background: #991b1b; }
-  .btn.sm { padding: 4px 8px; font-size: 11px; }
-  .kbd {
-    font-size: 10px; opacity: 0.7; padding: 1px 4px;
-    border-radius: 3px; background: rgba(0,0,0,0.3); font-family: monospace;
-  }
+  .btn.tool.active { background: var(--red); color: #fff; }
+  .btn.primary { background: var(--red); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #B71D1A; }
+  .btn.ok { background: rgba(34, 197, 94, 0.22); color: #DCFCE7; border-color: var(--green); }
+  .btn.ok:hover:not(:disabled) { background: rgba(34, 197, 94, 0.36); }
+  .btn.danger { background: rgba(229, 36, 33, 0.22); color: #FCA5A5; border-color: var(--red-dark); }
+  .btn.danger:hover:not(:disabled) { background: rgba(229, 36, 33, 0.38); color: #fff; }
+  .kbd { font-size: 10px; opacity: 0.65; padding: 0 4px; border-radius: 2px; background: rgba(0,0,0,0.35); }
   .spacer { flex: 1; }
-  #search-box {
+
+  input[type="text"], input[type="number"], select, textarea {
     background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    padding: 5px 9px; border-radius: 6px; width: 190px; font-size: 12px;
-    outline: none;
+    padding: 5px 8px; border-radius: 3px; font-size: var(--fs-sub); font-weight: 500; outline: none;
   }
-  #search-box:focus { border-color: var(--accent); }
+  input:focus, select:focus, textarea:focus { border-color: var(--red); }
+
   #search-wrap { position: relative; }
+  #search-box { width: 200px; }
   #search-results {
-    position: absolute; top: 32px; left: 0; right: 0;
-    background: var(--panel); border: 1px solid var(--border);
-    border-radius: 7px; max-height: 260px; overflow-y: auto;
-    z-index: 2000; display: none; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    position: absolute; top: 34px; left: 0; right: 0;
+    background: var(--panel); border-left: 3px solid var(--red);
+    border-radius: 3px; max-height: 280px; overflow-y: auto;
+    z-index: 2000; display: none; box-shadow: 0 12px 32px rgba(0,0,0,0.65);
   }
   .sr-item {
-    padding: 7px 10px; cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.04);
-    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    padding: 7px 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    font-size: var(--fs-sub); font-weight: 600;
   }
   .sr-item:hover { background: var(--card-hi); }
-  .sr-tag { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .sr-tag { font-size: 11px; color: var(--muted); text-transform: uppercase; }
 
-  /* Main layout */
-  #main { display: flex; height: calc(100% - var(--topbar-h)); width: 100%; }
+  /* Full-height views */
+  .view { display: none; height: calc(100% - var(--topbar-h)); width: 100%; }
+  .view.active { display: flex; animation: fadeIn 0.18s var(--ease) both; }
+  .view.full-scroll { flex-direction: column; overflow-y: auto; padding: 18px 24px 32px; gap: 16px; }
+
+  /* Map sidebar */
   #sidebar {
     width: var(--sidebar-w); min-width: var(--sidebar-w);
-    background: var(--panel); border-right: 1px solid var(--border);
-    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--panel); overflow-y: auto; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
   }
-  .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--bg); }
-  .tab {
-    flex: 1; text-align: center; padding: 9px 6px; cursor: pointer;
-    font-weight: 700; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
-    color: var(--muted); border-bottom: 2px solid transparent; user-select: none;
-  }
-  .tab:hover { color: var(--text); }
-  .tab.active { color: #fff; border-bottom-color: var(--accent); background: var(--panel); }
-  .pane { flex: 1; overflow-y: auto; padding: 12px; display: none; }
-  .pane.active { display: block; }
-  .pane::-webkit-scrollbar { width: 7px; }
-  .pane::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-
-  .sec {
-    background: var(--card); border: 1px solid var(--border);
-    border-radius: 8px; padding: 10px; margin-bottom: 10px;
-  }
+  .sec { background: var(--card); border-radius: 3px; padding: 12px; }
   .sec-title {
-    font-size: 11px; font-weight: 800; text-transform: uppercase;
-    letter-spacing: 0.06em; color: var(--muted);
-    margin: 0 0 8px 0; display: flex; justify-content: space-between; align-items: center;
+    font-size: var(--fs-sub); font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted);
+    margin: 0 0 9px 0; display: flex; justify-content: space-between; align-items: center;
   }
 
-  /* Speed palette */
   .palette { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
   .swatch {
-    border: 2px solid var(--border); border-radius: 6px;
-    padding: 6px 4px; cursor: pointer; text-align: center;
-    font-weight: 800; font-size: 12px; background: var(--bg);
+    border: none; border-radius: 3px; padding: 7px 4px; cursor: pointer;
+    text-align: center; font-weight: 700; font-size: var(--fs-sub); background: var(--bg);
     display: flex; align-items: center; justify-content: center; gap: 5px;
-    user-select: none; transition: border-color .1s, transform .06s;
+    user-select: none; transition: background 0.12s, transform 0.07s;
   }
-  .swatch:hover { border-color: #475569; }
-  .swatch.active { border-color: #fff; box-shadow: 0 0 0 1px var(--accent), 0 0 12px rgba(225,29,72,0.4); }
+  .swatch:hover { background: var(--card-hi); }
+  .swatch:active { transform: scale(0.96); }
+  .swatch.active { background: var(--card-hi); outline: 2px solid #fff; }
   .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
 
   .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 7px; }
-  .row label { font-size: 12px; color: var(--muted); }
-  select, input[type="text"], input[type="number"] {
-    background: var(--bg); border: 1px solid var(--border); color: var(--text);
-    padding: 5px 7px; border-radius: 5px; font-size: 12px; outline: none;
-  }
-  select:focus, input:focus { border-color: var(--accent); }
-
-  /* Layer toggles */
-  .layer-list { display: flex; flex-direction: column; gap: 4px; }
+  .row label { font-size: var(--fs-sub); color: var(--muted); font-weight: 600; }
+  .layer-list { display: flex; flex-direction: column; gap: 3px; }
   .layer-item {
-    display: flex; align-items: center; gap: 8px;
-    padding: 4px 6px; border-radius: 5px; cursor: pointer; user-select: none;
+    display: flex; align-items: center; gap: 8px; padding: 4px 6px;
+    border-radius: 3px; cursor: pointer; user-select: none; font-size: var(--fs-sub); font-weight: 600;
   }
   .layer-item:hover { background: var(--card-hi); }
-  .layer-item input { accent-color: var(--accent); cursor: pointer; margin: 0; }
+  .layer-item input { accent-color: var(--red); cursor: pointer; margin: 0; }
   .layer-badge {
-    width: 18px; height: 18px; border-radius: 50%;
+    width: 19px; height: 19px; border-radius: 50%;
     display: inline-flex; align-items: center; justify-content: center;
-    font-size: 10px; font-weight: 800; color: #fff; flex-shrink: 0;
+    font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0;
   }
-  .layer-cnt { margin-left: auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .layer-cnt { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-  /* Inspector */
   .field { margin-bottom: 7px; }
-  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .field label { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.05em; }
   .field input, .field select { width: 100%; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .check-row { display: flex; align-items: center; gap: 6px; font-size: 12px; margin-top: 4px; cursor: pointer; }
-  .hint { font-size: 11px; color: var(--muted); line-height: 1.45; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .kpi { background: var(--card); border-left: 3px solid var(--red); border-radius: 3px; padding: 14px 16px; }
+  .kpi-val { font-size: 28px; font-weight: 700; color: #fff; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .kpi-lbl { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 3px; }
+  .check-row { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sub); margin-top: 4px; cursor: pointer; }
+  .hint { font-size: var(--fs-sub); color: var(--muted); line-height: 1.4; }
 
-  /* Parameters */
-  .param-item { margin-bottom: 9px; }
-  .param-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
-  .param-name { font-size: 12px; font-weight: 600; color: var(--text); }
-  .param-unit { font-size: 10px; color: var(--muted); }
-  .param-desc { font-size: 10.5px; color: var(--muted); margin-bottom: 4px; }
-  .param-item input { width: 100%; }
+  /* Full-width Parameters sub-tabs & tables */
+  .subtabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .subtab {
+    border: none; background: var(--card); color: var(--muted);
+    padding: 8px 16px; border-radius: 3px; font-size: var(--fs-sub); font-weight: 700;
+    letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+    transition: background 0.13s, color 0.13s;
+  }
+  .subtab:hover { background: var(--card-hi); color: #fff; }
+  .subtab.active { background: var(--red); color: #fff; }
+  .subpane { display: none; flex-direction: column; gap: 14px; }
+  .subpane.active { display: flex; animation: fadeIn 0.16s var(--ease) both; }
 
-  /* Stats */
+  .toolbar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  table.data-tbl { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 3px; overflow: hidden; }
+  table.data-tbl th {
+    text-align: left; padding: 9px 10px; background: var(--panel);
+    font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  table.data-tbl td { padding: 6px 8px; border-top: 1px solid rgba(255,255,255,0.04); font-size: var(--fs-sub); vertical-align: middle; }
+  table.data-tbl tr:hover td { background: rgba(255,255,255,0.025); }
+  table.data-tbl input[type="text"], table.data-tbl input[type="number"], table.data-tbl select {
+    padding: 4px 6px; font-size: 13px; width: 100%; min-width: 64px;
+  }
+  table.data-tbl input[type="checkbox"] { accent-color: var(--green); width: 16px; height: 16px; cursor: pointer; }
+  .num-col { width: 88px; }
+  .sm-col { width: 70px; }
+
+  .param-item { margin-bottom: 11px; }
+  .param-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .param-name { font-size: var(--fs-body); font-weight: 700; color: #fff; }
+  .param-unit { font-size: 11.5px; color: var(--gold); font-weight: 700; }
+  .param-desc { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .param-item input { width: 100%; font-size: var(--fs-body); font-weight: 600; }
+
+  .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    background: var(--card-hi); padding: 4px 10px; border-radius: 3px;
+    display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-sub); font-weight: 600;
+  }
+  .chip button {
+    border: none; background: transparent; color: var(--muted); cursor: pointer;
+    font-weight: 700; padding: 0 2px; font-size: 14px; line-height: 1;
+  }
+  .chip button:hover { color: var(--red-hi); }
+
   .stat-row {
-    display: flex; align-items: center; gap: 8px; padding: 4px 0;
+    display: flex; align-items: center; gap: 10px; padding: 6px 0;
     border-bottom: 1px solid rgba(255,255,255,0.04); font-variant-numeric: tabular-nums;
   }
   .stat-row:last-child { border-bottom: none; }
-  .stat-bar-wrap { flex: 1; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; }
-  .stat-bar { height: 100%; border-radius: 3px; }
-  .stat-val { font-size: 11px; color: var(--muted); min-width: 96px; text-align: right; }
+  .stat-bar-wrap { flex: 1; height: 9px; background: var(--bg); border-radius: 2px; overflow: hidden; }
+  .stat-bar { height: 100%; border-radius: 2px; }
+  .stat-val { font-size: var(--fs-sub); color: var(--muted); min-width: 130px; text-align: right; font-weight: 600; }
 
-  /* Map area */
-  #map-wrap { flex: 1; position: relative; background: #0f172a; }
+  /* Variant drawer modal */
+  #var-modal {
+    position: fixed; inset: 0; z-index: 3500; background: rgba(0,0,0,0.75);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  #var-modal.show { display: flex; }
+  .var-box {
+    background: var(--panel); border-top: 3px solid var(--red); border-radius: 4px;
+    width: 100%; max-width: 720px; max-height: 85vh; display: flex; flex-direction: column;
+    padding: 16px; gap: 12px; overflow-y: auto;
+  }
+
+  /* Map */
+  #map-wrap { flex: 1; position: relative; background: #080709; }
   #map { width: 100%; height: 100%; }
   #map-wrap.mode-brush #map { cursor: crosshair; }
   #map-wrap.mode-stretch #map { cursor: cell; }
   #map-wrap.mode-add #map { cursor: copy; }
 
   #statusbar {
-    position: absolute; bottom: 10px; left: 10px; z-index: 1000;
-    background: rgba(11, 14, 20, 0.88); backdrop-filter: blur(6px);
-    border: 1px solid var(--border); border-radius: 7px;
-    padding: 5px 10px; font-size: 11px; color: var(--text);
-    display: flex; align-items: center; gap: 12px;
+    position: absolute; bottom: 12px; left: 12px; z-index: 1000;
+    background: rgba(18, 17, 22, 0.90); backdrop-filter: blur(6px);
+    border-left: 3px solid var(--red); border-radius: 3px;
+    padding: 5px 12px; font-size: 13px; font-weight: 600; color: var(--text);
+    display: flex; align-items: center; gap: 14px;
     font-variant-numeric: tabular-nums; pointer-events: none;
   }
   #basemap-switch {
-    position: absolute; top: 10px; right: 10px; z-index: 1000;
-    display: flex; gap: 3px; background: rgba(11, 14, 20, 0.88);
-    backdrop-filter: blur(6px); border: 1px solid var(--border);
-    border-radius: 7px; padding: 3px;
+    position: absolute; top: 12px; right: 12px; z-index: 1000;
+    display: flex; gap: 3px; background: rgba(18, 17, 22, 0.90);
+    backdrop-filter: blur(6px); border-radius: 3px; padding: 3px;
   }
-  #basemap-switch .btn { padding: 4px 8px; font-size: 11px; }
   #toast {
-    position: fixed; bottom: 18px; right: 18px; z-index: 3000;
-    background: var(--card-hi); border: 1px solid var(--ok); color: #fff;
-    padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 12px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    position: fixed; bottom: 18px; right: 18px; z-index: 4000;
+    background: var(--card-hi); border-left: 3px solid var(--green); color: #fff;
+    padding: 10px 16px; border-radius: 3px; font-weight: 700; font-size: var(--fs-sub);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.6);
     opacity: 0; transform: translateY(10px); pointer-events: none;
-    transition: opacity .2s, transform .2s;
+    transition: opacity 0.2s, transform 0.2s;
   }
   #toast.show { opacity: 1; transform: translateY(0); }
-  #toast.err { border-color: var(--accent); background: #450a0a; }
+  #toast.err { border-left-color: var(--red); background: #2d0d0e; }
 
-  /* Custom Leaflet marker icons */
   .evo-pin {
-    width: 22px; height: 22px; border-radius: 50%;
-    border: 2px solid #fff; color: #fff;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 10px; font-weight: 900;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.65);
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.7);
   }
   .evo-sign {
-    width: 22px; height: 22px; border-radius: 50%;
-    background: #fff; color: #111; border: 3px solid #dc2626;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 9px; font-weight: 900;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.55);
+    width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #111; border: 3px solid #E52421;
+    display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700;
+    font-family: Arial, sans-serif; box-shadow: 0 2px 5px rgba(0,0,0,0.6);
   }
-  .evo-sign.unlim { border-color: #334155; color: #334155; background: #e2e8f0; }
+  .evo-sign.unlim { border-color: #3D3B42; color: #3D3B42; background: #e2e8f0; }
   .evo-cam {
-    width: 24px; height: 24px; border-radius: 6px;
-    background: #dc2626; color: #fff; border: 2px solid #fef08a;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 11px; font-weight: 900;
-    box-shadow: 0 0 10px rgba(220,38,38,0.8);
+    width: 24px; height: 24px; border-radius: 4px; background: #E52421; color: #fff; border: 2px solid #FFD900;
+    display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+    box-shadow: 0 0 10px rgba(229,36,33,0.85);
   }
-  .evo-pin.selected, .evo-sign.selected, .evo-cam.selected {
-    transform: scale(1.25); outline: 3px solid #38bdf8;
-  }
-  .leaflet-container { background: #0f172a; font-family: inherit; }
+  .evo-pin.selected, .evo-sign.selected, .evo-cam.selected { transform: scale(1.25); outline: 3px solid #38bdf8; }
+  .leaflet-container { background: #080709; font-family: inherit; }
 </style>
 </head>
 <body>
 
 <div id="topbar">
-  <div class="brand">
-    EVO-RP <span class="brand-badge">ADMIN</span>
+  <div class="brand">EVO-RP <span class="brand-badge">ADMIN</span></div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" data-view="map">Map</button>
+    <button class="nav-tab" data-view="params">Parameters &amp; Data</button>
+    <button class="nav-tab" data-view="stats">Stats</button>
   </div>
 
-  <div class="tool-group">
-    <button class="btn tool active" data-tool="inspect" title="Inspect & pan (drag markers to move)">Inspect <span class="kbd">1</span></button>
-    <button class="btn tool" data-tool="brush" title="Click or drag across roads to paint">Brush <span class="kbd">2</span></button>
-    <button class="btn tool" data-tool="stretch" title="Click start & end node to paint shortest road stretch (Shift+Click chains)">Stretch <span class="kbd">3</span></button>
-    <button class="btn tool" data-tool="add" title="Click map to place a new marker">Add <span class="kbd">4</span></button>
-  </div>
-
-  <div class="sep"></div>
-
-  <button class="btn" id="btn-undo" disabled title="Undo (Ctrl+Z)">Undo</button>
-  <button class="btn" id="btn-redo" disabled title="Redo (Ctrl+Y)">Redo</button>
-
-  <div class="sep"></div>
-
-  <div id="search-wrap">
-    <input type="text" id="search-box" placeholder="Jump to POI, village, cam..." autocomplete="off" />
-    <div id="search-results"></div>
+  <div id="map-toolbar">
+    <div class="sep"></div>
+    <div class="tool-group">
+      <button class="btn tool active" data-tool="inspect" title="Inspect & pan (drag markers)">Inspect <span class="kbd">1</span></button>
+      <button class="btn tool" data-tool="brush" title="Paint road edges">Brush <span class="kbd">2</span></button>
+      <button class="btn tool" data-tool="stretch" title="2-click Dijkstra stretch paint (Shift chains)">Stretch <span class="kbd">3</span></button>
+      <button class="btn tool" data-tool="add" title="Place new marker">Add <span class="kbd">4</span></button>
+    </div>
+    <button class="btn sm" id="btn-undo" disabled>Undo</button>
+    <button class="btn sm" id="btn-redo" disabled>Redo</button>
+    <div id="search-wrap">
+      <input type="text" id="search-box" placeholder="Jump to POI, village, cam..." autocomplete="off" />
+      <div id="search-results"></div>
+    </div>
   </div>
 
   <div class="spacer"></div>
-
-  <span id="dirty-label" style="font-size:11px; color:var(--muted);">All saved</span>
-  <button class="btn primary" id="btn-save" disabled title="Save directly to EVO-RP JSON files (Ctrl+S)">Save</button>
+  <span id="dirty-label" style="font-size:13px;font-weight:600;color:var(--muted);">All saved</span>
+  <button class="btn primary" id="btn-save" disabled>Save</button>
 </div>
 
-<div id="main">
+<!-- VIEW 1: MAP -->
+<div class="view active" id="view-map">
   <aside id="sidebar">
-    <div class="tabs">
-      <div class="tab active" data-tab="map">Map &amp; Paint</div>
-      <div class="tab" data-tab="params">Parameters</div>
-      <div class="tab" data-tab="stats">Stats</div>
-    </div>
-
-    <!-- TAB 1: MAP & PAINT -->
-    <div class="pane active" id="pane-map">
-      <div class="sec">
-        <div class="sec-title">Speed / Surface Brush <span id="active-brush-lbl" style="color:#fff">50 km/h</span></div>
-        <div class="palette" id="palette"></div>
-        <div class="row">
-          <label for="brush-radius">Brush radius</label>
-          <select id="brush-radius">
-            <option value="0">Exact edge</option>
-            <option value="15">15 m</option>
-            <option value="30" selected>30 m</option>
-            <option value="60">60 m</option>
-            <option value="120">120 m</option>
-          </select>
-        </div>
-        <div class="row">
-          <label for="brush-filter">Brush target</label>
-          <select id="brush-filter">
-            <option value="all" selected>All surfaces</option>
-            <option value="paved">Paved edges only</option>
-            <option value="unpaved">Unpaved / track only</option>
-          </select>
-        </div>
-        <div class="row" id="add-type-row" style="display:none;">
-          <label for="add-type">New marker type</label>
-          <select id="add-type">
-            <option value="camera">Speed Camera</option>
-            <option value="sign">Speed Sign</option>
-            <option value="garage">Garage</option>
-            <option value="Meeting Point">Meeting Point</option>
-            <option value="Restaurant">Restaurant</option>
-            <option value="Hotel">Hotel</option>
-            <option value="Gas Station">Gas Station</option>
-            <option value="POI">POI</option>
-          </select>
-        </div>
+    <div class="sec">
+      <div class="sec-title">Speed / Surface Brush <span id="active-brush-lbl" style="color:#fff">50 km/h</span></div>
+      <div class="palette" id="palette"></div>
+      <div class="row">
+        <label for="brush-radius">Brush radius</label>
+        <select id="brush-radius">
+          <option value="0">Exact edge</option>
+          <option value="15">15 m</option>
+          <option value="30" selected>30 m</option>
+          <option value="60">60 m</option>
+          <option value="120">120 m</option>
+        </select>
       </div>
-
-      <div class="sec" id="inspector-sec">
-        <div class="sec-title">Inspector <span id="insp-kind" style="color:var(--accent-hi)"></span></div>
-        <div id="inspector-body" class="hint">
-          Click any road edge or marker to inspect. In <b>Inspect</b> mode, drag any marker to reposition it. In <b>Stretch</b> mode, click start &amp; end nodes to paint the shortest path (hold <b>Shift</b> to chain, <b>Esc</b> to cancel).
-        </div>
+      <div class="row">
+        <label for="brush-filter">Brush target</label>
+        <select id="brush-filter">
+          <option value="all" selected>All surfaces</option>
+          <option value="paved">Paved edges only</option>
+          <option value="unpaved">Unpaved / track only</option>
+        </select>
       </div>
-
-      <div class="sec">
-        <div class="sec-title">Layers</div>
-        <div class="layer-list" id="layer-list"></div>
+      <div class="row" id="add-type-row" style="display:none;">
+        <label for="add-type">New marker type</label>
+        <select id="add-type">
+          <option value="camera">Speed Camera</option>
+          <option value="sign">Speed Sign</option>
+          <option value="garage">Garage</option>
+          <option value="Meeting Point">Meeting Point</option>
+          <option value="Restaurant">Restaurant</option>
+          <option value="Hotel">Hotel</option>
+          <option value="Gas Station">Gas Station</option>
+          <option value="POI">POI</option>
+        </select>
       </div>
     </div>
 
-    <!-- TAB 2: PARAMETERS -->
-    <div class="pane" id="pane-params">
-      <div class="sec">
-        <div class="sec-title">
-          Economy &amp; Vitals
-          <button class="btn sm" id="btn-reset-params">Reset Defaults</button>
-        </div>
-        <div id="params-economy"></div>
-      </div>
-      <div class="sec">
-        <div class="sec-title">Speed Limit Engine</div>
-        <div id="params-speed"></div>
-      </div>
-      <div class="sec">
-        <div class="sec-title">Speed Cameras / Radar</div>
-        <div id="params-radar"></div>
-      </div>
-      <div class="hint" style="padding:0 2px;">
-        Saved to <code>balance.json</code>. Restart EVO-RP to apply updated constants in-game.
+    <div class="sec">
+      <div class="sec-title">Inspector <span id="insp-kind" style="color:var(--red-hi)"></span></div>
+      <div id="inspector-body" class="hint">
+        Click any road edge or marker to inspect. Drag markers in <b>Inspect</b> mode. In <b>Stretch</b> mode, click start &amp; end nodes to paint the shortest path (hold <b>Shift</b> to chain, <b>Esc</b> to cancel).
       </div>
     </div>
 
-    <!-- TAB 3: STATS -->
-    <div class="pane" id="pane-stats">
-      <div class="sec">
-        <div class="sec-title">Road Network Breakdown</div>
-        <div id="stats-roads"></div>
-      </div>
-      <div class="sec">
-        <div class="sec-title">World Markers</div>
-        <div id="stats-markers"></div>
-      </div>
-      <div class="sec">
-        <div class="sec-title">Graph Metadata</div>
-        <div id="stats-meta" class="hint"></div>
-      </div>
+    <div class="sec">
+      <div class="sec-title">Layers</div>
+      <div class="layer-list" id="layer-list"></div>
     </div>
   </aside>
 
@@ -387,7 +397,142 @@
       <span id="sb-tool">Mode: Inspect</span>
       <span id="sb-coord">X: — &nbsp; Z: —</span>
       <span id="sb-ll">50.35000, 6.94000</span>
-      <span id="sb-extra" style="color:var(--warn)"></span>
+      <span id="sb-extra" style="color:var(--gold)"></span>
+    </div>
+  </div>
+</div>
+
+<!-- VIEW 2: FULL-WIDTH PARAMETERS & DATA -->
+<div class="view full-scroll" id="view-params">
+  <div class="toolbar-row" style="justify-content:space-between;">
+    <div class="subtabs">
+      <button class="subtab active" data-sub="economy">Economy &amp; Rules</button>
+      <button class="subtab" data-sub="pois">POIs &amp; Locations</button>
+      <button class="subtab" data-sub="cars">Cars &amp; Customization</button>
+      <button class="subtab" data-sub="names">People Names</button>
+      <button class="subtab" data-sub="cargo">Packages &amp; Cargo</button>
+    </div>
+    <button class="btn sm" id="btn-reset-params">Reset Balance Defaults</button>
+  </div>
+
+  <!-- Sub-tab: Economy & Rules -->
+  <div class="subpane active" id="sub-economy">
+    <div class="grid3">
+      <div class="sec"><div class="sec-title">Economy, Vitals &amp; Saves</div><div id="params-economy"></div></div>
+      <div class="sec"><div class="sec-title">Speed Limit Engine</div><div id="params-speed"></div></div>
+      <div class="sec"><div class="sec-title">Speed Cameras / Radar</div><div id="params-radar"></div></div>
+    </div>
+  </div>
+
+  <!-- Sub-tab: POIs & Locations -->
+  <div class="subpane" id="sub-pois">
+    <div class="toolbar-row">
+      <input type="text" id="poi-q" placeholder="Filter locations..." style="width:240px;" />
+      <select id="poi-cat">
+        <option value="all">All Categories</option>
+        <option value="garage">Garages</option>
+        <option value="Meeting Point">Meeting Points</option>
+        <option value="Restaurant">Restaurants</option>
+        <option value="Hotel">Hotels</option>
+        <option value="Gas Station">Fuel Stations</option>
+        <option value="POI">POIs</option>
+        <option value="camera">Speed Cameras</option>
+        <option value="sign">Speed Signs</option>
+      </select>
+      <span id="poi-tbl-cnt" class="hint"></span>
+      <span class="spacer"></span>
+      <button class="btn sm ok" id="btn-add-poi-row">+ Add POI on Map Center</button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-tbl">
+        <thead><tr>
+          <th>Name / Code</th><th>Category</th><th>Town</th><th class="num-col">X (m)</th><th class="num-col">Z (m)</th><th class="sm-col">Radius / Lim</th><th class="sm-col">Extra</th><th style="width:120px;">Actions</th>
+        </tr></thead>
+        <tbody id="poi-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Sub-tab: Cars & Customization -->
+  <div class="subpane" id="sub-cars">
+    <div class="toolbar-row">
+      <input type="text" id="car-q" placeholder="Search cars..." style="width:240px;" />
+      <select id="car-legal">
+        <option value="all">All Cars</option>
+        <option value="legal">Road Legal Only</option>
+        <option value="track">Track Only</option>
+      </select>
+      <span id="car-tbl-cnt" class="hint"></span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-tbl">
+        <thead><tr>
+          <th>Car</th><th>Category</th><th class="num-col">Price (€)</th><th class="sm-col">Rent/m</th><th class="num-col">Cargo</th><th class="sm-col">Seats</th><th class="sm-col">Legal</th><th class="num-col">Class</th><th style="width:110px;">Variants</th>
+        </tr></thead>
+        <tbody id="car-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Sub-tab: People Names -->
+  <div class="subpane" id="sub-names">
+    <div class="sec">
+      <div class="sec-title">Passenger Name Pool <span id="names-cnt" style="color:#fff">0</span></div>
+      <div class="toolbar-row" style="margin-bottom:10px;">
+        <input type="text" id="new-name-inp" placeholder="Add name (e.g. Lukas M.)" style="width:240px;" />
+        <button class="btn sm ok" id="btn-add-name">+ Add</button>
+      </div>
+      <div class="chip-wrap" id="names-chips"></div>
+    </div>
+    <div class="sec">
+      <div class="sec-title">Bulk Edit (one name per line)</div>
+      <textarea id="names-bulk" rows="8" style="width:100%;"></textarea>
+      <div style="margin-top:8px;"><button class="btn sm" id="btn-apply-names">Apply Bulk List</button></div>
+    </div>
+  </div>
+
+  <!-- Sub-tab: Packages & Cargo -->
+  <div class="subpane" id="sub-cargo">
+    <div class="toolbar-row">
+      <span class="hint">Contextual cargo items stored in <code>eifel_rp_data.json</code> (used for deliveries &amp; Milestone 0.5D venue matching).</span>
+      <span class="spacer"></span>
+      <button class="btn sm ok" id="btn-add-cargo">+ Add Package</button>
+    </div>
+    <div style="overflow-x:auto;">
+      <table class="data-tbl">
+        <thead><tr>
+          <th>Item Name</th><th class="num-col">Size</th><th class="sm-col">Fragile</th><th>Venues (comma-separated)</th><th style="width:80px;">Actions</th>
+        </tr></thead>
+        <tbody id="cargo-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- VIEW 3: FULL-WIDTH STATS -->
+<div class="view full-scroll" id="view-stats">
+  <div class="kpi-grid" id="stats-kpis"></div>
+  <div class="grid2">
+    <div class="sec"><div class="sec-title">Road Network by Speed Limit &amp; Surface</div><div id="stats-roads"></div></div>
+    <div class="sec"><div class="sec-title">World Markers &amp; Content</div><div id="stats-markers"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="sec"><div class="sec-title">Car Fleet Breakdown</div><div id="stats-cars"></div></div>
+    <div class="sec"><div class="sec-title">Graph &amp; Data Metadata</div><div id="stats-meta" class="hint"></div></div>
+  </div>
+</div>
+
+<!-- Car Variants Modal -->
+<div id="var-modal">
+  <div class="var-box">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span id="var-title" style="font-size:var(--fs-title);font-weight:700;color:#fff;">CAR VARIANTS</span>
+      <button class="btn sm" onclick="document.getElementById('var-modal').classList.remove('show')">Close</button>
+    </div>
+    <div class="hint">Edit JSON directly for variants, trims, and price multipliers (saved to <code>eifel_car_variants.json</code>).</div>
+    <textarea id="var-json" rows="16" style="width:100%;font-family:Consolas,monospace;font-size:12.5px;"></textarea>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="btn sm ok" id="btn-save-var">Apply Variants</button>
     </div>
   </div>
 </div>
@@ -398,12 +543,10 @@
 <script>
 (() => {
   if (typeof L === "undefined") {
-    document.getElementById("map").innerHTML =
-      '<div style="padding:40px;color:#fca5a5;font-size:15px;">Leaflet failed to load from CDN. Please check your internet connection and reload.</div>';
+    document.getElementById("map").innerHTML = '<div style="padding:40px;color:#fca5a5;">Leaflet failed to load. Check your internet connection.</div>';
     return;
   }
 
-  // ---- Palette & Styling ----
   const PALETTE = [
     { id: "30",      label: "30",      limit: 30,  surface: "paved",   color: "#22d3ee" },
     { id: "50",      label: "50",      limit: 50,  surface: "paved",   color: "#3b82f6" },
@@ -413,16 +556,12 @@
     { id: "100",     label: "100",     limit: 100, surface: "paved",   color: "#22c55e" },
     { id: "unlim",   label: "Unlim",   limit: 0,   surface: "paved",   color: "#e879f9" },
     { id: "unpaved", label: "Unpaved", limit: 0,   surface: "unpaved", color: "#9ca3af" },
-    { id: "track",   label: "Track",   limit: 0,   surface: "track",   color: "#ef4444" },
+    { id: "track",   label: "Track",   limit: 0,   surface: "track",   color: "#E52421" },
   ];
 
   function edgeStyle(limit, surface) {
-    if (surface === "track") {
-      return { color: "#ef4444", weight: 4.5, opacity: 0.9, dashArray: null };
-    }
-    if (surface === "unpaved") {
-      return { color: "#9ca3af", weight: 1.7, opacity: 0.52, dashArray: "3,4" };
-    }
+    if (surface === "track") return { color: "#E52421", weight: 4.5, opacity: 0.9, dashArray: null };
+    if (surface === "unpaved") return { color: "#9ca3af", weight: 1.7, opacity: 0.5, dashArray: "3,4" };
     if (limit === 0) return { color: "#e879f9", weight: 3.4, opacity: 0.9, dashArray: "6,4" };
     if (limit <= 30) return { color: "#22d3ee", weight: 2.6, opacity: 0.85, dashArray: null };
     if (limit <= 50) return { color: "#3b82f6", weight: 3.0, opacity: 0.88, dashArray: null };
@@ -436,1186 +575,762 @@
     { key: "starting_balance",          group: "economy", label: "Starting Balance",         unit: "EUR",   step: 500,  min: 0, desc: "Cash granted when starting a new career." },
     { key: "fuel_price_per_liter",      group: "economy", label: "Fuel Price",               unit: "EUR/L", step: 0.05, min: 0.1, desc: "Cost per liter when refuelling." },
     { key: "tow_fee",                   group: "economy", label: "Roadside Tow Fee",         unit: "EUR",   step: 10,   min: 0, desc: "Auto-billed on teleport / reset without Full Cover." },
-    { key: "emergency_sleep_tow_fee",   group: "economy", label: "Micro-Sleep Tow Fee",      unit: "EUR",   step: 25,   min: 0, desc: "Penalty when driving fatigue reaches 100%." },
-    { key: "hunger_drain_per_min",      group: "economy", label: "Hunger Drain",             unit: "%/min", step: 0.1,  min: 0, desc: "Nutrition depletion rate while actively driving." },
-    { key: "fatigue_drain_per_min",     group: "economy", label: "Fatigue Drain",            unit: "%/min", step: 0.1,  min: 0, desc: "Energy depletion rate while actively driving." },
-
+    { key: "emergency_sleep_tow_fee",   group: "economy", label: "Micro-Sleep Tow Fee",      unit: "EUR",   step: 25,   min: 0, desc: "Penalty when driving energy reaches 0%." },
+    { key: "hunger_drain_per_min",      group: "economy", label: "Hunger Drain (3:1)",       unit: "%/min", step: 0.1,  min: 0, desc: "Nutrition depletion rate while actively driving (1.5 ≈ 67 min)." },
+    { key: "fatigue_drain_per_min",     group: "economy", label: "Sleep / Energy Drain",     unit: "%/min", step: 0.1,  min: 0, desc: "Energy depletion rate while actively driving (0.5 ≈ 3.3 hrs)." },
+    { key: "test_drive_free_sec",       group: "economy", label: "Free Test Drive Duration", unit: "sec",   step: 60,   min: 0, desc: "Free trial before unowned car rental billing begins (600 = 10 min)." },
+    { key: "flashbacks_per_month",      group: "economy", label: "Monthly Flashbacks",       unit: "/mo",   step: 1,    min: 0, desc: "'It Was All a Dream' session reverts per calendar month." },
     { key: "default_country_limit",     group: "speed",   label: "Default Country Limit",    unit: "km/h",  step: 10,   min: 30, desc: "Fallback speed limit outside mapped/legacy zones." },
     { key: "offroad_snap_max_m",        group: "speed",   label: "Off-Road Hide Distance",   unit: "m",     step: 1,    min: 5, desc: "Hide speed sign when farther than this from any road edge." },
     { key: "speed_limit_grace_sec",     group: "speed",   label: "Limit Drop Grace",         unit: "sec",   step: 0.5,  min: 0, desc: "Braking grace window before speeding triggers on a lower limit." },
     { key: "speeding_tolerance_kmh",    group: "speed",   label: "Speeding Tolerance",       unit: "km/h",  step: 1,    min: 0, desc: "Buffer above posted limit before flagging speeding." },
-
     { key: "radar_detect_m",            group: "radar",   label: "Radar Detect Range",       unit: "m",     step: 10,   min: 20, desc: "Distance ahead where the 5-LED anti-radar activates." },
     { key: "radar_trigger_m",           group: "radar",   label: "Camera Trigger Radius",    unit: "m",     step: 2,    min: 5, desc: "Proximity radius at which a speed camera flashes." },
     { key: "active_cameras_per_session",group: "radar",   label: "Active Cameras / Session", unit: "cams",  step: 1,    min: 0, desc: "Random speed cameras placed from the pool each launch." },
     { key: "camera_cooldown_sec",       group: "radar",   label: "Camera Cooldown",          unit: "sec",   step: 5,    min: 5, desc: "Minimum seconds before the same camera can trigger again." },
   ];
 
-  // ---- Application State ----
   const state = {
-    tool: "inspect",
-    brush: PALETTE[1], // 50 km/h
-    graph: null,
-    locations: null,
-    speeds: null,
-    balance: null,
-    defaultBalance: null,
-    tf: null,
-    nodesLL: [],
-    adj: [],
-    edgeGrid: new Map(),
-    nodeGrid: new Map(),
-    edgeLayers: [],
-    lockedSet: new Set(),
-    dirty: { graph: false, locations: false, speeds: false, balance: false },
-    dirtyCount: 0,
-    undoStack: [],
-    redoStack: [],
-    selected: null, // { kind, idx, item, marker }
-    selectedEdgeLayer: null,
-    stretchStart: null,
-    stretchPreview: null,
-    stretchStartMarker: null,
-    stretchPath: null,
-    isBrushing: false,
-    brushBatch: null,
-    markerRefs: [], // for search & selection
+    view: "map", tool: "inspect", brush: PALETTE[1],
+    graph: null, locations: null, speeds: null, balance: null, defaultBalance: null,
+    cars: [], carOverrides: {}, carVariants: {}, rpData: { people_names: [], cargo_items: [] },
+    tf: null, nodesLL: [], adj: [], edgeGrid: new Map(), nodeGrid: new Map(),
+    edgeLayers: [], lockedSet: new Set(),
+    dirty: { graph: false, locations: false, speeds: false, balance: false, cars_override: false, car_variants: false, rp_data: false },
+    dirtyCount: 0, undoStack: [], redoStack: [],
+    selected: null, selectedEdgeLayer: null,
+    stretchStart: null, stretchPreview: null, stretchStartMarker: null,
+    isBrushing: false, brushBatch: null, markerRefs: [],
   };
 
-  // ---- Coordinate Transform ----
-  function xzToLL(x, z) {
-    const [a, b, c] = state.tf.lat;
-    const [d, e, f] = state.tf.lon;
-    return [a * x + b * z + c, d * x + e * z + f];
-  }
-  function llToXZ(lat, lon) {
-    const [a, b, c] = state.tf.lat;
-    const [d, e, f] = state.tf.lon;
-    const det = a * e - b * d;
-    const u = lat - c, v = lon - f;
-    return [(e * u - b * v) / det, (a * v - d * u) / det];
-  }
+  function xzToLL(x, z) { const [a,b,c]=state.tf.lat, [d,e,f]=state.tf.lon; return [a*x+b*z+c, d*x+e*z+f]; }
+  function llToXZ(lat, lon) { const [a,b,c]=state.tf.lat, [d,e,f]=state.tf.lon, det=a*e-b*d, u=lat-c, v=lon-f; return [(e*u-b*v)/det, (a*v-d*u)/det]; }
+  function esc(v) { return String(v ?? "").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
 
-  // ---- Map Setup ----
-  const map = L.map("map", {
-    center: [50.352, 6.942],
-    zoom: 13,
-    minZoom: 11,
-    maxZoom: 19,
-    preferCanvas: true,
-    zoomControl: true,
-  });
+  const map = L.map("map", { center: [50.352, 6.942], zoom: 13, minZoom: 11, maxZoom: 19, preferCanvas: true });
   const canvasRenderer = L.canvas({ padding: 0.6, tolerance: 10 });
-
   const baseMaps = {
-    dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      maxZoom: 19,
-    }),
-    osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
-      maxZoom: 19,
-    }),
-    sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
-      attribution: "&copy; Esri",
-      maxZoom: 19,
-    }),
+    dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { attribution: "&copy; OSM &copy; CARTO", maxZoom: 19 }),
+    osm:  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }),
+    sat:  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "&copy; Esri", maxZoom: 19 }),
   };
   let activeBM = "dark";
   baseMaps.dark.addTo(map);
 
   const groups = {
-    roads_paved:   L.layerGroup().addTo(map),
-    roads_unpaved: L.layerGroup().addTo(map),
-    roads_track:   L.layerGroup().addTo(map),
-    garages:       L.layerGroup().addTo(map),
-    meeting:       L.layerGroup().addTo(map),
-    restaurants:   L.layerGroup().addTo(map),
-    hotels:        L.layerGroup().addTo(map),
-    gas:           L.layerGroup().addTo(map),
-    pois:          L.layerGroup().addTo(map),
-    signs:         L.layerGroup(),
-    cameras:       L.layerGroup().addTo(map),
-    town_zones:    L.layerGroup(),
+    roads_paved: L.layerGroup().addTo(map), roads_unpaved: L.layerGroup().addTo(map), roads_track: L.layerGroup().addTo(map),
+    garages: L.layerGroup().addTo(map), meeting: L.layerGroup().addTo(map), restaurants: L.layerGroup().addTo(map),
+    hotels: L.layerGroup().addTo(map), gas: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map),
+    signs: L.layerGroup(), cameras: L.layerGroup().addTo(map), town_zones: L.layerGroup(),
   };
 
-  // ---- UI Helpers ----
-  let toastTimer = null;
+  let toastT = null;
   function showToast(msg, isErr = false) {
     const el = document.getElementById("toast");
-    el.textContent = msg;
-    el.className = "show" + (isErr ? " err" : "");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.className = isErr ? "err" : ""; }, 3000);
+    el.textContent = msg; el.className = "show" + (isErr ? " err" : "");
+    clearTimeout(toastT); toastT = setTimeout(() => { el.className = isErr ? "err" : ""; }, 3000);
   }
-
-  function markDirty(section, delta = 1) {
-    state.dirty[section] = true;
-    state.dirtyCount += delta;
-    updateDirtyUI();
-  }
-
+  function markDirty(sec, d = 1) { state.dirty[sec] = true; state.dirtyCount += d; updateDirtyUI(); }
   function updateDirtyUI() {
-    const any = Object.values(state.dirty).some(Boolean);
-    const lbl = document.getElementById("dirty-label");
-    const btn = document.getElementById("btn-save");
-    if (any) {
-      const parts = Object.entries(state.dirty).filter(([, v]) => v).map(([k]) => k);
-      lbl.textContent = `Unsaved: ${parts.join(", ")}`;
-      lbl.style.color = "#fbbf24";
-      btn.disabled = false;
-      btn.textContent = `Save${state.dirtyCount > 0 ? ` (${state.dirtyCount})` : ""}`;
+    const parts = Object.entries(state.dirty).filter(([,v]) => v).map(([k]) => k.replace("_"," "));
+    const lbl = document.getElementById("dirty-label"), btn = document.getElementById("btn-save");
+    if (parts.length) {
+      lbl.textContent = `Unsaved: ${parts.join(", ")}`; lbl.style.color = "var(--gold)";
+      btn.disabled = false; btn.textContent = `Save (${state.dirtyCount})`;
     } else {
-      lbl.textContent = "All saved";
-      lbl.style.color = "var(--muted)";
-      btn.disabled = true;
-      btn.textContent = "Save";
+      lbl.textContent = "All saved"; lbl.style.color = "var(--muted)";
+      btn.disabled = true; btn.textContent = "Save";
     }
     document.getElementById("btn-undo").disabled = state.undoStack.length === 0;
     document.getElementById("btn-redo").disabled = state.redoStack.length === 0;
   }
+  window.addEventListener("beforeunload", e => { if (Object.values(state.dirty).some(Boolean)) { e.preventDefault(); e.returnValue = ""; } });
 
-  window.addEventListener("beforeunload", (e) => {
-    if (Object.values(state.dirty).some(Boolean)) {
-      e.preventDefault();
-      e.returnValue = "";
-    }
+  // Top-level view tabs
+  function switchView(v) {
+    state.view = v;
+    document.querySelectorAll(".nav-tab").forEach(b => b.classList.toggle("active", b.dataset.view === v));
+    document.querySelectorAll(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + v));
+    document.getElementById("map-toolbar").style.display = v === "map" ? "flex" : "none";
+    if (v === "map") setTimeout(() => map.invalidateSize(), 60);
+    if (v === "stats") refreshStats();
+    if (v === "params") renderPoiTable();
+  }
+  document.querySelectorAll(".nav-tab").forEach(b => b.onclick = () => switchView(b.dataset.view));
+
+  // Sub-tabs in Parameters
+  document.querySelectorAll(".subtab").forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll(".subtab").forEach(x => x.classList.toggle("active", x === b));
+      document.querySelectorAll(".subpane").forEach(p => p.classList.toggle("active", p.id === "sub-" + b.dataset.sub));
+      if (b.dataset.sub === "pois") renderPoiTable();
+      if (b.dataset.sub === "cars") renderCarTable();
+      if (b.dataset.sub === "names") renderNames();
+      if (b.dataset.sub === "cargo") renderCargoTable();
+    };
   });
 
-  // ---- Build Spatial Indices ----
+  // Spatial indices + Dijkstra
   const CELL = 150.0;
-  function cellKey(gx, gz) { return `${gx},${gz}`; }
-
+  const ck = (gx, gz) => `${gx},${gz}`;
   function buildIndices() {
-    const nodes = state.graph.nodes;
-    const edges = state.graph.edges;
-    state.nodesLL = nodes.map(([x, z]) => xzToLL(x, z));
+    const { nodes, edges } = state.graph;
+    state.nodesLL = nodes.map(([x,z]) => xzToLL(x,z));
     state.adj = Array.from({ length: nodes.length }, () => []);
-    state.edgeGrid.clear();
-    state.nodeGrid.clear();
-
+    state.edgeGrid.clear(); state.nodeGrid.clear();
     for (let i = 0; i < nodes.length; i++) {
-      const [x, z] = nodes[i];
-      const k = cellKey(Math.floor(x / CELL), Math.floor(z / CELL));
+      const k = ck(Math.floor(nodes[i][0]/CELL), Math.floor(nodes[i][1]/CELL));
       if (!state.nodeGrid.has(k)) state.nodeGrid.set(k, []);
       state.nodeGrid.get(k).push(i);
     }
-
     for (let ei = 0; ei < edges.length; ei++) {
-      const [a, b, d] = edges[ei];
-      state.adj[a].push({ v: b, w: d, ei });
-      state.adj[b].push({ v: a, w: d, ei });
-      const [ax, az] = nodes[a];
-      const [bx, bz] = nodes[b];
-      const gx0 = Math.floor(Math.min(ax, bx) / CELL), gx1 = Math.floor(Math.max(ax, bx) / CELL);
-      const gz0 = Math.floor(Math.min(az, bz) / CELL), gz1 = Math.floor(Math.max(az, bz) / CELL);
-      for (let gx = gx0; gx <= gx1; gx++) {
-        for (let gz = gz0; gz <= gz1; gz++) {
-          const k = cellKey(gx, gz);
+      const [a,b,d] = edges[ei];
+      state.adj[a].push({ v:b, w:d, ei }); state.adj[b].push({ v:a, w:d, ei });
+      const [ax,az] = nodes[a], [bx,bz] = nodes[b];
+      for (let gx = Math.floor(Math.min(ax,bx)/CELL); gx <= Math.floor(Math.max(ax,bx)/CELL); gx++)
+        for (let gz = Math.floor(Math.min(az,bz)/CELL); gz <= Math.floor(Math.max(az,bz)/CELL); gz++) {
+          const k = ck(gx,gz);
           if (!state.edgeGrid.has(k)) state.edgeGrid.set(k, []);
           state.edgeGrid.get(k).push(ei);
         }
-      }
     }
   }
-
-  function distToSeg(px, pz, ax, az, bx, bz) {
-    const vx = bx - ax, vz = bz - az;
-    const l2 = vx * vx + vz * vz;
-    if (l2 < 1e-6) return Math.hypot(px - ax, pz - az);
-    const t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l2));
-    return Math.hypot(px - (ax + t * vx), pz - (az + t * vz));
+  function distToSeg(px,pz,ax,az,bx,bz) {
+    const vx=bx-ax, vz=bz-az, l2=vx*vx+vz*vz;
+    if (l2 < 1e-6) return Math.hypot(px-ax, pz-az);
+    const t = Math.max(0, Math.min(1, ((px-ax)*vx + (pz-az)*vz)/l2));
+    return Math.hypot(px-(ax+t*vx), pz-(az+t*vz));
   }
-
   function findEdgesInRadius(x, z, radiusM) {
-    const nodes = state.graph.nodes, edges = state.graph.edges;
-    const r = Math.max(1, Math.ceil(Math.max(radiusM, 25) / CELL));
-    const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
-    const seen = new Set();
-    const hits = [];
-    let bestEi = -1, bestD = 1e18;
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        const list = state.edgeGrid.get(cellKey(gx + dx, gz + dz));
-        if (!list) continue;
-        for (const ei of list) {
-          if (seen.has(ei)) continue;
-          seen.add(ei);
-          const [a, b] = edges[ei];
-          const [ax, az] = nodes[a], [bx, bz] = nodes[b];
-          const d = distToSeg(x, z, ax, az, bx, bz);
-          if (d < bestD) { bestD = d; bestEi = ei; }
-          if (radiusM > 0 && d <= radiusM) hits.push(ei);
-        }
+    const { nodes, edges } = state.graph;
+    const r = Math.max(1, Math.ceil(Math.max(radiusM, 25)/CELL));
+    const gx = Math.floor(x/CELL), gz = Math.floor(z/CELL);
+    const seen = new Set(), hits = []; let bestEi = -1, bestD = 1e18;
+    for (let dx=-r; dx<=r; dx++) for (let dz=-r; dz<=r; dz++) {
+      const list = state.edgeGrid.get(ck(gx+dx, gz+dz)); if (!list) continue;
+      for (const ei of list) {
+        if (seen.has(ei)) continue; seen.add(ei);
+        const [a,b] = edges[ei];
+        const d = distToSeg(x,z,nodes[a][0],nodes[a][1],nodes[b][0],nodes[b][1]);
+        if (d < bestD) { bestD = d; bestEi = ei; }
+        if (radiusM > 0 && d <= radiusM) hits.push(ei);
       }
     }
     if (radiusM === 0) {
-      // Exact edge: generous click tolerance in meters scaled by zoom
       const tol = Math.max(6, Math.min(45, 36000 / Math.pow(2, map.getZoom())));
       return bestEi >= 0 && bestD <= tol ? [bestEi] : [];
     }
     return hits;
   }
-
   function findNearestNode(x, z, maxM = 400) {
-    const nodes = state.graph.nodes;
-    const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
-    const r = Math.max(1, Math.ceil(maxM / CELL));
-    let best = -1, bestD2 = maxM * maxM;
-    for (let dx = -r; dx <= r; dx++) {
-      for (let dz = -r; dz <= r; dz++) {
-        const list = state.nodeGrid.get(cellKey(gx + dx, gz + dz));
-        if (!list) continue;
-        for (const i of list) {
-          const [nx, nz] = nodes[i];
-          const d2 = (x - nx) * (x - nx) + (z - nz) * (z - nz);
-          if (d2 < bestD2) { bestD2 = d2; best = i; }
-        }
-      }
+    const nodes = state.graph.nodes, gx = Math.floor(x/CELL), gz = Math.floor(z/CELL), r = Math.max(1, Math.ceil(maxM/CELL));
+    let best = -1, bestD2 = maxM*maxM;
+    for (let dx=-r; dx<=r; dx++) for (let dz=-r; dz<=r; dz++) {
+      const list = state.nodeGrid.get(ck(gx+dx, gz+dz)); if (!list) continue;
+      for (const i of list) { const d2 = (x-nodes[i][0])**2 + (z-nodes[i][1])**2; if (d2 < bestD2) { bestD2 = d2; best = i; } }
     }
     return best;
   }
-
-  // ---- Fast Min-Heap Dijkstra for Stretch Paint ----
   function dijkstra(start, goal) {
     if (start === goal) return { edges: [], nodes: [start], dist: 0 };
-    const n = state.graph.nodes.length;
-    const dist = new Float64Array(n);
-    dist.fill(Infinity);
-    const prevNode = new Int32Array(n).fill(-1);
-    const prevEdge = new Int32Array(n).fill(-1);
-    dist[start] = 0;
-
-    // Binary heap of [d, u]
-    const heap = [[0, start]];
-    const push = (item) => {
-      heap.push(item);
-      let i = heap.length - 1;
-      while (i > 0) {
-        const p = (i - 1) >> 1;
-        if (heap[p][0] <= heap[i][0]) break;
-        [heap[p], heap[i]] = [heap[i], heap[p]];
-        i = p;
-      }
-    };
-    const pop = () => {
-      const top = heap[0];
-      const last = heap.pop();
-      if (heap.length > 0) {
-        heap[0] = last;
-        let i = 0;
-        const len = heap.length;
-        while (true) {
-          let s = i, l = 2 * i + 1, r = 2 * i + 2;
-          if (l < len && heap[l][0] < heap[s][0]) s = l;
-          if (r < len && heap[r][0] < heap[s][0]) s = r;
-          if (s === i) break;
-          [heap[i], heap[s]] = [heap[s], heap[i]];
-          i = s;
-        }
-      }
-      return top;
-    };
-
+    const n = state.graph.nodes.length, dist = new Float64Array(n).fill(Infinity);
+    const prevNode = new Int32Array(n).fill(-1), prevEdge = new Int32Array(n).fill(-1);
+    dist[start] = 0; const heap = [[0, start]];
+    const push = it => { heap.push(it); let i = heap.length-1; while (i>0) { const p=(i-1)>>1; if (heap[p][0]<=heap[i][0]) break; [heap[p],heap[i]]=[heap[i],heap[p]]; i=p; } };
+    const pop = () => { const top=heap[0], last=heap.pop(); if (heap.length) { heap[0]=last; let i=0, len=heap.length; while (true) { let s=i, l=2*i+1, r=2*i+2; if (l<len&&heap[l][0]<heap[s][0]) s=l; if (r<len&&heap[r][0]<heap[s][0]) s=r; if (s===i) break; [heap[i],heap[s]]=[heap[s],heap[i]]; i=s; } } return top; };
     const filter = document.getElementById("brush-filter").value;
-    while (heap.length > 0) {
-      const [d, u] = pop();
-      if (u === goal) break;
-      if (d > dist[u]) continue;
+    while (heap.length) {
+      const [d, u] = pop(); if (u === goal) break; if (d > dist[u]) continue;
       for (const nb of state.adj[u]) {
         const surf = state.graph.surfaces[nb.ei];
-        // Strongly penalize crossing unpaved/track when user is in "paved only" mode
-        let w = nb.w;
-        if (filter === "paved" && surf !== "paved") w *= 50;
-        if (filter === "unpaved" && surf === "paved") w *= 50;
-        const nd = d + w;
-        if (nd < dist[nb.v]) {
-          dist[nb.v] = nd;
-          prevNode[nb.v] = u;
-          prevEdge[nb.v] = nb.ei;
-          push([nd, nb.v]);
-        }
+        let w = nb.w; if (filter === "paved" && surf !== "paved") w *= 50; if (filter === "unpaved" && surf === "paved") w *= 50;
+        if (d + w < dist[nb.v]) { dist[nb.v] = d+w; prevNode[nb.v] = u; prevEdge[nb.v] = nb.ei; push([d+w, nb.v]); }
       }
     }
     if (prevNode[goal] === -1) return null;
-    const edges = [], nodes = [goal];
-    let cur = goal, realDist = 0;
-    while (cur !== start) {
-      const ei = prevEdge[cur];
-      edges.push(ei);
-      realDist += state.graph.edges[ei][2];
-      cur = prevNode[cur];
-      nodes.push(cur);
-    }
-    edges.reverse();
-    nodes.reverse();
-    return { edges, nodes, dist: realDist };
+    const edges = [], nodes = [goal]; let cur = goal, realDist = 0;
+    while (cur !== start) { const ei = prevEdge[cur]; edges.push(ei); realDist += state.graph.edges[ei][2]; cur = prevNode[cur]; nodes.push(cur); }
+    edges.reverse(); nodes.reverse(); return { edges, nodes, dist: realDist };
   }
 
-  // ---- Render Road Edges ----
-  function surfaceGroup(surface) {
-    if (surface === "track") return groups.roads_track;
-    if (surface === "unpaved") return groups.roads_unpaved;
-    return groups.roads_paved;
-  }
-
+  const surfGrp = s => s === "track" ? groups.roads_track : (s === "unpaved" ? groups.roads_unpaved : groups.roads_paved);
   function renderRoads() {
-    groups.roads_paved.clearLayers();
-    groups.roads_unpaved.clearLayers();
-    groups.roads_track.clearLayers();
-    const edges = state.graph.edges;
-    const limits = state.graph.limits;
-    const surfaces = state.graph.surfaces;
+    groups.roads_paved.clearLayers(); groups.roads_unpaved.clearLayers(); groups.roads_track.clearLayers();
+    const { edges, limits, surfaces } = state.graph;
     state.edgeLayers = new Array(edges.length);
     for (let ei = 0; ei < edges.length; ei++) {
-      const [a, b] = edges[ei];
-      const st = edgeStyle(limits[ei], surfaces[ei]);
-      const line = L.polyline([state.nodesLL[a], state.nodesLL[b]], {
-        ...st,
-        renderer: canvasRenderer,
-        interactive: false,
-      });
-      surfaceGroup(surfaces[ei]).addLayer(line);
-      state.edgeLayers[ei] = line;
+      const [a,b] = edges[ei];
+      const line = L.polyline([state.nodesLL[a], state.nodesLL[b]], { ...edgeStyle(limits[ei], surfaces[ei]), renderer: canvasRenderer, interactive: false });
+      surfGrp(surfaces[ei]).addLayer(line); state.edgeLayers[ei] = line;
     }
   }
-
-  function updateEdgeVisual(ei, oldSurf) {
-    const lim = state.graph.limits[ei];
-    const surf = state.graph.surfaces[ei];
-    const line = state.edgeLayers[ei];
-    if (!line) return;
-    line.setStyle(edgeStyle(lim, surf));
-    if (oldSurf && oldSurf !== surf) {
-      surfaceGroup(oldSurf).removeLayer(line);
-      surfaceGroup(surf).addLayer(line);
-    }
+  function updateEdgeVis(ei, oldSurf) {
+    const line = state.edgeLayers[ei]; if (!line) return;
+    line.setStyle(edgeStyle(state.graph.limits[ei], state.graph.surfaces[ei]));
+    if (oldSurf && oldSurf !== state.graph.surfaces[ei]) { surfGrp(oldSurf).removeLayer(line); surfGrp(state.graph.surfaces[ei]).addLayer(line); }
   }
-
   function applyEdgeChanges(changes, recordUndo = true, ignoreFilter = false) {
-    // changes: Array of { ei, limit, surface, locked }
     const filter = ignoreFilter ? "all" : document.getElementById("brush-filter").value;
     const applied = [];
     for (const ch of changes) {
-      const oldLim = state.graph.limits[ch.ei];
-      const oldSurf = state.graph.surfaces[ch.ei];
-      if (recordUndo) {
-        if (filter === "paved" && oldSurf !== "paved") continue;
-        if (filter === "unpaved" && oldSurf === "paved") continue;
-      }
+      const oldLim = state.graph.limits[ch.ei], oldSurf = state.graph.surfaces[ch.ei];
+      if (recordUndo && ((filter === "paved" && oldSurf !== "paved") || (filter === "unpaved" && oldSurf === "paved"))) continue;
       if (oldLim === ch.limit && oldSurf === ch.surface) continue;
       const oldLocked = state.lockedSet.has(ch.ei);
-      state.graph.limits[ch.ei] = ch.limit;
-      state.graph.surfaces[ch.ei] = ch.surface;
-      if (ch.locked) state.lockedSet.add(ch.ei);
-      else state.lockedSet.delete(ch.ei);
-      updateEdgeVisual(ch.ei, oldSurf);
+      state.graph.limits[ch.ei] = ch.limit; state.graph.surfaces[ch.ei] = ch.surface;
+      if (ch.locked) state.lockedSet.add(ch.ei); else state.lockedSet.delete(ch.ei);
+      updateEdgeVis(ch.ei, oldSurf);
       applied.push({ ei: ch.ei, oldLim, oldSurf, oldLocked, newLim: ch.limit, newSurf: ch.surface, newLocked: !!ch.locked });
     }
-    if (applied.length > 0 && recordUndo) {
-      if (state.isBrushing && state.brushBatch) {
-        state.brushBatch.push(...applied);
-      } else {
-        pushUndo({ type: "edges", items: applied });
-      }
-      markDirty("graph", applied.length);
-      refreshStats();
-      refreshLayerCounts();
+    if (applied.length && recordUndo) {
+      if (state.isBrushing && state.brushBatch) state.brushBatch.push(...applied);
+      else { state.undoStack.push({ type: "edges", items: applied }); state.redoStack.length = 0; }
+      markDirty("graph", applied.length); refreshLayerCounts();
     }
     return applied.length;
   }
-
-  function pushUndo(action) {
-    state.undoStack.push(action);
-    if (state.undoStack.length > 100) state.undoStack.shift();
-    state.redoStack.length = 0;
-    updateDirtyUI();
-  }
-
   function undo() {
-    const act = state.undoStack.pop();
-    if (!act) return;
-    if (act.type === "edges") {
-      for (let i = act.items.length - 1; i >= 0; i--) {
-        const it = act.items[i];
-        const curSurf = state.graph.surfaces[it.ei];
-        state.graph.limits[it.ei] = it.oldLim;
-        state.graph.surfaces[it.ei] = it.oldSurf;
-        if (it.oldLocked) state.lockedSet.add(it.ei); else state.lockedSet.delete(it.ei);
-        updateEdgeVisual(it.ei, curSurf);
-      }
-      markDirty("graph", 0);
-      refreshStats();
-      refreshLayerCounts();
+    const act = state.undoStack.pop(); if (!act) return;
+    for (let i = act.items.length-1; i >= 0; i--) {
+      const it = act.items[i], cs = state.graph.surfaces[it.ei];
+      state.graph.limits[it.ei] = it.oldLim; state.graph.surfaces[it.ei] = it.oldSurf;
+      if (it.oldLocked) state.lockedSet.add(it.ei); else state.lockedSet.delete(it.ei);
+      updateEdgeVis(it.ei, cs);
     }
-    state.redoStack.push(act);
-    updateDirtyUI();
+    state.redoStack.push(act); markDirty("graph", 0); refreshLayerCounts();
   }
-
   function redo() {
-    const act = state.redoStack.pop();
-    if (!act) return;
-    if (act.type === "edges") {
-      for (const it of act.items) {
-        const curSurf = state.graph.surfaces[it.ei];
-        state.graph.limits[it.ei] = it.newLim;
-        state.graph.surfaces[it.ei] = it.newSurf;
-        if (it.newLocked) state.lockedSet.add(it.ei); else state.lockedSet.delete(it.ei);
-        updateEdgeVisual(it.ei, curSurf);
-      }
-      markDirty("graph", 0);
-      refreshStats();
-      refreshLayerCounts();
+    const act = state.redoStack.pop(); if (!act) return;
+    for (const it of act.items) {
+      const cs = state.graph.surfaces[it.ei];
+      state.graph.limits[it.ei] = it.newLim; state.graph.surfaces[it.ei] = it.newSurf;
+      if (it.newLocked) state.lockedSet.add(it.ei); else state.lockedSet.delete(it.ei);
+      updateEdgeVis(it.ei, cs);
     }
-    state.undoStack.push(act);
-    updateDirtyUI();
+    state.undoStack.push(act); markDirty("graph", 0); refreshLayerCounts();
   }
-
-  // ---- Stretch Paint Helpers ----
   function clearStretch() {
     state.stretchStart = null;
-    state.stretchPath = null;
     if (state.stretchPreview) { map.removeLayer(state.stretchPreview); state.stretchPreview = null; }
     if (state.stretchStartMarker) { map.removeLayer(state.stretchStartMarker); state.stretchStartMarker = null; }
     document.getElementById("sb-extra").textContent = "";
   }
 
-  // ---- Markers ----
+  // Markers
   const ZONE_META = {
-    "Meeting Point": { group: "meeting",     color: "#a855f7", glyph: "M" },
+    "Meeting Point": { group: "meeting", color: "#a855f7", glyph: "M" },
     "Restaurant":    { group: "restaurants", color: "#f59e0b", glyph: "R" },
-    "Hotel":         { group: "hotels",      color: "#06b6d4", glyph: "H" },
-    "Gas Station":   { group: "gas",         color: "#22c55e", glyph: "F" },
-    "POI":           { group: "pois",        color: "#38bdf8", glyph: "P" },
+    "Hotel":         { group: "hotels", color: "#06b6d4", glyph: "H" },
+    "Gas Station":   { group: "gas", color: "#22c55e", glyph: "F" },
+    "POI":           { group: "pois", color: "#38bdf8", glyph: "P" },
   };
-
-  function makePinIcon(color, glyph, selected = false) {
-    return L.divIcon({
-      className: "",
-      html: `<div class="evo-pin${selected ? " selected" : ""}" style="background:${color}">${glyph}</div>`,
-      iconSize: [22, 22], iconAnchor: [11, 11],
-    });
-  }
-  function makeSignIcon(limit, selected = false) {
-    const txt = limit > 0 ? String(limit) : "Ø";
-    return L.divIcon({
-      className: "",
-      html: `<div class="evo-sign${limit === 0 ? " unlim" : ""}${selected ? " selected" : ""}">${txt}</div>`,
-      iconSize: [22, 22], iconAnchor: [11, 11],
-    });
-  }
-  function makeCamIcon(limit, selected = false) {
-    return L.divIcon({
-      className: "",
-      html: `<div class="evo-cam${selected ? " selected" : ""}">${limit || "!"}</div>`,
-      iconSize: [24, 24], iconAnchor: [12, 12],
-    });
-  }
+  const pinIcon = (c, g) => L.divIcon({ className: "", html: `<div class="evo-pin" style="background:${c}">${g}</div>`, iconSize: [22,22], iconAnchor: [11,11] });
+  const signIcon = l => L.divIcon({ className: "", html: `<div class="evo-sign${l===0?" unlim":""}">${l>0?l:"Ø"}</div>`, iconSize: [22,22], iconAnchor: [11,11] });
+  const camIcon = l => L.divIcon({ className: "", html: `<div class="evo-cam">${l||"!"}</div>`, iconSize: [24,24], iconAnchor: [12,12] });
 
   function renderMarkers() {
-    for (const k of ["garages", "meeting", "restaurants", "hotels", "gas", "pois", "signs", "cameras", "town_zones"]) {
-      groups[k].clearLayers();
-    }
+    ["garages","meeting","restaurants","hotels","gas","pois","signs","cameras","town_zones"].forEach(k => groups[k].clearLayers());
     state.markerRefs = [];
-
-    const bindMarker = (marker, ref) => {
-      marker.on("click", (e) => {
-        L.DomEvent.stopPropagation(e);
-        if (state.tool === "inspect" || state.tool === "add") {
-          selectMarker(ref);
-        }
-      });
-      marker.on("dragend", () => {
-        const ll = marker.getLatLng();
-        const [nx, nz] = llToXZ(ll.lat, ll.lng);
-        ref.item.x = Math.round(nx * 10) / 10;
-        ref.item.z = Math.round(nz * 10) / 10;
+    const bind = (m, ref) => {
+      m.on("click", e => { L.DomEvent.stopPropagation(e); if (state.tool === "inspect" || state.tool === "add") selectMarker(ref); });
+      m.on("dragend", () => {
+        const ll = m.getLatLng(), [nx, nz] = llToXZ(ll.lat, ll.lng);
+        ref.item.x = Math.round(nx*10)/10; ref.item.z = Math.round(nz*10)/10;
         markDirty(ref.section, 1);
-        if (state.selected && state.selected.item === ref.item) {
-          renderInspector();
-        }
+        if (state.selected && state.selected.item === ref.item) renderInspector();
       });
       state.markerRefs.push(ref);
     };
-
-    // Garages
-    state.locations.garages.forEach((g) => {
-      const m = L.marker(xzToLL(g.x, g.z), { icon: makePinIcon("#e11d48", "G"), draggable: true });
-      m.bindTooltip(`${g.name} (Garage)`, { direction: "top", offset: [0, -10] });
-      groups.garages.addLayer(m);
-      bindMarker(m, { kind: "garage", section: "locations", item: g, marker: m, label: g.name, tag: "Garage" });
+    state.locations.garages.forEach(g => {
+      const m = L.marker(xzToLL(g.x,g.z), { icon: pinIcon("#E52421","G"), draggable: true }).bindTooltip(`${g.name} (Garage)`, { direction:"top", offset:[0,-10] });
+      groups.garages.addLayer(m); bind(m, { kind:"garage", section:"locations", item:g, marker:m, label:g.name, tag:"Garage" });
     });
-
-    // Zones
-    state.locations.zones.forEach((z) => {
-      const meta = ZONE_META[z.type] || ZONE_META.POI;
-      const m = L.marker(xzToLL(z.x, z.z), { icon: makePinIcon(meta.color, meta.glyph), draggable: true });
-      m.bindTooltip(`${z.name} (${z.type})`, { direction: "top", offset: [0, -10] });
-      groups[meta.group].addLayer(m);
-      bindMarker(m, { kind: "zone", section: "locations", item: z, marker: m, label: z.name, tag: z.type });
+    state.locations.zones.forEach(z => {
+      const mt = ZONE_META[z.type] || ZONE_META.POI;
+      const m = L.marker(xzToLL(z.x,z.z), { icon: pinIcon(mt.color,mt.glyph), draggable: true }).bindTooltip(`${z.name} (${z.type})`, { direction:"top", offset:[0,-10] });
+      groups[mt.group].addLayer(m); bind(m, { kind:"zone", section:"locations", item:z, marker:m, label:z.name, tag:z.type });
     });
-
-    // Speed signs
-    state.speeds.signs.forEach((s, idx) => {
-      const m = L.marker(xzToLL(s.x, s.z), { icon: makeSignIcon(s.limit), draggable: true });
-      m.bindTooltip(`Sign ${s.code || ""} (${s.limit || "end"})`, { direction: "top", offset: [0, -10] });
-      groups.signs.addLayer(m);
-      bindMarker(m, { kind: "sign", section: "speeds", item: s, marker: m, label: `Sign #${idx} (${s.code || s.limit})`, tag: "Sign" });
+    state.speeds.signs.forEach((s, i) => {
+      const m = L.marker(xzToLL(s.x,s.z), { icon: signIcon(s.limit), draggable: true }).bindTooltip(`Sign ${s.code||""} (${s.limit||"end"})`, { direction:"top", offset:[0,-10] });
+      groups.signs.addLayer(m); bind(m, { kind:"sign", section:"speeds", item:s, marker:m, label:`Sign #${i} (${s.code||s.limit})`, tag:"Sign" });
     });
-
-    // Speed cameras
-    state.speeds.cameras.forEach((c) => {
-      const m = L.marker(xzToLL(c.x, c.z), { icon: makeCamIcon(c.limit), draggable: true });
-      m.bindTooltip(`Blitzer: ${c.name} (${c.limit} km/h)`, { direction: "top", offset: [0, -10] });
-      groups.cameras.addLayer(m);
-      bindMarker(m, { kind: "camera", section: "speeds", item: c, marker: m, label: c.name, tag: "Camera" });
+    state.speeds.cameras.forEach(c => {
+      const m = L.marker(xzToLL(c.x,c.z), { icon: camIcon(c.limit), draggable: true }).bindTooltip(`Blitzer: ${c.name} (${c.limit})`, { direction:"top", offset:[0,-10] });
+      groups.cameras.addLayer(m); bind(m, { kind:"camera", section:"speeds", item:c, marker:m, label:c.name, tag:"Camera" });
     });
-
-    // Legacy town zones (read-only comparison circles)
-    (state.speeds.town_zones || []).forEach((tz) => {
-      const c = L.circle(xzToLL(tz.x, tz.z), {
-        radius: tz.r, color: "#64748b", weight: 1, dashArray: "4,4",
-        fillColor: "#475569", fillOpacity: 0.14, interactive: false,
-      });
-      c.bindTooltip(`${tz.name} (${tz.limit})`, { sticky: true });
-      groups.town_zones.addLayer(c);
+    (state.speeds.town_zones || []).forEach(tz => {
+      groups.town_zones.addLayer(L.circle(xzToLL(tz.x,tz.z), { radius:tz.r, color:"#64748b", weight:1, dashArray:"4,4", fillColor:"#475569", fillOpacity:0.12, interactive:false }).bindTooltip(`${tz.name} (${tz.limit})`, { sticky:true }));
     });
-
     refreshLayerCounts();
   }
 
-  function clearSelectionHighlight() {
+  function clearSel() {
     if (state.selectedEdgeLayer) { map.removeLayer(state.selectedEdgeLayer); state.selectedEdgeLayer = null; }
-    if (state.selected && state.selected.marker) {
-      const el = state.selected.marker.getElement();
-      if (el) el.querySelector(".selected")?.classList.remove("selected");
-    }
+    state.selected?.marker?.getElement()?.querySelector(".selected")?.classList.remove("selected");
   }
-
-  function selectMarker(ref) {
-    clearSelectionHighlight();
-    state.selected = ref;
-    const el = ref.marker.getElement();
-    if (el) el.firstElementChild?.classList.add("selected");
-    renderInspector();
-  }
-
+  function selectMarker(ref) { clearSel(); state.selected = ref; ref.marker.getElement()?.firstElementChild?.classList.add("selected"); renderInspector(); }
   function selectEdge(ei) {
-    clearSelectionHighlight();
-    const [a, b, d] = state.graph.edges[ei];
-    state.selectedEdgeLayer = L.polyline([state.nodesLL[a], state.nodesLL[b]], {
-      color: "#ffffff", weight: 7, opacity: 0.95, interactive: false,
-    }).addTo(map);
-    state.selected = { kind: "edge", ei, a, b, d };
-    renderInspector();
+    clearSel(); const [a,b,d] = state.graph.edges[ei];
+    state.selectedEdgeLayer = L.polyline([state.nodesLL[a], state.nodesLL[b]], { color:"#fff", weight:7, opacity:0.95, interactive:false }).addTo(map);
+    state.selected = { kind:"edge", ei, a, b, d }; renderInspector();
   }
-
-  function esc(v) {
-    return String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-  }
-
   function renderInspector() {
-    const body = document.getElementById("inspector-body");
-    const kindEl = document.getElementById("insp-kind");
-    const sel = state.selected;
-    if (!sel) {
-      kindEl.textContent = "";
-      body.className = "hint";
-      body.innerHTML = 'Click any road edge or marker to inspect. In <b>Inspect</b> mode, drag any marker to reposition it. In <b>Stretch</b> mode, click start &amp; end nodes to paint the shortest path (hold <b>Shift</b> to chain, <b>Esc</b> to cancel).';
-      return;
-    }
+    const body = document.getElementById("inspector-body"), kindEl = document.getElementById("insp-kind"), sel = state.selected;
+    if (!sel) { kindEl.textContent = ""; body.className = "hint"; body.innerHTML = 'Click any road edge or marker to inspect. Drag markers in <b>Inspect</b> mode.'; return; }
     body.className = "";
-
     if (sel.kind === "edge") {
-      const lim = state.graph.limits[sel.ei];
-      const surf = state.graph.surfaces[sel.ei];
-      const locked = state.lockedSet.has(sel.ei);
+      const lim = state.graph.limits[sel.ei], surf = state.graph.surfaces[sel.ei], lk = state.lockedSet.has(sel.ei);
       kindEl.textContent = `EDGE #${sel.ei}`;
-      body.innerHTML = `
-        <div class="grid2" style="margin-bottom:8px;">
-          <div class="field"><label>Length</label><input type="text" value="${sel.d.toFixed(1)} m" readonly /></div>
-          <div class="field"><label>Nodes</label><input type="text" value="${sel.a} ↔ ${sel.b}" readonly /></div>
-        </div>
-        <div class="grid2">
-          <div class="field">
-            <label>Speed Limit (0 = Unlim)</label>
-            <select id="ie-lim">
-              ${[0,30,50,60,70,80,100,120].map(v => `<option value="${v}" ${v===lim?"selected":""}>${v===0?"Unlimited (0)":v+" km/h"}</option>`).join("")}
-            </select>
-          </div>
-          <div class="field">
-            <label>Surface</label>
-            <select id="ie-surf">
-              ${["paved","unpaved","track"].map(s => `<option value="${s}" ${s===surf?"selected":""}>${s}</option>`).join("")}
-            </select>
-          </div>
-        </div>
-        <label class="check-row"><input type="checkbox" id="ie-lock" ${locked?"checked":""}/> Locked (manual edit)</label>
-      `;
-      const apply = () => {
-        const nl = parseInt(document.getElementById("ie-lim").value, 10);
-        const ns = document.getElementById("ie-surf").value;
-        const lk = document.getElementById("ie-lock").checked;
-        applyEdgeChanges([{ ei: sel.ei, limit: ns === "paved" ? nl : 0, surface: ns, locked: lk }], true, true);
-        renderInspector();
-      };
-      document.getElementById("ie-lim").onchange = apply;
-      document.getElementById("ie-surf").onchange = apply;
-      document.getElementById("ie-lock").onchange = () => {
-        if (document.getElementById("ie-lock").checked) state.lockedSet.add(sel.ei);
-        else state.lockedSet.delete(sel.ei);
-        markDirty("graph", 1);
-      };
+      body.innerHTML = `<div class="grid2"><div class="field"><label>Length</label><input type="text" value="${sel.d.toFixed(1)} m" readonly/></div><div class="field"><label>Nodes</label><input type="text" value="${sel.a} ↔ ${sel.b}" readonly/></div></div>
+        <div class="grid2"><div class="field"><label>Speed Limit</label><select id="ie-lim">${[0,30,50,60,70,80,100,120].map(v=>`<option value="${v}" ${v===lim?"selected":""}>${v===0?"Unlimited":v+" km/h"}</option>`).join("")}</select></div>
+        <div class="field"><label>Surface</label><select id="ie-surf">${["paved","unpaved","track"].map(s=>`<option value="${s}" ${s===surf?"selected":""}>${s}</option>`).join("")}</select></div></div>
+        <label class="check-row"><input type="checkbox" id="ie-lock" ${lk?"checked":""}/> Locked (manual edit)</label>`;
+      const ap = () => { const nl=parseInt(document.getElementById("ie-lim").value,10), ns=document.getElementById("ie-surf").value; applyEdgeChanges([{ei:sel.ei,limit:ns==="paved"?nl:0,surface:ns,locked:true}],true,true); renderInspector(); };
+      document.getElementById("ie-lim").onchange = ap; document.getElementById("ie-surf").onchange = ap;
+      document.getElementById("ie-lock").onchange = e => { if (e.target.checked) state.lockedSet.add(sel.ei); else state.lockedSet.delete(sel.ei); markDirty("graph",1); };
       return;
     }
-
-    const it = sel.item;
-    kindEl.textContent = sel.tag.toUpperCase();
-    let html = "";
-    if (sel.kind === "garage" || sel.kind === "zone" || sel.kind === "camera") {
-      html += `<div class="field"><label>Name</label><input type="text" data-f="name" value="${esc(it.name)}" /></div>`;
-      html += `<div class="field"><label>ID</label><input type="text" data-f="id" value="${esc(it.id)}" /></div>`;
-    }
-    if (sel.kind === "garage" || sel.kind === "zone") {
-      html += `<div class="grid2">
-        <div class="field"><label>Town</label><input type="text" data-f="town" value="${esc(it.town)}" /></div>
-        <div class="field"><label>Radius (m)</label><input type="number" step="1" data-f="radius" value="${esc(it.radius ?? 65)}" /></div>
-      </div>`;
-    }
-    if (sel.kind === "zone") {
-      html += `<div class="field"><label>Type</label><select data-f="type">
-        ${Object.keys(ZONE_META).map(t => `<option value="${t}" ${t===it.type?"selected":""}>${t}</option>`).join("")}
-      </select></div>`;
-    }
-    if (sel.kind === "garage") {
-      html += `<div class="grid2">
-        <div class="field"><label>Slots</label><input type="number" step="1" data-f="slots" value="${esc(it.slots ?? 2)}" /></div>
-        <div class="field"><label>Price (EUR)</label><input type="number" step="1000" data-f="price" value="${esc(it.price ?? 30000)}" /></div>
-      </div>
-      <div class="grid2">
-        <label class="check-row"><input type="checkbox" data-cb="starter" ${it.starter?"checked":""}/> Starter</label>
-        <label class="check-row"><input type="checkbox" data-cb="trackside" ${it.trackside?"checked":""}/> Trackside</label>
-      </div>`;
-    }
-    if (sel.kind === "camera") {
-      html += `<div class="field"><label>Speed Limit (km/h)</label><input type="number" step="10" data-f="limit" value="${esc(it.limit ?? 50)}" /></div>`;
-    }
-    if (sel.kind === "sign") {
-      html += `<div class="grid2">
-        <div class="field"><label>Limit (0 = end)</label><input type="number" step="10" data-f="limit" value="${esc(it.limit ?? 50)}" /></div>
-        <div class="field"><label>Code</label><input type="text" data-f="code" value="${esc(it.code)}" /></div>
-      </div>
-      <div class="field"><label>Yaw (deg)</label><input type="number" step="0.5" data-f="yaw" value="${esc(it.yaw ?? 0)}" /></div>`;
-    }
-    html += `<div class="grid2" style="margin-top:6px;">
-      <div class="field"><label>World X (m)</label><input type="number" step="0.1" data-f="x" value="${esc(it.x)}" /></div>
-      <div class="field"><label>World Z (m)</label><input type="number" step="0.1" data-f="z" value="${esc(it.z)}" /></div>
-    </div>
-    <div style="margin-top:8px;display:flex;gap:6px;">
-      <button class="btn sm" id="btn-center-sel" style="flex:1;justify-content:center;">Center</button>
-      <button class="btn sm danger" id="btn-del-sel" style="flex:1;justify-content:center;">Delete</button>
-    </div>`;
-    body.innerHTML = html;
-
-    body.querySelectorAll("[data-f]").forEach((inp) => {
-      inp.onchange = () => {
-        const f = inp.dataset.f;
-        const isNum = inp.type === "number";
-        it[f] = isNum ? parseFloat(inp.value) || 0 : inp.value;
-        if (f === "x" || f === "z") {
-          sel.marker.setLatLng(xzToLL(it.x, it.z));
-        }
-        if (f === "type" || f === "limit" || f === "name" || f === "code") {
-          renderMarkers();
-          const refreshed = state.markerRefs.find(r => r.item === it);
-          if (refreshed) selectMarker(refreshed);
-        }
-        markDirty(sel.section, 1);
-        refreshStats();
-      };
+    const it = sel.item; kindEl.textContent = sel.tag.toUpperCase();
+    let h = "";
+    if (["garage","zone","camera"].includes(sel.kind)) h += `<div class="field"><label>Name</label><input type="text" data-f="name" value="${esc(it.name)}"/></div>`;
+    if (["garage","zone"].includes(sel.kind)) h += `<div class="grid2"><div class="field"><label>Town</label><input type="text" data-f="town" value="${esc(it.town)}"/></div><div class="field"><label>Radius</label><input type="number" data-f="radius" value="${esc(it.radius??65)}"/></div></div>`;
+    if (sel.kind === "camera") h += `<div class="field"><label>Limit (km/h)</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div>`;
+    if (sel.kind === "sign") h += `<div class="grid2"><div class="field"><label>Limit</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div><div class="field"><label>Code</label><input type="text" data-f="code" value="${esc(it.code)}"/></div></div>`;
+    h += `<div class="grid2"><div class="field"><label>X (m)</label><input type="number" step="0.1" data-f="x" value="${esc(it.x)}"/></div><div class="field"><label>Z (m)</label><input type="number" step="0.1" data-f="z" value="${esc(it.z)}"/></div></div>
+      <div style="display:flex;gap:6px;margin-top:6px;"><button class="btn sm" id="b-ctr" style="flex:1;justify-content:center;">Center</button><button class="btn sm danger" id="b-del" style="flex:1;justify-content:center;">Delete</button></div>`;
+    body.innerHTML = h;
+    body.querySelectorAll("[data-f]").forEach(inp => inp.onchange = () => {
+      const f = inp.dataset.f; it[f] = inp.type === "number" ? (parseFloat(inp.value)||0) : inp.value;
+      if (f === "x" || f === "z") sel.marker.setLatLng(xzToLL(it.x, it.z));
+      else { renderMarkers(); const r = state.markerRefs.find(x => x.item === it); if (r) selectMarker(r); }
+      markDirty(sel.section, 1);
     });
-    body.querySelectorAll("[data-cb]").forEach((cb) => {
-      cb.onchange = () => {
-        it[cb.dataset.cb] = cb.checked;
-        markDirty(sel.section, 1);
-      };
-    });
-    document.getElementById("btn-center-sel").onclick = () => {
-      map.setView(xzToLL(it.x, it.z), Math.max(map.getZoom(), 16));
-    };
-    document.getElementById("btn-del-sel").onclick = () => {
+    document.getElementById("b-ctr").onclick = () => map.setView(xzToLL(it.x, it.z), Math.max(map.getZoom(), 16));
+    document.getElementById("b-del").onclick = () => {
       if (!confirm(`Delete "${sel.label}"?`)) return;
       if (sel.kind === "garage") state.locations.garages = state.locations.garages.filter(x => x !== it);
       else if (sel.kind === "zone") state.locations.zones = state.locations.zones.filter(x => x !== it);
       else if (sel.kind === "sign") state.speeds.signs = state.speeds.signs.filter(x => x !== it);
       else if (sel.kind === "camera") state.speeds.cameras = state.speeds.cameras.filter(x => x !== it);
-      markDirty(sel.section, 1);
-      state.selected = null;
-      renderMarkers();
-      renderInspector();
-      refreshStats();
-      showToast(`Deleted ${sel.label}`);
+      markDirty(sel.section, 1); state.selected = null; renderMarkers(); renderInspector();
     };
   }
 
-  // ---- Layers UI ----
+  // Layers
   const LAYER_DEFS = [
-    { key: "roads_paved",   label: "Paved Roads",         color: "#22c55e", glyph: "━", on: true },
-    { key: "roads_unpaved", label: "Unpaved / Tracks",    color: "#9ca3af", glyph: "┄", on: true },
-    { key: "roads_track",   label: "Race Track Edges",    color: "#ef4444", glyph: "━", on: true },
-    { key: "garages",       label: "Garages",             color: "#e11d48", glyph: "G", on: true },
-    { key: "meeting",       label: "Meeting Points",      color: "#a855f7", glyph: "M", on: true },
-    { key: "restaurants",   label: "Restaurants",         color: "#f59e0b", glyph: "R", on: true },
-    { key: "hotels",        label: "Hotels",              color: "#06b6d4", glyph: "H", on: true },
-    { key: "gas",           label: "Fuel Stations",       color: "#22c55e", glyph: "F", on: true },
-    { key: "pois",          label: "POIs",                color: "#38bdf8", glyph: "P", on: true },
-    { key: "cameras",       label: "Speed Cameras",       color: "#dc2626", glyph: "C", on: true },
-    { key: "signs",         label: "Speed Signs (raw)",   color: "#f8fafc", glyph: "S", on: false, darkText: true },
-    { key: "town_zones",    label: "Legacy Town Zones",   color: "#64748b", glyph: "○", on: false },
+    { key:"roads_paved", label:"Paved Roads", color:"#22c55e", glyph:"━", on:true },
+    { key:"roads_unpaved", label:"Unpaved / Tracks", color:"#9ca3af", glyph:"┄", on:true },
+    { key:"roads_track", label:"Race Track Edges", color:"#E52421", glyph:"━", on:true },
+    { key:"garages", label:"Garages", color:"#E52421", glyph:"G", on:true },
+    { key:"meeting", label:"Meeting Points", color:"#a855f7", glyph:"M", on:true },
+    { key:"restaurants", label:"Restaurants", color:"#f59e0b", glyph:"R", on:true },
+    { key:"hotels", label:"Hotels", color:"#06b6d4", glyph:"H", on:true },
+    { key:"gas", label:"Fuel Stations", color:"#22c55e", glyph:"F", on:true },
+    { key:"pois", label:"POIs", color:"#38bdf8", glyph:"P", on:true },
+    { key:"cameras", label:"Speed Cameras", color:"#E52421", glyph:"C", on:true },
+    { key:"signs", label:"Speed Signs (raw)", color:"#f8fafc", glyph:"S", on:false, dark:true },
+    { key:"town_zones", label:"Legacy Town Zones", color:"#64748b", glyph:"○", on:false },
   ];
-
   function buildLayersUI() {
-    const list = document.getElementById("layer-list");
-    list.innerHTML = LAYER_DEFS.map(l => `
-      <label class="layer-item">
-        <input type="checkbox" data-layer="${l.key}" ${l.on ? "checked" : ""} />
-        <span class="layer-badge" style="background:${l.color};${l.darkText?"color:#111;border:2px solid #dc2626;":""}">${l.glyph}</span>
-        <span>${l.label}</span>
-        <span class="layer-cnt" id="lcnt-${l.key}">0</span>
-      </label>
-    `).join("");
-    list.querySelectorAll("input").forEach(cb => {
-      cb.onchange = () => {
-        const g = groups[cb.dataset.layer];
-        if (cb.checked) map.addLayer(g); else map.removeLayer(g);
-      };
-    });
+    document.getElementById("layer-list").innerHTML = LAYER_DEFS.map(l =>
+      `<label class="layer-item"><input type="checkbox" data-layer="${l.key}" ${l.on?"checked":""}/><span class="layer-badge" style="background:${l.color};${l.dark?"color:#111;border:2px solid #E52421;":""}">${l.glyph}</span><span>${l.label}</span><span class="layer-cnt" id="lcnt-${l.key}">0</span></label>`
+    ).join("");
+    document.querySelectorAll("[data-layer]").forEach(cb => cb.onchange = () => { if (cb.checked) map.addLayer(groups[cb.dataset.layer]); else map.removeLayer(groups[cb.dataset.layer]); });
   }
-
   function refreshLayerCounts() {
-    if (!state.graph) return;
-    let p = 0, u = 0, t = 0;
-    for (const s of state.graph.surfaces) { if (s === "paved") p++; else if (s === "unpaved") u++; else t++; }
-    const set = (k, v) => { const el = document.getElementById("lcnt-" + k); if (el) el.textContent = v; };
-    set("roads_paved", p); set("roads_unpaved", u); set("roads_track", t);
-    set("garages", state.locations.garages.length);
-    set("meeting", state.locations.zones.filter(z => z.type === "Meeting Point").length);
-    set("restaurants", state.locations.zones.filter(z => z.type === "Restaurant").length);
-    set("hotels", state.locations.zones.filter(z => z.type === "Hotel").length);
-    set("gas", state.locations.zones.filter(z => z.type === "Gas Station").length);
-    set("pois", state.locations.zones.filter(z => !["Meeting Point","Restaurant","Hotel","Gas Station"].includes(z.type)).length);
-    set("cameras", state.speeds.cameras.length);
-    set("signs", state.speeds.signs.length);
-    set("town_zones", (state.speeds.town_zones || []).length);
+    let p=0,u=0,t=0; for (const s of state.graph.surfaces) { if (s==="paved") p++; else if (s==="unpaved") u++; else t++; }
+    const set = (k,v) => { const e=document.getElementById("lcnt-"+k); if (e) e.textContent=v; };
+    set("roads_paved",p); set("roads_unpaved",u); set("roads_track",t);
+    set("garages",state.locations.garages.length);
+    set("meeting",state.locations.zones.filter(z=>z.type==="Meeting Point").length);
+    set("restaurants",state.locations.zones.filter(z=>z.type==="Restaurant").length);
+    set("hotels",state.locations.zones.filter(z=>z.type==="Hotel").length);
+    set("gas",state.locations.zones.filter(z=>z.type==="Gas Station").length);
+    set("pois",state.locations.zones.filter(z=>!["Meeting Point","Restaurant","Hotel","Gas Station"].includes(z.type)).length);
+    set("cameras",state.speeds.cameras.length); set("signs",state.speeds.signs.length); set("town_zones",(state.speeds.town_zones||[]).length);
   }
-
-  // ---- Palette UI ----
   function buildPaletteUI() {
     const pal = document.getElementById("palette");
-    pal.innerHTML = PALETTE.map(p => `
-      <div class="swatch${p.id === state.brush.id ? " active" : ""}" data-pid="${p.id}">
-        <span class="dot" style="background:${p.color}"></span>${p.label}
-      </div>
-    `).join("");
-    pal.querySelectorAll(".swatch").forEach(el => {
-      el.onclick = () => {
-        state.brush = PALETTE.find(p => p.id === el.dataset.pid);
-        pal.querySelectorAll(".swatch").forEach(x => x.classList.toggle("active", x === el));
-        document.getElementById("active-brush-lbl").textContent =
-          state.brush.surface === "paved"
-            ? (state.brush.limit === 0 ? "Unlimited" : `${state.brush.limit} km/h`)
-            : state.brush.label;
-      };
+    pal.innerHTML = PALETTE.map(p => `<div class="swatch${p.id===state.brush.id?" active":""}" data-pid="${p.id}"><span class="dot" style="background:${p.color}"></span>${p.label}</div>`).join("");
+    pal.querySelectorAll(".swatch").forEach(el => el.onclick = () => {
+      state.brush = PALETTE.find(p => p.id === el.dataset.pid);
+      pal.querySelectorAll(".swatch").forEach(x => x.classList.toggle("active", x === el));
+      document.getElementById("active-brush-lbl").textContent = state.brush.surface === "paved" ? (state.brush.limit === 0 ? "Unlimited" : `${state.brush.limit} km/h`) : state.brush.label;
     });
   }
 
-  // ---- Parameters UI ----
+  // ---- FULL-WIDTH PARAMETERS ----
   function renderParams() {
-    const buckets = { economy: [], speed: [], radar: [] };
+    const b = { economy: [], speed: [], radar: [] };
     for (const p of PARAM_SCHEMA) {
-      const val = state.balance[p.key];
-      buckets[p.group].push(`
-        <div class="param-item">
-          <div class="param-head">
-            <span class="param-name">${p.label}</span>
-            <span class="param-unit">${p.unit}</span>
-          </div>
-          <div class="param-desc">${p.desc}</div>
-          <input type="number" data-pk="${p.key}" step="${p.step}" min="${p.min}" value="${val}" />
-        </div>
-      `);
+      b[p.group].push(`<div class="param-item"><div class="param-head"><span class="param-name">${p.label}</span><span class="param-unit">${p.unit}</span></div><div class="param-desc">${p.desc}</div><input type="number" data-pk="${p.key}" step="${p.step}" min="${p.min}" value="${state.balance[p.key]}"/></div>`);
     }
-    document.getElementById("params-economy").innerHTML = buckets.economy.join("");
-    document.getElementById("params-speed").innerHTML = buckets.speed.join("");
-    document.getElementById("params-radar").innerHTML = buckets.radar.join("");
-    document.querySelectorAll("[data-pk]").forEach(inp => {
-      inp.onchange = () => {
-        const k = inp.dataset.pk;
-        const v = parseFloat(inp.value);
-        if (!Number.isFinite(v)) return;
-        state.balance[k] = v;
-        markDirty("balance", 1);
-      };
+    document.getElementById("params-economy").innerHTML = b.economy.join("");
+    document.getElementById("params-speed").innerHTML = b.speed.join("");
+    document.getElementById("params-radar").innerHTML = b.radar.join("");
+    document.querySelectorAll("[data-pk]").forEach(inp => inp.onchange = () => {
+      const v = parseFloat(inp.value); if (!Number.isFinite(v)) return;
+      state.balance[inp.dataset.pk] = v; markDirty("balance", 1);
     });
   }
-
   document.getElementById("btn-reset-params").onclick = () => {
-    if (!confirm("Reset all economy & speed-limit parameters to defaults?")) return;
-    state.balance = { ...state.defaultBalance };
-    renderParams();
-    markDirty("balance", 1);
-    showToast("Parameters reset to defaults (click Save to write)");
+    if (!confirm("Reset all balance.json parameters to defaults?")) return;
+    state.balance = { ...state.defaultBalance }; renderParams(); markDirty("balance", 1); showToast("Reset to defaults (click Save)");
   };
 
-  // ---- Stats UI ----
+  // ---- POIs TABLE ----
+  function renderPoiTable() {
+    const q = (document.getElementById("poi-q").value || "").trim().toLowerCase();
+    const cat = document.getElementById("poi-cat").value;
+    const rows = [];
+    const push = (kind, sec, item, idx) => {
+      const label = kind === "sign" ? (item.code || `Sign #${idx}`) : (item.name || "");
+      const cval = kind === "zone" ? item.type : kind;
+      if (cat !== "all" && cval !== cat) return;
+      if (q && !label.toLowerCase().includes(q) && !(item.town||"").toLowerCase().includes(q)) return;
+      rows.push({ kind, sec, item, label, cval });
+    };
+    state.locations.garages.forEach((g,i) => push("garage","locations",g,i));
+    state.locations.zones.forEach((z,i) => push("zone","locations",z,i));
+    state.speeds.cameras.forEach((c,i) => push("camera","speeds",c,i));
+    state.speeds.signs.forEach((s,i) => push("sign","speeds",s,i));
+    document.getElementById("poi-tbl-cnt").textContent = `${rows.length} items`;
+    const tb = document.getElementById("poi-tbody");
+    tb.innerHTML = rows.slice(0, 300).map((r, ri) => {
+      const it = r.item;
+      const rl = r.kind === "camera" || r.kind === "sign" ? (it.limit ?? 50) : (it.radius ?? 65);
+      const rlField = r.kind === "camera" || r.kind === "sign" ? "limit" : "radius";
+      const extra = r.kind === "garage" ? `${it.slots}s / ${it.price}€` : (r.kind === "sign" ? `yaw ${it.yaw??0}°` : "—");
+      return `<tr data-ri="${ri}">
+        <td><input type="text" data-pf="${r.kind==="sign"?"code":"name"}" value="${esc(r.label)}"/></td>
+        <td>${esc(r.cval)}</td>
+        <td>${r.kind==="garage"||r.kind==="zone" ? `<input type="text" data-pf="town" value="${esc(it.town||"")}"/>` : "—"}</td>
+        <td><input type="number" step="0.1" data-pf="x" value="${it.x}"/></td>
+        <td><input type="number" step="0.1" data-pf="z" value="${it.z}"/></td>
+        <td><input type="number" data-pf="${rlField}" value="${rl}"/></td>
+        <td style="color:var(--muted);">${extra}</td>
+        <td><button class="btn sm" data-pjump="${ri}">Map</button> <button class="btn sm danger" data-pdel="${ri}">Del</button></td>
+      </tr>`;
+    }).join("");
+    tb.querySelectorAll("tr").forEach(tr => {
+      const r = rows[parseInt(tr.dataset.ri, 10)];
+      tr.querySelectorAll("[data-pf]").forEach(inp => inp.onchange = () => {
+        const f = inp.dataset.pf;
+        r.item[f] = inp.type === "number" ? (parseFloat(inp.value)||0) : inp.value;
+        markDirty(r.sec, 1); renderMarkers();
+      });
+      tr.querySelector("[data-pjump]").onclick = () => {
+        switchView("map"); map.setView(xzToLL(r.item.x, r.item.z), 16);
+        const ref = state.markerRefs.find(x => x.item === r.item); if (ref) selectMarker(ref);
+      };
+      tr.querySelector("[data-pdel]").onclick = () => {
+        if (!confirm(`Delete "${r.label}"?`)) return;
+        if (r.kind === "garage") state.locations.garages = state.locations.garages.filter(x => x !== r.item);
+        else if (r.kind === "zone") state.locations.zones = state.locations.zones.filter(x => x !== r.item);
+        else if (r.kind === "camera") state.speeds.cameras = state.speeds.cameras.filter(x => x !== r.item);
+        else if (r.kind === "sign") state.speeds.signs = state.speeds.signs.filter(x => x !== r.item);
+        markDirty(r.sec, 1); renderMarkers(); renderPoiTable();
+      };
+    });
+  }
+  document.getElementById("poi-q").oninput = renderPoiTable;
+  document.getElementById("poi-cat").onchange = renderPoiTable;
+  document.getElementById("btn-add-poi-row").onclick = () => {
+    const c = map.getCenter(), [x,z] = llToXZ(c.lat, c.lng), uid = Date.now().toString(36).slice(-5);
+    state.locations.zones.push({ id:`z_custom_${uid}`, name:"New POI", type:"POI", town:"Eifel", x:Math.round(x*10)/10, z:Math.round(z*10)/10, radius:65 });
+    markDirty("locations", 1); renderMarkers(); renderPoiTable(); showToast("Added New POI");
+  };
+
+  // ---- CARS TABLE ----
+  let editingVarCarId = null;
+  function renderCarTable() {
+    const q = (document.getElementById("car-q").value || "").trim().toLowerCase();
+    const leg = document.getElementById("car-legal").value;
+    const rows = state.cars.filter(c => {
+      if (leg === "legal" && !c.legal) return false;
+      if (leg === "track" && c.legal) return false;
+      if (q && !c.name.toLowerCase().includes(q) && !c.id.toLowerCase().includes(q) && !(c.cat||"").toLowerCase().includes(q)) return false;
+      return true;
+    });
+    document.getElementById("car-tbl-cnt").textContent = `${rows.length} / ${state.cars.length} cars`;
+    const tb = document.getElementById("car-tbody");
+    tb.innerHTML = rows.map(c => {
+      const vcnt = (state.carVariants[c.id]?.variants || []).length;
+      return `<tr data-cid="${esc(c.id)}">
+        <td style="font-weight:700;color:#fff;">${esc(c.name)}</td>
+        <td style="color:var(--muted);">${esc(c.cat||"")}</td>
+        <td><input type="number" step="500" data-cf="price" value="${c.price}"/></td>
+        <td><input type="number" step="1" data-cf="rent" value="${c.rent}"/></td>
+        <td><select data-cf="cargo">${["none","small","medium","large"].map(x=>`<option ${x===c.cargo?"selected":""}>${x}</option>`).join("")}</select></td>
+        <td><input type="number" step="1" min="1" max="8" data-cf="seats" value="${c.seats}"/></td>
+        <td style="text-align:center;"><input type="checkbox" data-cf="legal" ${c.legal?"checked":""}/></td>
+        <td><select data-cf="race_class">${["none","gt4_tcr","cup_gt2","gt3","f1"].map(x=>`<option ${x===(c.race_class||"none")?"selected":""}>${x}</option>`).join("")}</select></td>
+        <td><button class="btn sm" data-cvar="${esc(c.id)}">Edit (${vcnt})</button></td>
+      </tr>`;
+    }).join("");
+    tb.querySelectorAll("tr").forEach(tr => {
+      const cid = tr.dataset.cid, car = state.cars.find(x => x.id === cid);
+      tr.querySelectorAll("[data-cf]").forEach(inp => inp.onchange = () => {
+        const f = inp.dataset.cf;
+        const val = inp.type === "checkbox" ? inp.checked : (inp.type === "number" ? (parseFloat(inp.value)||0) : inp.value);
+        car[f] = val;
+        if (!state.carOverrides[cid]) state.carOverrides[cid] = {};
+        state.carOverrides[cid][f] = val;
+        markDirty("cars_override", 1);
+      });
+      tr.querySelector("[data-cvar]").onclick = () => {
+        editingVarCarId = cid;
+        document.getElementById("var-title").textContent = `${car.name} — Variants & Trims`;
+        const cur = state.carVariants[cid] || { ks_id: "", variants: [{ name: "Standard", mult: 1.0, trims: [{ name: "Standard", mult: 1.0 }] }] };
+        document.getElementById("var-json").value = JSON.stringify(cur, null, 2);
+        document.getElementById("var-modal").classList.add("show");
+      };
+    });
+  }
+  document.getElementById("car-q").oninput = renderCarTable;
+  document.getElementById("car-legal").onchange = renderCarTable;
+  document.getElementById("btn-save-var").onclick = () => {
+    try {
+      const parsed = JSON.parse(document.getElementById("var-json").value);
+      state.carVariants[editingVarCarId] = parsed;
+      markDirty("car_variants", 1);
+      document.getElementById("var-modal").classList.remove("show");
+      renderCarTable(); showToast("Variants updated (click Save)");
+    } catch (e) { showToast(`Invalid JSON: ${e.message}`, true); }
+  };
+
+  // ---- PEOPLE NAMES ----
+  function renderNames() {
+    const names = state.rpData.people_names || [];
+    document.getElementById("names-cnt").textContent = names.length;
+    document.getElementById("names-chips").innerHTML = names.map((n,i) => `<span class="chip">${esc(n)}<button data-ni="${i}" title="Remove">×</button></span>`).join("");
+    document.querySelectorAll("[data-ni]").forEach(b => b.onclick = () => {
+      names.splice(parseInt(b.dataset.ni,10), 1); markDirty("rp_data", 1); renderNames();
+    });
+    document.getElementById("names-bulk").value = names.join("\n");
+  }
+  document.getElementById("btn-add-name").onclick = () => {
+    const inp = document.getElementById("new-name-inp"), v = inp.value.trim(); if (!v) return;
+    state.rpData.people_names.push(v); inp.value = ""; markDirty("rp_data", 1); renderNames();
+  };
+  document.getElementById("btn-apply-names").onclick = () => {
+    state.rpData.people_names = document.getElementById("names-bulk").value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    markDirty("rp_data", 1); renderNames(); showToast(`Updated ${state.rpData.people_names.length} names`);
+  };
+
+  // ---- CARGO / PACKAGES ----
+  function renderCargoTable() {
+    const items = state.rpData.cargo_items || [];
+    const tb = document.getElementById("cargo-tbody");
+    tb.innerHTML = items.map((it, i) => `<tr data-gi="${i}">
+      <td><input type="text" data-gf="name" value="${esc(it.name)}"/></td>
+      <td><select data-gf="size">${["small","medium","large"].map(x=>`<option ${x===it.size?"selected":""}>${x}</option>`).join("")}</select></td>
+      <td style="text-align:center;"><input type="checkbox" data-gf="fragile" ${it.fragile?"checked":""}/></td>
+      <td><input type="text" data-gf="venues" value="${esc((it.venues||[]).join(", "))}"/></td>
+      <td><button class="btn sm danger" data-gdel="${i}">Del</button></td>
+    </tr>`).join("");
+    tb.querySelectorAll("tr").forEach(tr => {
+      const i = parseInt(tr.dataset.gi, 10), it = items[i];
+      tr.querySelectorAll("[data-gf]").forEach(inp => inp.onchange = () => {
+        const f = inp.dataset.gf;
+        if (f === "fragile") it.fragile = inp.checked;
+        else if (f === "venues") it.venues = inp.value.split(",").map(s=>s.trim()).filter(Boolean);
+        else it[f] = inp.value;
+        markDirty("rp_data", 1);
+      });
+      tr.querySelector("[data-gdel]").onclick = () => { items.splice(i, 1); markDirty("rp_data", 1); renderCargoTable(); };
+    });
+  }
+  document.getElementById("btn-add-cargo").onclick = () => {
+    state.rpData.cargo_items.push({ name: "New Package", size: "small", fragile: false, venues: ["Garage", "POI"] });
+    markDirty("rp_data", 1); renderCargoTable();
+  };
+
+  // ---- FULL-WIDTH STATS ----
   function refreshStats() {
-    if (!state.graph) return;
     const buckets = [
-      { key: "30",      label: "30 km/h",   color: "#22d3ee", cnt: 0, m: 0 },
-      { key: "50",      label: "50 km/h",   color: "#3b82f6", cnt: 0, m: 0 },
-      { key: "60",      label: "60 km/h",   color: "#818cf8", cnt: 0, m: 0 },
-      { key: "70",      label: "70 km/h",   color: "#f59e0b", cnt: 0, m: 0 },
-      { key: "80",      label: "80 km/h",   color: "#f97316", cnt: 0, m: 0 },
-      { key: "100",     label: "100+ km/h", color: "#22c55e", cnt: 0, m: 0 },
-      { key: "unlim",   label: "Unlimited", color: "#e879f9", cnt: 0, m: 0 },
-      { key: "unpaved", label: "Unpaved",   color: "#9ca3af", cnt: 0, m: 0 },
-      { key: "track",   label: "Track",     color: "#ef4444", cnt: 0, m: 0 },
+      { k:"30", l:"30 km/h", c:"#22d3ee", cnt:0, m:0 }, { k:"50", l:"50 km/h", c:"#3b82f6", cnt:0, m:0 },
+      { k:"60", l:"60 km/h", c:"#818cf8", cnt:0, m:0 }, { k:"70", l:"70 km/h", c:"#f59e0b", cnt:0, m:0 },
+      { k:"80", l:"80 km/h", c:"#f97316", cnt:0, m:0 }, { k:"100", l:"100+ km/h", c:"#22c55e", cnt:0, m:0 },
+      { k:"unlim", l:"Unlimited", c:"#e879f9", cnt:0, m:0 }, { k:"unpaved", l:"Unpaved", c:"#9ca3af", cnt:0, m:0 },
+      { k:"track", l:"Track", c:"#E52421", cnt:0, m:0 },
     ];
-    const byKey = Object.fromEntries(buckets.map(b => [b.key, b]));
-    let totalM = 0;
+    const byK = Object.fromEntries(buckets.map(b => [b.k, b]));
+    let totM = 0, pavedM = 0;
     for (let i = 0; i < state.graph.edges.length; i++) {
-      const d = state.graph.edges[i][2];
-      const lim = state.graph.limits[i];
-      const surf = state.graph.surfaces[i];
-      totalM += d;
-      let k = "100";
-      if (surf === "track") k = "track";
-      else if (surf === "unpaved") k = "unpaved";
-      else if (lim === 0) k = "unlim";
-      else if (lim <= 30) k = "30";
-      else if (lim <= 50) k = "50";
-      else if (lim <= 60) k = "60";
-      else if (lim <= 70) k = "70";
-      else if (lim <= 80) k = "80";
-      byKey[k].cnt++;
-      byKey[k].m += d;
+      const d = state.graph.edges[i][2], lim = state.graph.limits[i], s = state.graph.surfaces[i];
+      totM += d; if (s === "paved") pavedM += d;
+      let k = s==="track"?"track":(s==="unpaved"?"unpaved":(lim===0?"unlim":(lim<=30?"30":(lim<=50?"50":(lim<=60?"60":(lim<=70?"70":(lim<=80?"80":"100")))))));
+      byK[k].cnt++; byK[k].m += d;
     }
+    document.getElementById("stats-kpis").innerHTML = [
+      [(totM/1000).toFixed(1)+" km", "Total Road Network"],
+      [(pavedM/1000).toFixed(1)+" km", "Paved Roads"],
+      [state.graph.edges.length.toLocaleString(), "Road Segments"],
+      [state.cars.length, "Cars in Catalog"],
+      [state.locations.garages.length + state.locations.zones.length, "Garages & POIs"],
+      [state.speeds.cameras.length, "Speed Cameras"],
+      [state.rpData.people_names.length, "People Names"],
+      [state.rpData.cargo_items.length, "Cargo Items"],
+    ].map(([v,l]) => `<div class="kpi"><div class="kpi-val">${v}</div><div class="kpi-lbl">${l}</div></div>`).join("");
+
     const maxM = Math.max(1, ...buckets.map(b => b.m));
-    document.getElementById("stats-roads").innerHTML = buckets.map(b => `
-      <div class="stat-row">
-        <span class="dot" style="background:${b.color}"></span>
-        <span style="width:68px;font-size:11.5px;">${b.label}</span>
-        <div class="stat-bar-wrap"><div class="stat-bar" style="width:${(100*b.m/maxM).toFixed(1)}%;background:${b.color}"></div></div>
-        <span class="stat-val">${(b.m/1000).toFixed(1)} km (${b.cnt})</span>
-      </div>
-    `).join("") + `<div class="stat-row" style="font-weight:700;padding-top:7px;">
-      <span>Total Network</span><span class="spacer"></span>
-      <span>${(totalM/1000).toFixed(1)} km (${state.graph.edges.length} edges)</span>
-    </div>`;
+    document.getElementById("stats-roads").innerHTML = buckets.map(b =>
+      `<div class="stat-row"><span class="dot" style="background:${b.c}"></span><span style="width:76px;font-weight:700;">${b.l}</span><div class="stat-bar-wrap"><div class="stat-bar" style="width:${(100*b.m/maxM).toFixed(1)}%;background:${b.c}"></div></div><span class="stat-val">${(b.m/1000).toFixed(1)} km (${b.cnt})</span></div>`
+    ).join("");
 
     document.getElementById("stats-markers").innerHTML = [
-      ["Garages", state.locations.garages.length],
-      ["Zones / POIs", state.locations.zones.length],
-      ["Speed Cameras", state.speeds.cameras.length],
-      ["Speed Signs", state.speeds.signs.length],
-      ["Locked (Edited) Edges", state.lockedSet.size],
-    ].map(([k, v]) => `<div class="stat-row"><span>${k}</span><span class="spacer"></span><span>${v}</span></div>`).join("");
+      ["Garages", state.locations.garages.length], ["Meeting Points", state.locations.zones.filter(z=>z.type==="Meeting Point").length],
+      ["Restaurants", state.locations.zones.filter(z=>z.type==="Restaurant").length], ["Hotels", state.locations.zones.filter(z=>z.type==="Hotel").length],
+      ["Fuel Stations", state.locations.zones.filter(z=>z.type==="Gas Station").length], ["POIs", state.locations.zones.filter(z=>z.type==="POI").length],
+      ["Speed Cameras", state.speeds.cameras.length], ["Speed Signs", state.speeds.signs.length], ["Manually Locked Edges", state.lockedSet.size],
+    ].map(([k,v]) => `<div class="stat-row"><span style="font-weight:600;">${k}</span><span class="spacer"></span><span style="font-weight:700;color:#fff;">${v}</span></div>`).join("");
 
-    const meta = state.graph.meta || {};
-    document.getElementById("stats-meta").innerHTML = `
-      <div>Schema: v${meta.version || 2}</div>
-      <div>Nodes: ${state.graph.nodes.length} · Edges: ${state.graph.edges.length}</div>
-      <div>Seeded: ${meta.seeded_at || "—"}</div>
-      <div>Updated: ${meta.updated_at || "—"}</div>
-    `;
+    const clsCnt = {}; state.cars.forEach(c => { const k = c.legal ? "Road Legal" : `Track (${(c.race_class||"other").toUpperCase()})`; clsCnt[k] = (clsCnt[k]||0)+1; });
+    document.getElementById("stats-cars").innerHTML = Object.entries(clsCnt).sort((a,b)=>b[1]-a[1]).map(([k,v]) =>
+      `<div class="stat-row"><span style="font-weight:600;">${k}</span><span class="spacer"></span><span style="font-weight:700;color:#fff;">${v} cars</span></div>`
+    ).join("");
+
+    const mt = state.graph.meta || {};
+    document.getElementById("stats-meta").innerHTML = `<div><b>Schema:</b> v${mt.version||2}</div><div><b>Nodes:</b> ${state.graph.nodes.length} · <b>Edges:</b> ${state.graph.edges.length}</div><div><b>Seeded:</b> ${mt.seeded_at||"—"}</div><div><b>Updated:</b> ${mt.updated_at||"—"}</div><div><b>Source:</b> ${mt.source||"OSM + verified signs"}</div>`;
   }
 
-  // ---- Tool Switching ----
+  // Tools & Map Events
   function setTool(tool) {
-    state.tool = tool;
-    clearStretch();
-    document.querySelectorAll("#topbar .tool").forEach(b => b.classList.toggle("active", b.dataset.tool === tool));
-    const wrap = document.getElementById("map-wrap");
-    wrap.className = "mode-" + tool;
+    state.tool = tool; clearStretch();
+    document.querySelectorAll("#map-toolbar .tool").forEach(b => b.classList.toggle("active", b.dataset.tool === tool));
+    document.getElementById("map-wrap").className = "mode-" + tool;
     document.getElementById("add-type-row").style.display = tool === "add" ? "flex" : "none";
-    const labels = { inspect: "Inspect / Pan", brush: "Speed Paint Brush", stretch: "2-Click Stretch Paint", add: "Add Marker" };
-    document.getElementById("sb-tool").textContent = "Mode: " + labels[tool];
-    if (tool === "brush") map.dragging.disable();
-    else map.dragging.enable();
+    document.getElementById("sb-tool").textContent = "Mode: " + { inspect:"Inspect / Pan", brush:"Speed Paint Brush", stretch:"2-Click Stretch Paint", add:"Add Marker" }[tool];
+    if (tool === "brush") map.dragging.disable(); else map.dragging.enable();
   }
-
-  document.querySelectorAll("#topbar .tool").forEach(b => {
-    b.onclick = () => setTool(b.dataset.tool);
+  document.querySelectorAll("#map-toolbar .tool").forEach(b => b.onclick = () => setTool(b.dataset.tool));
+  document.querySelectorAll("#basemap-switch .btn").forEach(b => b.onclick = () => {
+    const bm = b.dataset.bm; if (bm === activeBM) return;
+    map.removeLayer(baseMaps[activeBM]); baseMaps[bm].addTo(map); activeBM = bm;
+    document.querySelectorAll("#basemap-switch .btn").forEach(x => x.classList.toggle("active", x === b));
   });
 
-  // ---- Tabs ----
-  document.querySelectorAll(".tab").forEach(t => {
-    t.onclick = () => {
-      document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === t));
-      document.querySelectorAll(".pane").forEach(p => p.classList.toggle("active", p.id === "pane-" + t.dataset.tab));
-      if (t.dataset.tab === "stats") refreshStats();
-    };
-  });
-
-  // ---- Basemap Switcher ----
-  document.querySelectorAll("#basemap-switch .btn").forEach(b => {
-    b.onclick = () => {
-      const bm = b.dataset.bm;
-      if (bm === activeBM) return;
-      map.removeLayer(baseMaps[activeBM]);
-      baseMaps[bm].addTo(map);
-      activeBM = bm;
-      document.querySelectorAll("#basemap-switch .btn").forEach(x => x.classList.toggle("active", x === b));
-    };
-  });
-
-  // ---- Map Interactions ----
-  function paintAt(latlng) {
-    const [x, z] = llToXZ(latlng.lat, latlng.lng);
-    const rad = parseFloat(document.getElementById("brush-radius").value) || 0;
-    const eis = findEdgesInRadius(x, z, rad);
-    if (eis.length === 0) return;
-    applyEdgeChanges(eis.map(ei => ({
-      ei, limit: state.brush.limit, surface: state.brush.surface, locked: true,
-    })), true);
+  function paintAt(ll) {
+    const [x,z] = llToXZ(ll.lat, ll.lng), rad = parseFloat(document.getElementById("brush-radius").value) || 0;
+    const eis = findEdgesInRadius(x, z, rad); if (!eis.length) return;
+    applyEdgeChanges(eis.map(ei => ({ ei, limit: state.brush.limit, surface: state.brush.surface, locked: true })), true);
   }
-
-  map.on("mousedown", (e) => {
-    if (state.tool === "brush" && e.originalEvent.button === 0) {
-      state.isBrushing = true;
-      state.brushBatch = [];
-      paintAt(e.latlng);
-    }
-  });
+  map.on("mousedown", e => { if (state.tool === "brush" && e.originalEvent.button === 0) { state.isBrushing = true; state.brushBatch = []; paintAt(e.latlng); } });
   window.addEventListener("mouseup", () => {
-    if (state.isBrushing) {
-      state.isBrushing = false;
-      if (state.brushBatch && state.brushBatch.length > 0) {
-        pushUndo({ type: "edges", items: state.brushBatch });
-      }
-      state.brushBatch = null;
-    }
+    if (state.isBrushing) { state.isBrushing = false; if (state.brushBatch?.length) { state.undoStack.push({ type:"edges", items:state.brushBatch }); state.redoStack.length = 0; updateDirtyUI(); } state.brushBatch = null; }
   });
-
-  map.on("mousemove", (e) => {
+  map.on("mousemove", e => {
     if (!state.tf) return;
-    const [x, z] = llToXZ(e.latlng.lat, e.latlng.lng);
+    const [x,z] = llToXZ(e.latlng.lat, e.latlng.lng);
     document.getElementById("sb-coord").innerHTML = `X: ${x.toFixed(1)} &nbsp; Z: ${z.toFixed(1)}`;
     document.getElementById("sb-ll").textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
-
-    if (state.isBrushing && state.tool === "brush") {
-      paintAt(e.latlng);
-      return;
-    }
+    if (state.isBrushing && state.tool === "brush") { paintAt(e.latlng); return; }
     if (state.tool === "stretch" && state.stretchStart !== null) {
       const target = findNearestNode(x, z, 500);
       if (target >= 0) {
         const res = dijkstra(state.stretchStart, target);
-        state.stretchPath = res;
         if (state.stretchPreview) map.removeLayer(state.stretchPreview);
         if (res && res.nodes.length >= 2) {
-          state.stretchPreview = L.polyline(res.nodes.map(i => state.nodesLL[i]), {
-            color: "#ffffff", weight: 6, opacity: 0.9, dashArray: "8,6", interactive: false,
-          }).addTo(map);
-          document.getElementById("sb-extra").textContent =
-            `Stretch: ${res.edges.length} edges · ${(res.dist / 1000).toFixed(2)} km`;
-        } else {
-          state.stretchPreview = null;
-          document.getElementById("sb-extra").textContent = res ? "Same node" : "No path found";
-        }
+          state.stretchPreview = L.polyline(res.nodes.map(i => state.nodesLL[i]), { color:"#fff", weight:6, opacity:0.9, dashArray:"8,6", interactive:false }).addTo(map);
+          document.getElementById("sb-extra").textContent = `Stretch: ${res.edges.length} edges · ${(res.dist/1000).toFixed(2)} km`;
+        } else { state.stretchPreview = null; document.getElementById("sb-extra").textContent = res ? "Same node" : "No path"; }
       }
     }
   });
-
-  map.on("click", (e) => {
+  map.on("click", e => {
     if (!state.tf) return;
-    const [x, z] = llToXZ(e.latlng.lat, e.latlng.lng);
-
+    const [x,z] = llToXZ(e.latlng.lat, e.latlng.lng);
     if (state.tool === "inspect") {
-      const eis = findEdgesInRadius(x, z, 0);
-      if (eis.length > 0) selectEdge(eis[0]);
-      else { clearSelectionHighlight(); state.selected = null; renderInspector(); }
-      return;
-    }
-
-    if (state.tool === "stretch") {
-      const node = findNearestNode(x, z, 500);
-      if (node < 0) return;
+      const eis = findEdgesInRadius(x, z, 0); if (eis.length) selectEdge(eis[0]); else { clearSel(); state.selected = null; renderInspector(); }
+    } else if (state.tool === "stretch") {
+      const node = findNearestNode(x, z, 500); if (node < 0) return;
       if (state.stretchStart === null) {
         state.stretchStart = node;
-        state.stretchStartMarker = L.circleMarker(state.nodesLL[node], {
-          radius: 7, color: "#fff", weight: 2, fillColor: "#22c55e", fillOpacity: 1, interactive: false,
-        }).addTo(map);
-        document.getElementById("sb-extra").textContent = `Start node #${node} — click end node`;
+        state.stretchStartMarker = L.circleMarker(state.nodesLL[node], { radius:7, color:"#fff", weight:2, fillColor:"#22c55e", fillOpacity:1, interactive:false }).addTo(map);
+        document.getElementById("sb-extra").textContent = `Start #${node} — click end node`;
       } else {
         const res = dijkstra(state.stretchStart, node);
-        if (res && res.edges.length > 0) {
-          const n = applyEdgeChanges(res.edges.map(ei => ({
-            ei, limit: state.brush.limit, surface: state.brush.surface, locked: true,
-          })), true);
-          showToast(`Painted ${n} edges (${(res.dist / 1000).toFixed(2)} km)`);
+        if (res && res.edges.length) {
+          const n = applyEdgeChanges(res.edges.map(ei => ({ ei, limit:state.brush.limit, surface:state.brush.surface, locked:true })), true);
+          showToast(`Painted ${n} edges (${(res.dist/1000).toFixed(2)} km)`);
         }
-        const chain = e.originalEvent.shiftKey;
-        clearStretch();
+        const chain = e.originalEvent.shiftKey; clearStretch();
         if (chain) {
           state.stretchStart = node;
-          state.stretchStartMarker = L.circleMarker(state.nodesLL[node], {
-            radius: 7, color: "#fff", weight: 2, fillColor: "#22c55e", fillOpacity: 1, interactive: false,
-          }).addTo(map);
-          document.getElementById("sb-extra").textContent = `Chained from #${node} — click next node`;
+          state.stretchStartMarker = L.circleMarker(state.nodesLL[node], { radius:7, color:"#fff", weight:2, fillColor:"#22c55e", fillOpacity:1, interactive:false }).addTo(map);
         }
       }
-      return;
-    }
-
-    if (state.tool === "add") {
-      const kind = document.getElementById("add-type").value;
-      const rx = Math.round(x * 10) / 10, rz = Math.round(z * 10) / 10;
-      const uid = Date.now().toString(36).slice(-5);
-      let item, section;
-      if (kind === "camera") {
-        item = { id: `cam_custom_${uid}`, name: `New Camera ${uid}`, x: rx, z: rz, limit: 50 };
-        state.speeds.cameras.push(item);
-        section = "speeds";
-      } else if (kind === "sign") {
-        item = { x: rx, z: rz, limit: state.brush.limit || 50, code: `274_${state.brush.limit || 50}`, yaw: 0.0 };
-        state.speeds.signs.push(item);
-        section = "speeds";
-        const cb = document.querySelector('[data-layer="signs"]');
-        if (cb && !cb.checked) { cb.checked = true; map.addLayer(groups.signs); }
-      } else if (kind === "garage") {
-        item = { id: `g_custom_${uid}`, name: `New Garage`, town: "Eifel", slots: 2, price: 30000, starter: false, trackside: false, x: rx, z: rz, radius: 65.0 };
-        state.locations.garages.push(item);
-        section = "locations";
-      } else {
-        item = { id: `z_custom_${uid}`, name: `New ${kind}`, type: kind, town: "Eifel", x: rx, z: rz, radius: 65.0 };
-        state.locations.zones.push(item);
-        section = "locations";
-      }
-      markDirty(section, 1);
-      renderMarkers();
-      const ref = state.markerRefs.find(r => r.item === item);
-      if (ref) selectMarker(ref);
-      setTool("inspect");
-      showToast(`Added ${item.name || kind}`);
+    } else if (state.tool === "add") {
+      const kind = document.getElementById("add-type").value, rx = Math.round(x*10)/10, rz = Math.round(z*10)/10, uid = Date.now().toString(36).slice(-5);
+      let item, sec;
+      if (kind === "camera") { item = { id:`cam_${uid}`, name:`New Camera ${uid}`, x:rx, z:rz, limit:50 }; state.speeds.cameras.push(item); sec="speeds"; }
+      else if (kind === "sign") { item = { x:rx, z:rz, limit:state.brush.limit||50, code:`274_${state.brush.limit||50}`, yaw:0 }; state.speeds.signs.push(item); sec="speeds"; }
+      else if (kind === "garage") { item = { id:`g_${uid}`, name:"New Garage", town:"Eifel", slots:2, price:30000, starter:false, trackside:false, x:rx, z:rz, radius:65 }; state.locations.garages.push(item); sec="locations"; }
+      else { item = { id:`z_${uid}`, name:`New ${kind}`, type:kind, town:"Eifel", x:rx, z:rz, radius:65 }; state.locations.zones.push(item); sec="locations"; }
+      markDirty(sec, 1); renderMarkers(); const ref = state.markerRefs.find(r => r.item === item); if (ref) selectMarker(ref); setTool("inspect");
     }
   });
 
-  // ---- Search / Jump ----
-  const searchBox = document.getElementById("search-box");
-  const searchRes = document.getElementById("search-results");
-  searchBox.oninput = () => {
-    const q = searchBox.value.trim().toLowerCase();
-    if (!q) { searchRes.style.display = "none"; return; }
-    const hits = state.markerRefs
-      .filter(r => r.kind !== "sign" && r.label.toLowerCase().includes(q))
-      .slice(0, 12);
-    if (hits.length === 0) { searchRes.style.display = "none"; return; }
-    searchRes.innerHTML = hits.map((h, i) =>
-      `<div class="sr-item" data-hi="${i}"><span>${esc(h.label)}</span><span class="sr-tag">${h.tag}</span></div>`
-    ).join("");
-    searchRes.style.display = "block";
-    searchRes.querySelectorAll(".sr-item").forEach(el => {
-      el.onclick = () => {
-        const ref = hits[parseInt(el.dataset.hi, 10)];
-        map.setView(xzToLL(ref.item.x, ref.item.z), 16);
-        selectMarker(ref);
-        searchRes.style.display = "none";
-        searchBox.value = "";
-      };
+  // Search
+  const sb = document.getElementById("search-box"), sr = document.getElementById("search-results");
+  sb.oninput = () => {
+    const q = sb.value.trim().toLowerCase(); if (!q) { sr.style.display="none"; return; }
+    const hits = state.markerRefs.filter(r => r.kind !== "sign" && r.label.toLowerCase().includes(q)).slice(0, 12);
+    if (!hits.length) { sr.style.display="none"; return; }
+    sr.innerHTML = hits.map((h,i) => `<div class="sr-item" data-hi="${i}"><span>${esc(h.label)}</span><span class="sr-tag">${h.tag}</span></div>`).join("");
+    sr.style.display = "block";
+    sr.querySelectorAll(".sr-item").forEach(el => el.onclick = () => {
+      const ref = hits[parseInt(el.dataset.hi,10)]; map.setView(xzToLL(ref.item.x, ref.item.z), 16); selectMarker(ref); sr.style.display="none"; sb.value="";
     });
   };
-  document.addEventListener("click", (e) => {
-    if (!document.getElementById("search-wrap").contains(e.target)) searchRes.style.display = "none";
-  });
+  document.addEventListener("click", e => { if (!document.getElementById("search-wrap").contains(e.target)) sr.style.display="none"; });
 
-  // ---- Save ----
+  // Save
   async function saveAll() {
     const payload = {};
-    if (state.dirty.graph) {
-      payload.graph_patch = {
-        limits: state.graph.limits,
-        surfaces: state.graph.surfaces,
-        locked: Array.from(state.lockedSet).sort((a, b) => a - b),
-      };
-    }
+    if (state.dirty.graph) payload.graph_patch = { limits: state.graph.limits, surfaces: state.graph.surfaces, locked: Array.from(state.lockedSet).sort((a,b)=>a-b) };
     if (state.dirty.locations) payload.locations = state.locations;
     if (state.dirty.speeds) payload.speeds = state.speeds;
     if (state.dirty.balance) payload.balance = state.balance;
-    if (Object.keys(payload).length === 0) return;
-
-    const btn = document.getElementById("btn-save");
-    btn.disabled = true;
-    btn.textContent = "Saving...";
+    if (state.dirty.cars_override) payload.cars_override = state.carOverrides;
+    if (state.dirty.car_variants) payload.car_variants = state.carVariants;
+    if (state.dirty.rp_data) payload.rp_data = state.rpData;
+    if (!Object.keys(payload).length) return;
+    const btn = document.getElementById("btn-save"); btn.disabled = true; btn.textContent = "Saving...";
     try {
-      const resp = await fetch("/api/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
-      state.dirty = { graph: false, locations: false, speeds: false, balance: false };
-      state.dirtyCount = 0;
-      if (state.graph.meta) state.graph.meta.updated_at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-      updateDirtyUI();
-      showToast(`Saved: ${data.saved.join(", ")}`);
-    } catch (err) {
-      updateDirtyUI();
-      showToast(`Save failed: ${err.message}`, true);
-    }
+      const resp = await fetch("/api/save", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
+      const data = await resp.json(); if (!resp.ok || !data.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+      Object.keys(state.dirty).forEach(k => state.dirty[k] = false); state.dirtyCount = 0;
+      updateDirtyUI(); showToast(`Saved: ${data.saved.join(", ")}`);
+    } catch (err) { updateDirtyUI(); showToast(`Save failed: ${err.message}`, true); }
   }
-
   document.getElementById("btn-save").onclick = saveAll;
   document.getElementById("btn-undo").onclick = undo;
   document.getElementById("btn-redo").onclick = redo;
 
-  // ---- Keyboard Shortcuts ----
-  document.addEventListener("keydown", (e) => {
-    const tag = (e.target.tagName || "").toLowerCase();
-    const typing = tag === "input" || tag === "textarea" || tag === "select";
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault(); saveAll(); return;
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-      if (!typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } return;
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
-      if (!typing) { e.preventDefault(); redo(); } return;
-    }
-    if (typing) return;
-    if (e.key === "1") setTool("inspect");
-    else if (e.key === "2") setTool("brush");
-    else if (e.key === "3") setTool("stretch");
-    else if (e.key === "4") setTool("add");
-    else if (e.key === "Escape") { clearStretch(); clearSelectionHighlight(); state.selected = null; renderInspector(); }
+  document.addEventListener("keydown", e => {
+    const tag = (e.target.tagName||"").toLowerCase(), typing = ["input","textarea","select"].includes(tag);
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="s") { e.preventDefault(); saveAll(); return; }
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z" && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="y" && !typing) { e.preventDefault(); redo(); return; }
+    if (typing || state.view !== "map") return;
+    if (e.key==="1") setTool("inspect"); else if (e.key==="2") setTool("brush"); else if (e.key==="3") setTool("stretch"); else if (e.key==="4") setTool("add");
+    else if (e.key==="Escape") { clearStretch(); clearSel(); state.selected=null; renderInspector(); }
   });
 
-  // ---- Initial Load ----
   async function init() {
-    buildPaletteUI();
-    buildLayersUI();
+    buildPaletteUI(); buildLayersUI();
     try {
-      const resp = await fetch("/api/data");
-      const data = await resp.json();
-      state.graph = data.graph;
-      state.locations = data.locations;
-      state.speeds = data.speeds;
-      state.balance = data.balance;
-      state.defaultBalance = data.default_balance;
-      state.tf = state.graph.meta.transform;
-      state.lockedSet = new Set(state.graph.locked || []);
-
-      buildIndices();
-      renderRoads();
-      renderMarkers();
-      renderParams();
-      refreshStats();
-      updateDirtyUI();
-      showToast(`Loaded ${state.graph.edges.length} roads & ${state.markerRefs.length} markers`);
-    } catch (err) {
-      showToast(`Failed to load data: ${err.message}`, true);
-    }
+      const data = await (await fetch("/api/data")).json();
+      state.graph = data.graph; state.locations = data.locations; state.speeds = data.speeds;
+      state.balance = data.balance; state.defaultBalance = data.default_balance;
+      state.cars = data.cars || []; state.carVariants = data.car_variants || {};
+      state.rpData = data.rp_data || { people_names: [], cargo_items: [] };
+      state.tf = state.graph.meta.transform; state.lockedSet = new Set(state.graph.locked || []);
+      buildIndices(); renderRoads(); renderMarkers(); renderParams(); renderNames(); renderCargoTable(); refreshStats(); updateDirtyUI();
+      showToast(`Loaded ${state.graph.edges.length} roads · ${state.cars.length} cars · ${state.markerRefs.length} markers`);
+    } catch (err) { showToast(`Load failed: ${err.message}`, true); }
   }
   init();
 })();
