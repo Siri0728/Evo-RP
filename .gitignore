@@ -1,0 +1,25 @@
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# PyInstaller build outputs & release zips
+build/
+dist/
+release/
+*.zip
+
+# Personal user save data & local runtime caches (never commit!)
+career_save.json
+config.json
+acevo_races_cache.json
+portable.flag
+GEMINI.md
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

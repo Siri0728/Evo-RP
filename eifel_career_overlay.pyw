@@ -1,0 +1,252 @@
+import ctypes
+from ctypes import wintypes
+import os
+import subprocess
+import sys
+import threading
+import time
+
+try:
+    import webview
+except ImportError:
+    ctypes.windll.user32.MessageBoxW(
+        0,
+        "pywebview is required for the AC EVO Smartphone HUD.\n\nOpen Command Prompt and run:\npip install pywebview",
+        "AC EVO Eifel Career HUD",
+        0x10
+    )
+    sys.exit(1)
+
+from paths import APP_DIR, bundle_path
+os.chdir(APP_DIR)
+
+from bridge import (
+    APP_TITLE, PILLS_TITLE, POPUP_TITLE, SIGN_TITLE, ALERT_TITLE, COMPACT_TOP_Y,
+    OverlayBridge, get_wheel_button_mask, is_binding_pressed,
+)
+from dispatch import DispatchManager
+from economy import CareerEconomy
+from telemetry import ACEvoTelemetryReader
+from tray import SystemTrayIcon
+
+UI_FILE = bundle_path("ui.html")
+CSS_FILE = bundle_path("styles.css")
+JS_FILE = bundle_path("app.js")
+
+user32 = ctypes.windll.user32
+MOD_ALT = 0x0001
+MOD_NOREPEAT = 0x4000
+VK_TAB = 0x09
+VK_SHIFT = 0x10
+VK_CONTROL = 0x11
+VK_MENU = 0x12
+
+
+def is_acevo_running() -> bool:
+    try:
+        out = subprocess.check_output(
+            ["tasklist", "/FI", "IMAGENAME eq AssettoCorsaEVO.exe", "/NH"],
+            creationflags=0x08000000, text=True
+        )
+        return "AssettoCorsaEVO.exe" in out
+    except Exception:
+        return False
+
+
+def start_background_workers(bridge: OverlayBridge):
+    def telemetry_worker():
+        last_tick = time.time()
+        prev_phone_down = False
+        prev_hud_down = False
+        prev_tab_down = False
+        game_seen = False
+        while True:
+            tel = bridge._telemetry.poll()
+            now = time.time()
+            bridge._eco.poll_speed_signs_fast(tel)
+
+            cfg = bridge._eco.config
+            alt_down = bool(user32.GetAsyncKeyState(VK_MENU) & 0x8000)
+            ctrl_down = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
+            shift_down = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
+
+            phone_bind = cfg.get("input_phone_toggle")
+            if not isinstance(phone_bind, dict) and cfg.get("wheel_mini_btn", -1) >= 0:
+                phone_bind = {"type": "joy", "code": int(cfg["wheel_mini_btn"]), "label": f"Wheel #{int(cfg['wheel_mini_btn']) + 1}"}
+            hud_bind = cfg.get("input_hud_toggle")
+            if not isinstance(hud_bind, dict) and cfg.get("wheel_toggle_btn", -1) >= 0:
+                hud_bind = {"type": "joy", "code": int(cfg["wheel_toggle_btn"]), "label": f"Wheel #{int(cfg['wheel_toggle_btn']) + 1}"}
+
+            need_joy = (
+                (isinstance(phone_bind, dict) and phone_bind.get("type") == "joy")
+                or (isinstance(hud_bind, dict) and hud_bind.get("type") == "joy")
+            )
+            joy_mask = get_wheel_button_mask() if need_joy else 0
+
+            # Universal Phone Toggle (custom Key / Wheel / Gamepad, default TAB)
+            if isinstance(phone_bind, dict):
+                is_tab_key = (phone_bind.get("type") == "key" and int(phone_bind.get("code", -1)) == VK_TAB)
+                p_down = is_binding_pressed(phone_bind, joy_mask) and not (is_tab_key and (alt_down or ctrl_down or (shift_down and not isinstance(hud_bind, dict))))
+                if p_down and not prev_phone_down:
+                    bridge.toggle_phone()
+                prev_phone_down = p_down
+            else:
+                tab_down = bool(user32.GetAsyncKeyState(VK_TAB) & 0x8000)
+                if tab_down and not prev_tab_down and not alt_down and not ctrl_down and not shift_down:
+                    bridge.toggle_phone()
+                prev_tab_down = tab_down
+
+            # Universal HUD Toggle (custom Key / Wheel / Gamepad, default Shift+TAB when unbound)
+            if isinstance(hud_bind, dict):
+                is_tab_key = (hud_bind.get("type") == "key" and int(hud_bind.get("code", -1)) == VK_TAB)
+                h_down = is_binding_pressed(hud_bind, joy_mask) and not (is_tab_key and (alt_down or ctrl_down))
+                if h_down and not prev_hud_down:
+                    bridge.toggle_pills()
+                prev_hud_down = h_down
+            else:
+                sh_tab = bool(user32.GetAsyncKeyState(VK_TAB) & 0x8000) and shift_down and not alt_down and not ctrl_down
+                if sh_tab and not prev_hud_down:
+                    bridge.toggle_pills()
+                prev_hud_down = sh_tab
+
+            if now - last_tick >= 1.0:
+                dt = now - last_tick
+                last_tick = now
+                bridge._eco.tick_economy_and_survival(tel, dt, bridge._disp)
+                if bridge._eco.config.get("auto_close_with_game"):
+                    running = is_acevo_running()
+                    if running:
+                        game_seen = True
+                    elif game_seen and not running:
+                        bridge.close_app()
+                        break
+
+            time.sleep(max(0.06, 1.0 / bridge._eco.config.get("poll_hz", 15)))
+
+    threading.Thread(target=telemetry_worker, daemon=True).start()
+
+
+if __name__ == "__main__":
+    eco = CareerEconomy()
+    disp = DispatchManager(eco)
+    telemetry = ACEvoTelemetryReader(eco.config)
+    bridge = OverlayBridge(eco, disp, telemetry, start_background_workers)
+    tray = SystemTrayIcon(bridge)
+    bridge._tray = tray
+    tray.start()
+    cfg = eco.config
+
+    with open(UI_FILE, "r", encoding="utf-8") as f:
+        html_src = f.read()
+    with open(CSS_FILE, "r", encoding="utf-8") as f:
+        css_src = f.read()
+    with open(JS_FILE, "r", encoding="utf-8") as f:
+        js_src = f.read()
+    html_base = html_src.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_src}\n</style>")
+    pills_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("compact");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='pills';</script>\n<script>\n{js_src}\n</script>")
+    popup_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("popup-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='popup';</script>\n<script>\n{js_src}\n</script>")
+    sign_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("sign-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='sign';</script>\n<script>\n{js_src}\n</script>")
+    alert_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("alert-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='alert';</script>\n<script>\n{js_src}\n</script>")
+    phone_html = html_base.replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='phone';</script>\n<script>\n{js_src}\n</script>")
+
+    sw = user32.GetSystemMetrics(0)
+    sh = user32.GetSystemMetrics(1)
+    safe_x = max(0, int(cfg.get("hud_safe_x", 0)))
+    safe_y = max(0, int(cfg.get("hud_safe_y", 0)))
+    init_pill_w = 340
+    init_pill_y = int(cfg.get("pills_y", COMPACT_TOP_Y)) + safe_y
+    if cfg.get("pills_align") == "left" and cfg.get("pills_x") is not None:
+        init_pill_x = max(0, int(cfg["pills_x"]) + safe_x)
+    else:
+        init_pill_x = max(12, sw - init_pill_w - int(cfg.get("pills_right_gap", 16)) - safe_x)
+
+    # Window 1: Always-visible compact transparent HUD + Mission Card + Under-HUD Notifications
+    pills_win = webview.create_window(
+        PILLS_TITLE,
+        html=pills_html,
+        js_api=bridge,
+        x=init_pill_x,
+        y=init_pill_y,
+        width=init_pill_w,
+        height=110,
+        min_size=(120, 32),
+        frameless=True,
+        shadow=False,
+        transparent=True,
+        on_top=True,
+        easy_drag=False,
+        background_color="#010203"
+    )
+
+    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (starts off-screen & hidden)
+    popup_win = webview.create_window(
+        POPUP_TITLE,
+        html=popup_html,
+        js_api=bridge,
+        x=-2400,
+        y=-2400,
+        width=380,
+        height=96,
+        min_size=(200, 54),
+        frameless=True,
+        shadow=False,
+        transparent=False,
+        on_top=True,
+        easy_drag=False,
+        background_color="#101217"
+    )
+
+    # Window 3: German Speed Limit Sign above AC EVO speedometer (184x184 DPI-proof uncropped canvas, transparent, click-through)
+    sign_win = webview.create_window(
+        SIGN_TITLE,
+        html=sign_html,
+        js_api=bridge,
+        x=max(0, min(sw - 184, sw - int(cfg.get("sign_right", 190)) - safe_x - 148)),
+        y=max(0, min(sh - 184, sh - int(cfg.get("sign_bottom", 175)) - safe_y - 148)),
+        width=184,
+        height=184,
+        min_size=(160, 160),
+        frameless=True,
+        shadow=False,
+        transparent=True,
+        on_top=True,
+        easy_drag=False,
+        background_color="#010203"
+    )
+
+    # Window 4: Center-Screen Icon Alert & Anti-Radar Speed Camera HUD (320x220 DPI-safe, transparent, click-through)
+    alert_win = webview.create_window(
+        ALERT_TITLE,
+        html=alert_html,
+        js_api=bridge,
+        x=max(8, int((sw - 320) // 2)),
+        y=max(36, int(sh * 0.14) + safe_y // 2),
+        width=320,
+        height=220,
+        min_size=(200, 150),
+        frameless=True,
+        shadow=False,
+        transparent=True,
+        on_top=True,
+        easy_drag=False,
+        background_color="#010203"
+    )
+
+    # Window 5: Toggleable 9:16 Smartphone HUD (TAB hides/shows Phone while HUD stays always visible)
+    phone_win = webview.create_window(
+        APP_TITLE,
+        html=phone_html,
+        js_api=bridge,
+        x=cfg["window_x"],
+        y=cfg["window_y"],
+        width=max(450, cfg["window_w"]),
+        height=max(790, cfg["window_h"]),
+        min_size=(360, 520),
+        frameless=True,
+        shadow=False,
+        transparent=False,
+        on_top=True,
+        easy_drag=False,
+        background_color="#090A0D"
+    )
+    webview.start(bridge._attach_windows, (phone_win, pills_win, popup_win, sign_win, alert_win))

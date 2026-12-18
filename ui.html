@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- CHROMA-KEYED TRANSPARENT ICON-FIRST AC EVO HUD + MISSION CARD + UNDER-HUD BANNER -->
+<div id="driving-hud">
+  <div id="hud-stack" class="hud-stack">
+    <!-- TOP PRIORITY 1: ACTIVE MISSION CARD (ALWAYS ON TOP OF HUD STACK) -->
+    <div id="hud-mission-card" class="mission-card" style="display:none;"></div>
+
+    <!-- WORLD MAP MINIMAL GPS TARGET HINT (ONLY ELEMENT SHOWN WHEN IN-GAME MAP IS OPEN) -->
+    <div id="hud-map-gps" class="map-gps-chip" style="display:none;"></div>
+
+    <!-- OPTIONAL MONEY · LEVEL · REPUTATION (ALSO AUTO-FLASHES ON ANY CHANGE!) -->
+    <div id="hud-row-stats" class="hud-stats-row" style="display:none;">
+      <div class="hud-stats">
+        <span id="fp-money" class="hud-money">18,000 €</span>
+        <span class="hud-sep">·</span>
+        <span id="fp-lvl-wrap" class="hud-stat-pair hud-lvl" title="Driver Level">
+          <svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 4h12v5a6 6 0 0 1-12 0V4z"/><path d="M6 6H3v3a3 3 0 0 0 3 3"/><path d="M18 6h3v3a3 3 0 0 1-3 3"/><path d="M12 15v5"/><path d="M8 20h8"/></svg>
+          <span id="fp-lvl">1</span>
+        </span>
+        <span class="hud-sep">·</span>
+        <span id="fp-rep-wrap" class="hud-stat-pair hud-rep" title="Driver Rating">
+          <svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span id="fp-rep">5.0</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- NUTRITION BAR (HIDDEN ABOVE 25%; YELLOW 10-25%, RED <=10%) -->
+    <div id="row-food" class="hud-vital-row" title="Nutrition" style="display:none;">
+      <span class="hud-ico">
+        <svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 3v7a3 3 0 0 0 6 0V3"/><path d="M7 3v18"/><path d="M16 3v18"/><path d="M16 3c3 0 4 3 4 6v4h-4"/></svg>
+      </span>
+      <div class="hud-bar-track"><div id="bar-hng" class="hud-bar-fill" style="width:88%;"></div></div>
+    </div>
+
+    <!-- ENERGY BAR (HIDDEN ABOVE 25%; YELLOW 10-25%, RED <=10%) -->
+    <div id="row-energy" class="hud-vital-row" title="Energy" style="display:none;">
+      <span class="hud-ico">
+        <svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </span>
+      <div class="hud-bar-track"><div id="bar-ftg" class="hud-bar-fill" style="width:90%;"></div></div>
+    </div>
+
+    <!-- HUD BALANCE CHANGE CHIP (+950 € / -45 €) -->
+    <div id="hud-tx-chip" class="hud-tx-chip" style="display:none;"></div>
+
+    <!-- ICON MICRO-BADGES (RENTAL / DAMAGE / GREEN FREE-REPAIR INDICATOR) -->
+    <div id="hud-micro-row" class="hud-micro-row" style="display:none;"></div>
+
+    <!-- LIVE EATING / SLEEPING / GARAGE REST PROGRESS CARD -->
+    <div id="hud-recovery-card" class="mission-card" style="display:none;border-left-color:#4ADE80;"></div>
+
+    <!-- FREE ROAM IN-GAME AC EVO GPS DESTINATION & REMAINING KM -->
+    <div id="hud-gps-card" class="gps-hud-card" style="display:none;"></div>
+  </div>
+  <div id="under-banner" class="under-pill-banner"></div>
+</div>
+
+<!-- NATIVELY CLICKABLE SERVICE ACTION POPUP (SEPARATE NON-TRANSPARENT WINDOW UNDER HUD) -->
+<div id="popup-hud">
+  <div id="park-popup" class="park-popup"></div>
+</div>
+
+<!-- GERMAN SPEED LIMIT SIGN AT TOP-LEFT OF SPEEDOMETER (DEAD-CENTER ARIAL FLEX + UNCROPPED HALO) -->
+<div id="sign-hud">
+  <div id="hud-speed-sign" class="speed-sign-wrap" title="Live Eifel Speed Limit">
+    <div class="speed-sign-halo"></div>
+    <div class="speed-sign-circle"><span id="hud-speed-txt" class="speed-sign-num">100</span></div>
+  </div>
+</div>
+
+<!-- CENTER-SCREEN ALERT ICON & ANTI-RADAR SPEED CAMERA DETECTOR -->
+<div id="alert-hud">
+  <div id="radar-hud" class="radar-hud">
+    <div id="radar-lim" class="radar-lim">50</div>
+    <div class="radar-pill">
+      <div class="radar-dots left">
+        <span class="rdot d0"></span><span class="rdot d1"></span><span class="rdot d2"></span><span class="rdot d3"></span><span class="rdot d4"></span>
+      </div>
+      <div class="radar-cam">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      </div>
+      <div class="radar-dots right">
+        <span class="rdot d4"></span><span class="rdot d3"></span><span class="rdot d2"></span><span class="rdot d1"></span><span class="rdot d0"></span>
+      </div>
+    </div>
+  </div>
+  <div id="radar-result" class="radar-result">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+  </div>
+  <div id="center-flash" class="center-flash"></div>
+</div>
+
+<!-- VERTICAL 9:16 SMARTPHONE HUD -->
+<div id="phone-shell" data-app="home">
+  <div class="notch-accent"></div>
+
+  <div class="top-header">
+    <div class="status-bar pywebview-drag-region">
+      <div class="status-left">
+        <span id="lbl-clock" class="top-clock num">14:25</span>
+        <div id="lbl-shm" class="shm-pill"><span class="dot"></span><span id="shm-txt">WAITING</span></div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-pills-toggle" class="xs top-hud-btn" onclick="pywebview.api.toggle_pills().then(refreshState)" title="Show/Hide Driving HUD">HUD</button>
+        <button class="xs top-ico-btn" onclick="pywebview.api.toggle_phone()" title="Hide Phone (TAB)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <button class="xs top-ico-btn close-btn" onclick="openCloseConfirm(true)" title="Close EVO-RP">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="phone-body">
+  <div class="screen-area">
+
+    <!-- HOME SCREEN -->
+    <div id="app-home" class="app-screen active">
+      <div class="app-grid">
+        <div class="app-tile" onclick="openApp('dispatch')">
+          <span id="badge-dispatch" class="app-badge" style="display:none;">ACTIVE</span>
+          <div class="app-icon ic-dispatch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="9" y="3" width="6" height="3"/><path d="M5 17H3v-5l2-6h14l2 6v5h-2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg>
+          </div>
+          <div class="app-label">Dispatch</div>
+        </div>
+        <div class="app-tile" onclick="openApp('daily')">
+          <span id="badge-daily" class="app-badge" style="display:none;">RACE</span>
+          <div class="app-icon ic-daily">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 21V4h14l-2.5 5L18 14H4"/></svg>
+          </div>
+          <div class="app-label">Race</div>
+        </div>
+        <div class="app-tile" onclick="openApp('tt')">
+          <span id="badge-tt" class="app-badge" style="display:none;">LIVE</span>
+          <div class="app-icon ic-tt">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 15 15"/><line x1="9" y1="2" x2="15" y2="2"/></svg>
+          </div>
+          <div class="app-label">Time Attack</div>
+        </div>
+        <div class="app-tile" onclick="openApp('dealer')">
+          <div class="app-icon ic-dealer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="7.5" cy="15.5" r="4"/><path d="M10.5 12.5L19 4"/><path d="M16 7l3 3"/></svg>
+          </div>
+          <div class="app-label">Dealership</div>
+        </div>
+        <div class="app-tile" onclick="openApp('garage')">
+          <span id="badge-wear" class="app-badge" style="display:none;">DMG</span>
+          <div class="app-icon ic-garage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 10l9-6 9 6v10H3V10z"/><path d="M8 20v-7h8v7"/></svg>
+          </div>
+          <div class="app-label">Garage</div>
+        </div>
+        <div class="app-tile" onclick="openApp('finance')">
+          <div class="app-icon ic-finance">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+          </div>
+          <div class="app-label">Club &amp; Finance</div>
+        </div>
+        <div class="app-tile" onclick="openApp('survival')">
+          <div class="app-icon ic-survival">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 20V5h9v15"/><path d="M13 10h3l2 2v5a1.5 1.5 0 0 0 3 0v-7l-3-3"/><line x1="2" y1="20" x2="15" y2="20"/></svg>
+          </div>
+          <div class="app-label">Pit Stop</div>
+        </div>
+        <div class="app-tile" onclick="openApp('pois')">
+          <div class="app-icon ic-pois">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          </div>
+          <div class="app-label">Eifel GPS</div>
+        </div>
+        <div class="app-tile" onclick="openApp('settings')">
+          <div class="app-icon ic-settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt">
+              <circle cx="12" cy="12" r="3.2"/>
+              <circle cx="12" cy="12" r="6.8"/>
+              <line x1="12" y1="2.2" x2="12" y2="5.2"/>
+              <line x1="12" y1="18.8" x2="12" y2="21.8"/>
+              <line x1="2.2" y1="12" x2="5.2" y2="12"/>
+              <line x1="18.8" y1="12" x2="21.8" y2="12"/>
+              <line x1="5.07" y1="5.07" x2="7.2" y2="7.2"/>
+              <line x1="16.8" y1="16.8" x2="18.93" y2="18.93"/>
+              <line x1="18.93" y1="5.07" x2="16.8" y2="7.2"/>
+              <line x1="7.2" y1="16.8" x2="5.07" y2="18.93"/>
+            </svg>
+          </div>
+          <div class="app-label">Settings</div>
+        </div>
+      </div>
+
+      <button class="home-log-btn" onclick="openApp('log')">
+        <span class="home-log-ico">📋</span>
+        <span class="home-log-body">
+          <span class="home-log-title">Career Log</span>
+          <span id="home-log-preview" class="home-log-sub">No activity yet</span>
+        </span>
+        <span class="home-log-arrow">›</span>
+      </button>
+
+      <!-- LAST TRIP 5-STAR RECEIPT CARD (IF AVAILABLE) -->
+      <div id="home-receipt" class="receipt-card" style="display:none;margin-top:auto;"></div>
+
+      <div id="home-guide" class="card" style="margin-top:auto;">
+        <div class="card-title">CAREER AUTOMATION</div>
+        <div style="font-size:12.5px;color:var(--dim);line-height:1.45;">
+          Driving an unowned car starts <span class="nw">auto&#8209;rental</span>; parking at an owned garage restores Nutrition &amp; Energy for free; refueling bills automatically on exit.
+        </div>
+      </div>
+    </div>
+
+    <!-- APP 1: HYBRID DISPATCH (START YOUR SHIFT + SPECIAL CONTRACTS + MIRRORED MISSION CARD) -->
+    <div id="app-dispatch" class="app-screen">
+      <div class="app-hdr hdr-dispatch">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Dispatch</h2>
+        <button id="btn-board-refresh" class="hdr-icon-btn" onclick="pywebview.api.refresh_board().then(refreshState)" title="Refresh Special Contracts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+      </div>
+
+      <div id="dispatch-idle" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0;overflow-y:auto;padding-right:2px;">
+        <div id="shift-banner" class="shift-active-bar" style="display:none;"></div>
+        <div id="shift-section" class="shift-hero-wrap" style="display:flex;flex-direction:column;gap:8px;flex-shrink:0;">
+          <div class="disp-sec-hdr hero">START YOUR SHIFT</div>
+          <div id="shift-btn-grid" class="shift-grid"></div>
+        </div>
+        <div class="disp-special-wrap">
+          <div class="disp-sec-hdr">SPECIAL CONTRACTS</div>
+          <div id="dispatch-board" class="board-list"></div>
+        </div>
+        <div id="dispatch-receipt" class="receipt-card" style="display:none;flex-shrink:0;"></div>
+      </div>
+
+      <div id="dispatch-active" style="display:none;flex-direction:column;gap:8px;flex:1;min-height:0;">
+        <div id="phone-mission-mirror" class="mission-card phone-mirror"></div>
+        <div id="job-auto-hint" class="ms-auto-hint">Park stationary at pickup to load.</div>
+        <div style="display:flex;gap:6px;margin-top:auto;">
+          <button id="btn-stop-shift-live" class="amber" style="display:none;flex:1;" onclick="pywebview.api.stop_shift().then(refreshState)">STOP SHIFT</button>
+          <button class="danger" style="flex:1;" onclick="pywebview.api.cancel_job().then(refreshState)">CANCEL JOB</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- APP 2: RACES & SPRINTS (EIFEL SPRINTS · ACEVO.GG DAILY RACES · RESULTS) -->
+    <div id="app-daily" class="app-screen">
+      <div class="app-hdr hdr-daily">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Race</h2>
+        <button class="hdr-icon-btn" onclick="pywebview.api.refresh_acevo_races().then(refreshState)" title="Refresh acevo.gg Schedule">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        </button>
+      </div>
+
+      <div id="race-live-card" class="ms-card" style="display:none;"></div>
+
+      <div id="race-pending-card" class="ms-card pending" style="display:none;">
+        <div id="race-pending-head"></div>
+        <div id="race-tier-grid" class="ms-tier-grid"></div>
+        <div class="ms-footnote">+25% Clean Race (&lt;5% damage) · Sponsor perks applied automatically</div>
+      </div>
+
+      <div class="ms-seg-bar tabs3">
+        <button id="btn-rtab-sprints" class="ms-seg-btn active" onclick="setRaceTab('sprints')">Eifel Sprints</button>
+        <button id="btn-rtab-sched" class="ms-seg-btn" onclick="setRaceTab('sched')">Daily Racing</button>
+        <button id="btn-rtab-hist" class="ms-seg-btn" onclick="setRaceTab('hist')">Results</button>
+      </div>
+
+      <div id="race-pane-sprints" class="ms-hist-wrap">
+        <div class="ms-hist-hdr">EIFEL SPRINT RACES (AUTO-DETECTED IN FREE ROAM)</div>
+        <div id="sprint-obj-list" class="ms-hist-list"></div>
+      </div>
+
+      <div id="race-pane-sched" class="ms-hist-wrap" style="display:none;">
+        <div id="acevo-sync-meta" class="ms-hist-hdr">LIVE SCHEDULE FROM ACEVO.GG</div>
+        <div id="acevo-race-list" class="ms-hist-list"></div>
+      </div>
+
+      <div id="race-pane-hist" class="ms-hist-wrap" style="display:none;">
+        <div class="ms-hist-hdr">RECENT RACES &amp; SPRINTS</div>
+        <div id="race-history-list" class="ms-hist-list"></div>
+      </div>
+    </div>
+
+    <!-- APP 3: TIME ATTACK & BTG (ONLINE WR AUTO-SCORING + 5 OBJECTIVES) -->
+    <div id="app-tt" class="app-screen">
+      <div class="app-hdr hdr-tt">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Time Attack</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+
+      <div id="ta-live-card" class="ms-card" style="display:none;"></div>
+      <div id="ta-last-card" class="ms-card" style="display:none;">
+        <div id="ta-last-body"></div>
+      </div>
+
+      <div class="ms-seg-bar">
+        <button id="btn-ttab-obj" class="ms-seg-btn active" onclick="setTaTab('obj')">Eifel Stages</button>
+        <button id="btn-ttab-hist" class="ms-seg-btn" onclick="setTaTab('hist')">Recent Runs</button>
+      </div>
+
+      <div id="ta-pane-obj" class="ms-hist-wrap">
+        <div class="ms-hist-hdr">EIFEL TIME ATTACKS (NO TIME → NEW CAR → BEAT PB)</div>
+        <div id="ta-obj-list" class="ms-hist-list"></div>
+      </div>
+
+      <div id="ta-pane-hist" class="ms-hist-wrap" style="display:none;">
+        <div class="ms-hist-hdr">RECENT TIME ATTACK RUNS</div>
+        <div id="ta-history-list" class="ms-hist-list"></div>
+      </div>
+
+      <div class="ms-btg-strip">
+        <span class="ms-btg-tag">NORDSCHLEIFE BTG · AUTO-TIMED AT TF GATE</span>
+        <span id="lbl-btg" class="num" style="font-size:11.5px;color:var(--cyan);">TF Tickets: 0 Laps | Best BTG: --:--.--</span>
+      </div>
+    </div>
+
+    <!-- APP 4: DEALERSHIP (SPACIOUS LIST + 1-ROW FILTER/SEARCH) -->
+    <div id="app-dealer" class="app-screen">
+      <div class="app-hdr hdr-dealer">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Dealership</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+      <div style="display:flex;gap:5px;flex-shrink:0;">
+        <select id="dealer-filter-sel" style="flex:1;padding:5px 7px;font-size:11.5px;" onchange="DEALER_FILTER=this.value;renderActiveApp(STATE)">
+          <option value="All">All Vehicles</option>
+          <option value="Used Deals">Used Deals (DE Market)</option>
+          <option value="0.10 New">0.10 New Cars</option>
+          <option value="Starters (<=25k)">Starters (&lt;= 25k€)</option>
+          <option value="Large Cargo">Large Cargo</option>
+          <option value="4+ Seats">4+ Seats (VIP Taxi)</option>
+          <option value="Daily Race Cars">Daily Race Cars</option>
+        </select>
+        <input id="dealer-search" type="text" placeholder="Search car..." style="width:130px;padding:5px 7px;font-size:11.5px;" oninput="DEALER_SEARCH=this.value;renderActiveApp(STATE)">
+      </div>
+      <div class="table-wrap" style="min-height:200px;">
+        <table class="dealer-tbl">
+          <thead><tr>
+            <th class="sortable" data-sort="dealer:name" onclick="toggleSort('dealer','name')">Vehicle</th>
+            <th class="sortable td-nowrap" data-sort="dealer:price" onclick="toggleSort('dealer','price')">Price</th>
+            <th class="sortable td-nowrap" data-sort="dealer:rent" onclick="toggleSort('dealer','rent')">Rent/m</th>
+            <th class="sortable td-center td-nowrap" data-sort="dealer:cargo" onclick="toggleSort('dealer','cargo')" title="Cargo Capacity">
+              <svg class="th-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><polyline points="3.3 8 12 13 20.7 8"/><line x1="12" y1="13" x2="12" y2="21"/></svg>
+            </th>
+            <th class="sortable td-center td-nowrap" data-sort="dealer:seats" onclick="toggleSort('dealer','seats')" title="Seats">
+              <svg class="th-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M7 4v9h10"/><path d="M7 13l-2 7"/><path d="M17 13v7"/><path d="M5 17h12"/></svg>
+            </th>
+          </tr></thead>
+          <tbody id="tbody-dealer"></tbody>
+        </table>
+      </div>
+      <div id="variant-bar" class="variant-bar" style="display:none;"></div>
+      <div id="trim-cards" class="trim-cards" style="display:none;"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;flex-shrink:0;">
+        <button class="green" style="padding:7px;" onclick="buyCar(false)">BUY CASH</button>
+        <button class="cyan" style="padding:7px;" onclick="buyCar(true)">FINANCE (25% DOWN)</button>
+      </div>
+      <div style="font-size:10px;color:var(--dim);text-align:center;flex-shrink:0;cursor:help;" title="Pick any unowned car directly in AC EVO's garage — auto-rental starts & bills per minute automatically, and ends when you switch back to an owned car.">
+        <span style="color:var(--gold);font-weight:600;">Auto-Rental:</span> Pick any unowned car in AC EVO's garage to rent per minute.
+      </div>
+    </div>
+
+    <!-- APP 5: MY GARAGE -->
+    <div id="app-garage" class="app-screen">
+      <div class="app-hdr hdr-garage">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Garage</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+
+      <div class="subtab-bar three">
+        <button id="gtab-fleet" class="subtab active" onclick="setGarageTab('fleet')">Fleet</button>
+        <button id="gtab-garages" class="subtab" onclick="setGarageTab('garages')">Garages</button>
+        <button id="gtab-collection" class="subtab" onclick="setGarageTab('collection')">Collection</button>
+      </div>
+
+      <div id="gpane-fleet" class="gpane active">
+        <div class="table-wrap" style="min-height:180px;">
+          <table class="fleet-tbl">
+            <thead><tr>
+              <th class="sortable" data-sort="owned:name" onclick="toggleSort('owned','name')">Owned Car</th>
+              <th class="sortable td-nowrap" data-sort="owned:odometer_km" onclick="toggleSort('owned','odometer_km')">Odo</th>
+              <th class="sortable td-nowrap" data-sort="owned:oil_health_pct" onclick="toggleSort('owned','oil_health_pct')">Oil</th>
+              <th class="sortable td-nowrap" data-sort="owned:damage_pct" onclick="toggleSort('owned','damage_pct')">Dmg</th>
+            </tr></thead>
+            <tbody id="tbody-owned"></tbody>
+          </table>
+        </div>
+        <div id="fleet-detail" class="fleet-foot" title="Customize rims, paint, interior, or trims in AC EVO's Paintshop & Save — workshop costs are auto-billed and added to resale value.">
+          Select an owned car above.
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;flex-shrink:0;">
+          <button class="green xs" style="padding:7px;" onclick="activateCar()">Drive</button>
+          <button id="btn-service-car" class="amber xs" style="padding:7px;" onclick="serviceCar()">Oil Service</button>
+          <button class="danger xs" style="padding:7px;" onclick="sellCar()">Sell</button>
+        </div>
+      </div>
+
+      <div id="gpane-garages" class="gpane">
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th class="sortable" data-sort="garages:name" onclick="toggleSort('garages','name')">Official Garage</th>
+              <th class="sortable" data-sort="garages:slots" onclick="toggleSort('garages','slots')">Slots</th>
+              <th class="sortable" data-sort="garages:price" onclick="toggleSort('garages','price')">Price</th>
+              <th class="sortable" data-sort="garages:state" onclick="toggleSort('garages','state')">State</th>
+            </tr></thead>
+            <tbody id="tbody-garages"></tbody>
+          </table>
+        </div>
+        <button class="red" style="padding:8px;" onclick="buyGarage()">BUY SELECTED OFFICIAL GARAGE</button>
+      </div>
+
+      <div id="gpane-collection" class="gpane">
+        <div id="coll-summary-bar" class="poi-disc-bar"></div>
+        <div style="display:flex;gap:5px;flex-shrink:0;">
+          <select id="coll-filter-sel" style="flex:1;padding:5px 7px;font-size:11.5px;" onchange="COLL_FILTER=this.value;renderActiveApp(STATE)">
+            <option value="all">All Cars</option>
+            <option value="driven">Driven Only</option>
+            <option value="undriven">Not Driven Yet</option>
+            <option value="owned">Owned Only</option>
+          </select>
+          <input id="coll-search" type="text" placeholder="Search car..." style="width:130px;padding:5px 7px;font-size:11.5px;" oninput="COLL_SEARCH=this.value;renderActiveApp(STATE)">
+        </div>
+        <div id="coll-list" class="coll-list"></div>
+      </div>
+    </div>
+
+    <!-- APP 6: CLUB & FINANCE -->
+    <div id="app-finance" class="app-screen">
+      <div class="app-hdr hdr-finance">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Club &amp; Finance</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+
+      <div class="subtab-bar">
+        <button id="ftab-ins" class="subtab active" onclick="setFinanceTab('ins')">Insurance</button>
+        <button id="ftab-loans" class="subtab" onclick="setFinanceTab('loans')">Loans</button>
+        <button id="ftab-spon" class="subtab" onclick="setFinanceTab('spon')">Sponsors</button>
+        <button id="ftab-lic" class="subtab" onclick="setFinanceTab('lic')">Licenses</button>
+      </div>
+
+      <div id="fpane-ins" class="gpane active">
+        <div id="ins-status-card" class="card" style="display:flex;flex-direction:column;gap:6px;flex-shrink:0;"></div>
+        <div class="ms-hist-hdr">PER-CAR INSURANCE (300 KM TERM · ADDITIVE RENEWAL)</div>
+        <div id="ins-cars-list" class="ms-hist-list"></div>
+      </div>
+
+      <div id="fpane-loans" class="gpane">
+        <div id="loan-summary-card" class="card" style="display:flex;flex-direction:column;gap:4px;"></div>
+        <div class="card" style="display:flex;flex-direction:column;gap:5px;">
+          <div class="card-title">TAKE CASH LOAN (25% AUTO-REPAID PER EARNING)</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
+            <button class="green xs" style="padding:7px 4px;" onclick="pywebview.api.take_loan(5000, 5).then(refreshState)">+5,000€<br><span style="font-size:9px;opacity:0.85;">5% · 5.25k</span></button>
+            <button class="cyan xs" style="padding:7px 4px;" onclick="pywebview.api.take_loan(15000, 6.5).then(refreshState)">+15,000€<br><span style="font-size:9px;opacity:0.85;">6.5% · 15.98k</span></button>
+            <button class="amber xs" style="padding:7px 4px;" onclick="pywebview.api.take_loan(40000, 11).then(refreshState)">+40,000€<br><span style="font-size:9px;opacity:0.85;">11% · Lvl 8+</span></button>
+          </div>
+        </div>
+        <div id="loans-list" style="flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:5px;"></div>
+        <div style="display:flex;justify-content:flex-end;flex-shrink:0;">
+          <button class="danger xs" onclick="resetCareer()">Reset Career Save</button>
+        </div>
+      </div>
+
+      <div id="fpane-spon" class="gpane">
+        <div id="sponsor-active-card" class="ms-card" style="display:none;"></div>
+        <div id="sponsor-offers-hdr" class="ms-hist-hdr">SCOUTED SPONSOR OFFERS</div>
+        <div id="sponsor-offers-list" class="ms-hist-list"></div>
+      </div>
+
+      <div id="fpane-lic" class="gpane">
+        <div class="ms-hist-hdr">DMSB / FIA RACING LICENSES (MERIT + REGISTRATION FEE)</div>
+        <div id="license-list" class="ms-hist-list"></div>
+      </div>
+    </div>
+
+    <!-- APP 7: EIFEL PIT -->
+    <div id="app-survival" class="app-screen">
+      <div class="app-hdr hdr-survival">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Pit Stop</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+
+      <div id="pit-vitals-card" class="card" style="display:flex;flex-direction:column;gap:7px;"></div>
+
+      <div class="subtab-bar three">
+        <button id="ptab-food" class="subtab active" onclick="setPitTab('food')"><svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 3v7a3 3 0 0 0 6 0V3"/><path d="M7 3v18"/><path d="M16 3v18"/><path d="M16 3c3 0 4 3 4 6v4h-4"/></svg><span>Dining</span></button>
+        <button id="ptab-sleep" class="subtab" onclick="setPitTab('sleep')"><svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span>Sleep</span></button>
+        <button id="ptab-fuel" class="subtab" onclick="setPitTab('fuel')"><svg class="tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M2 21h15"/><path d="M7 8h5v4H7z"/><path d="M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0v-6l-2.5-2.5"/></svg><span>Fuel</span></button>
+      </div>
+
+      <div id="ppane-food" class="gpane active">
+        <div id="pit-food-venue" class="card" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+          <div class="card-title">DINING OPTIONS (PARK &lt; 5 KM/H AT RESTAURANT, FUEL STATION OR GARAGE)</div>
+          <button class="opt-btn" onclick="pywebview.api.eat(12, 25, false).then(refreshState)">
+            <div class="opt-top"><strong>Road Snacks</strong><span class="opt-price">12 €</span></div>
+            <div class="opt-sub">+25% Nutrition · Quick pit stop bite</div>
+          </button>
+          <button class="opt-btn green" onclick="pywebview.api.eat(35, 80, true).then(refreshState)">
+            <div class="opt-top"><strong>Hot Eifel Meal</strong><span class="opt-price">35 €</span></div>
+            <div class="opt-sub">+80% Nutrition · +15m Energy Boost (35% slower drain)</div>
+          </button>
+        </div>
+      </div>
+
+      <div id="ppane-sleep" class="gpane">
+        <div id="pit-sleep-venue" class="card" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <div class="card" style="display:flex;flex-direction:column;gap:6px;">
+          <div class="card-title">REST &amp; RECOVERY (PARK &lt; 5 KM/H AT GARAGE OR HOTEL)</div>
+          <button class="opt-btn green" onclick="pywebview.api.sleep_garage().then(refreshState)">
+            <div class="opt-top"><strong>Owned Garage Rest &amp; Meal</strong><span class="opt-price">FREE</span></div>
+            <div class="opt-sub">Nutrition &amp; Energy → 100% · Auto-triggers FREE when parked at an owned garage</div>
+          </button>
+          <button class="opt-btn" onclick="pywebview.api.sleep_hotel(120).then(refreshState)">
+            <div class="opt-top"><strong>Hotel Standard Room</strong><span class="opt-price">120 €</span></div>
+            <div class="opt-sub">Energy → 100% · +30% Nutrition · Any official Eifel hotel</div>
+          </button>
+          <button class="opt-btn gold-premium" onclick="pywebview.api.sleep_hotel(280).then(refreshState)">
+            <div class="opt-top"><strong>Hotel am Ring Suite</strong><span class="opt-price">280 €</span></div>
+            <div class="opt-sub">Energy → 100% · +30% Nutrition · +15m Energy Boost</div>
+          </button>
+        </div>
+      </div>
+
+      <div id="ppane-fuel" class="gpane">
+        <div id="pit-fuel-card" class="card" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div id="pit-gas-venue" class="card" style="display:flex;flex-direction:column;gap:5px;"></div>
+        <div style="font-size:11px;color:var(--dim);line-height:1.45;padding:0 3px;">
+          <strong style="color:var(--gold);">Auto-Billing:</strong> Refuel inside AC EVO while parked (&lt; 5 km/h) — net liters added are billed automatically at <strong>1.85 €/L</strong> as soon as you drive out.
+        </div>
+      </div>
+    </div>
+
+    <!-- APP 8: OFFICIAL 0.10 POIs -->
+    <div id="app-pois" class="app-screen">
+      <div class="app-hdr hdr-pois">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2 id="pois-hdr-title">Eifel GPS</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+      <div id="poi-discovery-bar" class="poi-disc-bar"></div>
+      <div style="display:flex;gap:5px;flex-shrink:0;">
+        <select id="poi-filter-sel" style="flex:1;padding:5px 7px;font-size:11.5px;" onchange="POI_FILTER=this.value;renderActiveApp(STATE)">
+          <option value="All">All Locations</option>
+          <option value="Garage">Garages</option>
+          <option value="Meeting Point">Meeting Points</option>
+          <option value="Restaurant">Restaurants</option>
+          <option value="Hotel">Hotels</option>
+          <option value="Gas Station">Gas Stations</option>
+          <option value="POI">Landmarks &amp; POIs</option>
+        </select>
+        <input id="poi-search" type="text" placeholder="Search POI..." style="width:130px;padding:5px 7px;font-size:11.5px;" oninput="POI_SEARCH=this.value;renderActiveApp(STATE)">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th class="sortable" data-sort="pois:name" onclick="toggleSort('pois','name')">Location</th>
+            <th class="sortable" data-sort="pois:type" onclick="toggleSort('pois','type')">Type</th>
+            <th class="sortable" data-sort="pois:town" onclick="toggleSort('pois','town')">Area</th>
+            <th class="sortable" data-sort="pois:from_me" onclick="toggleSort('pois','from_me')">Me</th>
+          </tr></thead>
+          <tbody id="tbody-pois"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- APP 9: SETTINGS -->
+    <div id="app-settings" class="app-screen">
+      <div class="app-hdr hdr-settings">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2 class="pywebview-drag-region">Settings</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+      <div class="settings-scroll">
+        <div id="set-conn-card" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;flex-shrink:0;">
+          <span style="font-size:12px;font-weight:600;color:#fff;">AC EVO TELEMETRY</span>
+          <span id="lbl-set-conn" class="num" style="font-size:12px;color:var(--dim);">Waiting for AC EVO...</span>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+            <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">AC EVO LOGS FOLDER</span>
+            <span id="lbl-logs-status" class="num" style="font-size:11.5px;color:var(--dim);">Auto-detect</span>
+          </div>
+          <div class="set-hint">Used for Map/Garage UI, Paintshop mods &amp; Time Attack detection. Telemetry connects automatically anywhere. Usually <code>C:\Users\&lt;You&gt;\Saved Games\ACE\Logs</code>.</div>
+          <div style="display:flex;gap:4px;">
+            <input id="inp-ace-logs" type="text" placeholder="Auto-detected (leave blank for default)" style="flex:1;min-width:0;padding:5px 7px;font-size:12px;">
+            <button class="cyan xs" onclick="pywebview.api.set_ace_logs_dir(document.getElementById('inp-ace-logs').value).then(refreshState)">Save</button>
+            <button class="xs" onclick="document.getElementById('inp-ace-logs').value='';pywebview.api.set_ace_logs_dir('').then(refreshState)" title="Reset to Windows auto-detect">Auto</button>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+            <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">PHONE SIZE</span>
+            <button class="cyan xs" onclick="pywebview.api.reset_pills_pos().then(refreshState)" title="Reset HUD cards back to top-right corner">Reset HUD Pos</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
+            <button class="xs" onclick="pywebview.api.resize_preset(420,760)">Compact</button>
+            <button class="xs" onclick="pywebview.api.resize_preset(460,820)">Standard</button>
+            <button class="xs" onclick="pywebview.api.resize_preset(520,900)">Large</button>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+            <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">SPEED LIMIT SIGN POSITION</span>
+            <button class="cyan xs" onclick="pywebview.api.reset_sign_pos().then(refreshState)">Reset</button>
+          </div>
+          <div class="slider-row">
+            <span class="slider-lbl">Horiz</span>
+            <input id="rng-sign-r" type="range" min="-60" max="1400" step="5" value="190" oninput="onSignSlider()">
+          </div>
+          <div class="slider-row">
+            <span class="slider-lbl">Vert</span>
+            <input id="rng-sign-b" type="range" min="-60" max="900" step="5" value="175" oninput="onSignSlider()">
+          </div>
+          <div style="display:flex;gap:4px;justify-content:space-between;">
+            <button class="xs" style="flex:1;" onclick="pywebview.api.nudge_sign(15, 0).then(refreshState)">◀ Left</button>
+            <button class="xs" style="flex:1;" onclick="pywebview.api.nudge_sign(0, 15).then(refreshState)">▲ Up</button>
+            <button class="xs" style="flex:1;" onclick="pywebview.api.nudge_sign(0, -15).then(refreshState)">▼ Down</button>
+            <button class="xs" style="flex:1;" onclick="pywebview.api.nudge_sign(-15, 0).then(refreshState)">Right ▶</button>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+            <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">HUD SAFEZONE MARGINS</span>
+            <button class="cyan xs" onclick="pywebview.api.reset_hud_safezone().then(refreshState)">Reset</button>
+          </div>
+          <div class="set-hint">Moves all on-screen HUD elements closer toward the center of your display.</div>
+          <div class="slider-row">
+            <span class="slider-lbl">Horiz</span>
+            <input id="rng-safe-x" type="range" min="0" max="450" step="10" value="0" oninput="onSafezoneSlider()">
+          </div>
+          <div class="slider-row">
+            <span class="slider-lbl">Vert</span>
+            <input id="rng-safe-y" type="range" min="0" max="300" step="10" value="0" oninput="onSafezoneSlider()">
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
+          <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">DISPLAY &amp; TIPS</span>
+          <label class="ace-toggle-lbl" style="font-size:13px;">
+            <input id="chk-hud-stats" type="checkbox" onchange="pywebview.api.set_show_hud_stats(this.checked).then(refreshState)"> <span>Show Money, Level &amp; Rating on Driving HUD</span>
+          </label>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <label class="ace-toggle-lbl" style="font-size:13px;">
+              <input id="chk-tutorials" type="checkbox" onchange="pywebview.api.set_show_tutorials(this.checked).then(refreshState)"> <span>Show first-time tips</span>
+            </label>
+            <button class="xs" onclick="pywebview.api.reset_tutorials().then(refreshState)">Reset Tips</button>
+          </div>
+          <label class="ace-toggle-lbl" style="font-size:13px;">
+            <input id="chk-autoclose" type="checkbox" onchange="pywebview.api.set_autoclose(this.checked)"> <span>Auto-close overlay when AC EVO exits</span>
+          </label>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
+          <span style="font-size:12.5px;font-weight:600;color:#fff;letter-spacing:0.5px;">CONTROLS &amp; LAUNCH</span>
+          <div class="set-action-row">
+            <div class="set-action-info">
+              <strong>Phone Toggle · <span id="lbl-bind-phone" class="nw" style="color:var(--cyan);">TAB</span></strong>
+              <span>Bind any keyboard key, wheel button, or gamepad button to toggle the phone.</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-shrink:0;">
+              <button class="xs" onclick="pywebview.api.bind_input('input_phone_toggle','Phone Toggle').then(refreshState)">Bind</button>
+              <button class="xs" onclick="pywebview.api.clear_input('input_phone_toggle','Phone Toggle').then(refreshState)" title="Reset to TAB">↺</button>
+            </div>
+          </div>
+          <div class="set-action-row">
+            <div class="set-action-info">
+              <strong>HUD Toggle · <span id="lbl-bind-hud" class="nw" style="color:var(--cyan);">Shift+TAB</span></strong>
+              <span>Bind any keyboard key, wheel button, or gamepad button to toggle the driving HUD.</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-shrink:0;">
+              <button class="xs" onclick="pywebview.api.bind_input('input_hud_toggle','HUD Toggle').then(refreshState)">Bind</button>
+              <button class="xs" onclick="pywebview.api.clear_input('input_hud_toggle','HUD Toggle').then(refreshState)" title="Reset to Shift+TAB">↺</button>
+            </div>
+          </div>
+          <div class="set-action-row">
+            <div class="set-action-info">
+              <strong>Steam <span class="nw">Auto&#8209;Launch</span></strong>
+              <span>Copies the Steam launch command. Paste in Steam → <span class="nw">AC EVO</span> → Properties → Launch Options.</span>
+            </div>
+            <button class="cyan xs" onclick="pywebview.api.copy_steam_opt().then(refreshState)">Copy</button>
+          </div>
+          <div class="set-action-row">
+            <div class="set-action-info">
+              <strong>Desktop Shortcut</strong>
+              <span>Creates an <span class="nw">EVO&#8209;RP</span> shortcut on your Desktop.</span>
+            </div>
+            <button class="xs" onclick="pywebview.api.make_shortcut().then(refreshState)">Create</button>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <span style="font-size:12.5px;font-weight:600;color:#fff;letter-spacing:0.5px;"><span class="nw">EVO&#8209;RP</span> VERSION &amp; UPDATES</span>
+            <span id="lbl-app-ver" class="num" style="font-size:12px;color:var(--cyan);font-weight:600;">v0.4.0</span>
+          </div>
+          <div class="set-action-row">
+            <div class="set-action-info">
+              <strong>Save &amp; Config Folder</strong>
+              <span id="lbl-data-dir">Career saves and settings are kept separate from app files.</span>
+            </div>
+            <button class="xs" onclick="pywebview.api.open_data_folder()">Open</button>
+          </div>
+          <div class="set-action-row">
+            <div class="set-action-info">
+              <strong>App Updates</strong>
+              <span id="lbl-upd-status">Check GitHub Releases for newer versions.</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-shrink:0;">
+              <button id="btn-upd-install" class="green xs" style="display:none;" onclick="pywebview.api.install_update().then(refreshState)">Update</button>
+              <button class="cyan xs" onclick="pywebview.api.check_updates().then(refreshState)">Check</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- APP 10: CAREER ACTIVITY LOG -->
+    <div id="app-log" class="app-screen">
+      <div class="app-hdr hdr-log">
+        <button class="hdr-icon-btn" onclick="goHome()" title="Back (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <h2>Career Log</h2>
+        <span class="hdr-spacer"></span>
+      </div>
+      <div id="log-full-list" class="log-list"></div>
+    </div>
+
+  </div>
+
+  <!-- EXPANDABLE FULL DRIVER & VEHICLE PROFILE DRAWER (EXPANDS FROM BOTTOM, CLOSES FROM TOP) -->
+  <div id="profile-drawer" class="profile-drawer">
+    <div class="profile-hdr" onclick="toggleProfile(false)" title="Click to collapse Profile (Esc)">
+      <span class="profile-hdr-title">DRIVER &amp; VEHICLE PROFILE</span>
+      <button class="xs" onclick="event.stopPropagation(); toggleProfile(false)" title="Collapse Profile (Esc)">▼ CLOSE</button>
+    </div>
+    <div id="profile-body" class="profile-body"></div>
+  </div>
+  </div>
+
+  <!-- ALWAYS-VISIBLE BOTTOM CAREER STATS + ACTIVE VEHICLE DOCK (HIDDEN WHILE PROFILE IS EXPANDED) -->
+  <div id="career-dock" class="car-footer" onclick="toggleProfile(true)" title="Click to expand full Driver &amp; Vehicle Profile">
+    <div id="dock-live-strip" class="dock-live-strip" style="display:none;" onclick="event.stopPropagation(); openApp('dispatch');"></div>
+    <div class="dock-stats-row">
+      <span id="dock-money" class="dock-money num">18,000 €</span>
+      <div class="dock-stats-right">
+        <span id="dock-lvl" class="dock-lvl num">LVL 1</span>
+        <span class="car-spec-sep">·</span>
+        <span class="dock-rep num" title="Driver Star Rating"><svg class="star-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span id="dock-rep">5.0</span></span>
+        <span id="dock-chevron" class="dock-chev">▲</span>
+      </div>
+    </div>
+    <div class="car-footer-top">
+      <span id="v-car-mode" class="car-footer-lbl">NOW DRIVING</span>
+      <span id="v-car-dmg" class="car-footer-dmg">Damage: 0%</span>
+    </div>
+    <div class="car-footer-main">
+      <span id="v-car-name" class="car-footer-name">No Active Vehicle</span>
+      <div class="car-footer-specs">
+        <span id="v-car-cargo" class="car-spec-item">Cargo: None</span>
+        <span class="car-spec-sep">·</span>
+        <span id="v-car-seats" class="car-spec-item">0 seats</span>
+      </div>
+    </div>
+  </div>
+  <div id="phone-bottom-bar" class="phone-bottom-bar" onclick="onPhoneHomePill()" title="Tap to return Home, or hide Phone from Home screen">
+    <span class="phone-home-pill"></span>
+  </div>
+
+  <!-- CLOSE OVERLAY CONFIRMATION MODAL (PREVENTS ACCIDENTAL EXIT) -->
+  <div id="close-confirm-modal" class="close-confirm-modal" style="display:none;" onclick="openCloseConfirm(false)">
+    <div class="close-confirm-box" onclick="event.stopPropagation()">
+      <div class="close-confirm-title">CLOSE EVO-RP?</div>
+      <div class="close-confirm-desc">Exit the overlay completely? Use the down arrow (▾) or TAB to hide the phone while keeping EVO-RP running.</div>
+      <div class="close-confirm-btns">
+        <button class="xs" style="flex:1;padding:8px;" onclick="openCloseConfirm(false)">Cancel</button>
+        <button class="red xs" style="flex:1;padding:8px;" onclick="pywebview.api.close_app()">Close App</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,567 @@
+{
+  "garages": [
+    {
+      "id": "g_tf_garage",
+      "name": "Touristenfahrten Garage",
+      "town": "Meuspath",
+      "slots": 3,
+      "price": 24000,
+      "starter": true,
+      "trackside": true,
+      "x": 3963.4,
+      "z": 4856.0,
+      "radius": 65.0
+    },
+    {
+      "id": "g_adenau_garage",
+      "name": "Adenau Garage",
+      "town": "Adenau",
+      "slots": 2,
+      "price": 26000,
+      "starter": true,
+      "trackside": false,
+      "x": 1838.9,
+      "z": 920.2,
+      "radius": 65.0
+    },
+    {
+      "id": "g_motor_milk",
+      "name": "Motor Milk Speedhouse & Garage",
+      "town": "Quiddelbach",
+      "slots": 4,
+      "price": 38000,
+      "starter": false,
+      "trackside": false,
+      "x": 1721.4,
+      "z": 4550.0,
+      "radius": 65.0
+    },
+    {
+      "id": "g_teststrecke_garage",
+      "name": "Teststrecke Garage",
+      "town": "Nurburg",
+      "slots": 3,
+      "price": 45000,
+      "starter": true,
+      "trackside": true,
+      "x": 1422.0,
+      "z": 6824.5,
+      "radius": 70.0
+    },
+    {
+      "id": "g_hist_fahrerlager",
+      "name": "Historisches Fahrerlager Nurburgring",
+      "town": "Nurburg",
+      "slots": 5,
+      "price": 75000,
+      "starter": false,
+      "trackside": true,
+      "x": 2911.3,
+      "z": 5923.1,
+      "radius": 75.0
+    },
+    {
+      "id": "g_bmw_m_testcenter",
+      "name": "BMW M Testcenter Garage",
+      "town": "Nurburg",
+      "slots": 7,
+      "price": 105000,
+      "starter": false,
+      "trackside": true,
+      "x": 2907.4,
+      "z": 5526.1,
+      "radius": 65.0
+    },
+    {
+      "id": "g_gp_fahrerlager",
+      "name": "Nurburgring GP Fahrerlager",
+      "town": "Nurburg",
+      "slots": 10,
+      "price": 140000,
+      "starter": false,
+      "trackside": true,
+      "x": 2533.2,
+      "z": 6160.2,
+      "radius": 100.0
+    }
+  ],
+  "zones": [
+    {
+      "id": "z_mp_tf",
+      "name": "Touristenfahrten",
+      "type": "Meeting Point",
+      "town": "Meuspath",
+      "x": 4041.4,
+      "z": 4816.3,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_quiddelbach",
+      "name": "Quiddelbach",
+      "type": "Meeting Point",
+      "town": "Quiddelbach",
+      "x": 1911.9,
+      "z": 4432.1,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_herschbroich",
+      "name": "Herschbroich",
+      "type": "Meeting Point",
+      "town": "Herschbroich",
+      "x": 4157.4,
+      "z": 2647.6,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_drees",
+      "name": "Drees",
+      "type": "Meeting Point",
+      "town": "Drees",
+      "x": 6115.7,
+      "z": 5546.8,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_welcherath",
+      "name": "Welcherath",
+      "type": "Meeting Point",
+      "town": "Welcherath",
+      "x": 3587.6,
+      "z": 7630.1,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_wimbach",
+      "name": "Wimbach",
+      "type": "Meeting Point",
+      "town": "Wimbach",
+      "x": 100.5,
+      "z": 2866.5,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_mullenbach",
+      "name": "Mullenbach",
+      "type": "Meeting Point",
+      "town": "Mullenbach",
+      "x": 551.1,
+      "z": 7679.5,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_kottenborn",
+      "name": "Kottenborn",
+      "type": "Meeting Point",
+      "town": "Kottenborn",
+      "x": -505.7,
+      "z": 4121.9,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_adenau",
+      "name": "Adenau",
+      "type": "Meeting Point",
+      "town": "Adenau",
+      "x": 1507.1,
+      "z": 842.0,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_honerath",
+      "name": "Honerath",
+      "type": "Meeting Point",
+      "town": "Honerath",
+      "x": -716.1,
+      "z": 1371.5,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_bundesstrasse",
+      "name": "Bundesstrasse",
+      "type": "Meeting Point",
+      "town": "Adenau",
+      "x": 8166.5,
+      "z": 605.6,
+      "radius": 80.0
+    },
+    {
+      "id": "z_mp_barweiler",
+      "name": "Barweiler",
+      "type": "Meeting Point",
+      "town": "Barweiler",
+      "x": -3288.3,
+      "z": 3696.0,
+      "radius": 70.0
+    },
+    {
+      "id": "z_mp_wirft",
+      "name": "Wirft",
+      "type": "Meeting Point",
+      "town": "Wirft",
+      "x": -4048.9,
+      "z": 2008.4,
+      "radius": 80.0
+    },
+    {
+      "id": "z_hotel_ring",
+      "name": "Hotel am Ring",
+      "type": "Hotel",
+      "town": "Meuspath",
+      "x": 4348.8,
+      "z": 4769.7,
+      "radius": 70.0
+    },
+    {
+      "id": "z_hotel_motorsport",
+      "name": "Nurburgring Motorsport Hotel",
+      "type": "Hotel",
+      "town": "Nurburg",
+      "x": 2538.3,
+      "z": 6555.3,
+      "radius": 80.0
+    },
+    {
+      "id": "z_hotel_congress",
+      "name": "Nurburgring Congress Hotel",
+      "type": "Hotel",
+      "town": "Nurburg",
+      "x": 2380.3,
+      "z": 6506.1,
+      "radius": 80.0
+    },
+    {
+      "id": "z_hotel_ferienpark",
+      "name": "Nurburgring Ferienpark",
+      "type": "Hotel",
+      "town": "Drees",
+      "x": 6431.2,
+      "z": 5422.7,
+      "radius": 70.0
+    },
+    {
+      "id": "z_hotel_ring_inn",
+      "name": "The Ring Inn",
+      "type": "Hotel",
+      "town": "Adenau",
+      "x": 3072.8,
+      "z": 2069.9,
+      "radius": 65.0
+    },
+    {
+      "id": "z_hotel_nordschleife",
+      "name": "Hotel an der Nordschleife",
+      "type": "Hotel",
+      "town": "Adenau",
+      "x": 2968.9,
+      "z": 1472.5,
+      "radius": 65.0
+    },
+    {
+      "id": "z_rest_zurnurburg",
+      "name": "Zur Nurburg",
+      "type": "Restaurant",
+      "town": "Nurburg",
+      "x": 3054.4,
+      "z": 4935.0,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_pistenklause",
+      "name": "Restaurant Pistenklause",
+      "type": "Restaurant",
+      "town": "Nurburg",
+      "x": 3065.9,
+      "z": 5345.3,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_mammamia",
+      "name": "Mamma Mia Paddock",
+      "type": "Restaurant",
+      "town": "Nurburg",
+      "x": 2929.7,
+      "z": 5565.5,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_simlounge",
+      "name": "Nurburgring Sim Racing Lounge & Bar",
+      "type": "Restaurant",
+      "town": "Nurburg",
+      "x": 2582.7,
+      "z": 6409.2,
+      "radius": 160.0
+    },
+    {
+      "id": "z_rest_cockpit",
+      "name": "Bistro Cockpit",
+      "type": "Restaurant",
+      "town": "Adenau",
+      "x": 2913.8,
+      "z": 1476.1,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_ventisette",
+      "name": "27 Ventisette",
+      "type": "Restaurant",
+      "town": "Adenau",
+      "x": 2799.6,
+      "z": 1428.3,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_pitstop247",
+      "name": "PitStop 24/7 Automatenkiosk",
+      "type": "Restaurant",
+      "town": "Adenau",
+      "x": 1537.8,
+      "z": 861.2,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_finemore",
+      "name": "Fine & More Restaurant by Florian",
+      "type": "Restaurant",
+      "town": "Adenau",
+      "x": 1137.7,
+      "z": 692.0,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_mediterraneo",
+      "name": "Mediterraneo Pizzeria & Restaurant",
+      "type": "Restaurant",
+      "town": "Adenau",
+      "x": 945.4,
+      "z": 482.1,
+      "radius": 60.0
+    },
+    {
+      "id": "z_gas_bundesstrasse",
+      "name": "Bundesstrasse Tankstelle",
+      "type": "Gas Station",
+      "town": "Meuspath",
+      "x": 5075.2,
+      "z": 4290.3,
+      "radius": 80.0
+    },
+    {
+      "id": "z_gas_nordschleife",
+      "name": "Nurburgring Nordschleife Tankstelle",
+      "type": "Gas Station",
+      "town": "Nurburg",
+      "x": 2815.9,
+      "z": 5709.7,
+      "radius": 120.0
+    },
+    {
+      "id": "z_gas_adenau",
+      "name": "Adenau Tankstelle",
+      "type": "Gas Station",
+      "town": "Adenau",
+      "x": 2790.2,
+      "z": 1332.2,
+      "radius": 65.0
+    },
+    {
+      "id": "z_gas_barweiler_ost",
+      "name": "Barweiler Tankstelle Ost",
+      "type": "Gas Station",
+      "town": "Barweiler",
+      "x": -3657.4,
+      "z": 3617.2,
+      "radius": 80.0
+    },
+    {
+      "id": "z_gas_barweiler_west",
+      "name": "Barweiler Tankstelle Westen",
+      "type": "Gas Station",
+      "town": "Barweiler",
+      "x": -3751.0,
+      "z": 3605.2,
+      "radius": 80.0
+    },
+    {
+      "id": "z_rest_fangio",
+      "name": "Statue von Juan Manuel Fangio",
+      "type": "POI",
+      "town": "Nurburg",
+      "x": 2640.7,
+      "z": 6260.6,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_adenejong",
+      "name": "Skulptur Addene Jong",
+      "type": "POI",
+      "town": "Adenau",
+      "x": 1396.7,
+      "z": 823.5,
+      "radius": 60.0
+    },
+    {
+      "id": "z_rest_silberpfeil",
+      "name": "Silberpfeil",
+      "type": "POI",
+      "town": "Adenau",
+      "x": 1050.4,
+      "z": 620.0,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_ticket_tf",
+      "name": "Ticketverkauf Touristenfahrten",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 3979.9,
+      "z": 4760.5,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_ringspeed",
+      "name": "Ring Speed Motorsport",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 4446.4,
+      "z": 4925.1,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_rsr",
+      "name": "RSR Nurburg",
+      "type": "POI",
+      "town": "Nurburg",
+      "x": 3429.8,
+      "z": 4988.1,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_jlr",
+      "name": "Jaguar Land Rover Test Centre",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 4663.1,
+      "z": 4580.9,
+      "radius": 65.0
+    },
+    {
+      "id": "z_poi_burgruine",
+      "name": "Burgruine Nurburg",
+      "type": "POI",
+      "town": "Nurburg",
+      "x": 3099.5,
+      "z": 4813.4,
+      "radius": 175.0
+    },
+    {
+      "id": "z_poi_hyundain",
+      "name": "Hyundai N Lounge",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 5039.0,
+      "z": 4437.0,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_nurblife",
+      "name": "NurbLife",
+      "type": "POI",
+      "town": "Nurburg",
+      "x": 3039.9,
+      "z": 5275.2,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_rent4ring",
+      "name": "Rent4Ring",
+      "type": "POI",
+      "town": "Nurburg",
+      "x": 2989.9,
+      "z": 5226.6,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_tyretrade",
+      "name": "Tyre Trade Centre",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 5134.2,
+      "z": 4505.4,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_vulcan",
+      "name": "Vulcan Alpha",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 5179.0,
+      "z": 4378.3,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_blackfalcon",
+      "name": "Black Falcon GmbH & Co. KG",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 5200.3,
+      "z": 4423.4,
+      "radius": 60.0
+    },
+    {
+      "id": "z_poi_schwalben",
+      "name": "Schwalbenschwanz-Kurve",
+      "type": "POI",
+      "town": "Meuspath",
+      "x": 5233.2,
+      "z": 3488.2,
+      "radius": 150.0
+    },
+    {
+      "id": "z_poi_kartbahn",
+      "name": "RING'KARTBAHN",
+      "type": "POI",
+      "town": "Nurburg",
+      "x": 2647.4,
+      "z": 6218.8,
+      "radius": 65.0
+    },
+    {
+      "id": "z_poi_brunnchen",
+      "name": "Brunnchen-Kurve",
+      "type": "POI",
+      "town": "Wimbach",
+      "x": 6879.7,
+      "z": 2198.6,
+      "radius": 185.0
+    },
+    {
+      "id": "z_poi_parken_adenau",
+      "name": "Parken bei Adenau",
+      "type": "POI",
+      "town": "Adenau",
+      "x": 3045.8,
+      "z": 1084.3,
+      "radius": 80.0
+    },
+    {
+      "id": "z_poi_kaiser_turm",
+      "name": "Kaiser Wilhelm Turm",
+      "type": "POI",
+      "town": "Adenau",
+      "x": 7196.9,
+      "z": 432.3,
+      "radius": 150.0
+    },
+    {
+      "id": "z_poi_honerath_view",
+      "name": "Honerath Aussichtspunkt",
+      "type": "POI",
+      "town": "Honerath",
+      "x": -1564.5,
+      "z": 1024.2,
+      "radius": 80.0
+    }
+  ]
+}

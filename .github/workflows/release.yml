@@ -1,0 +1,48 @@
+name: Build & Release EVO-RP
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime & build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-build.txt
+
+      - name: Verify Python & JS syntax
+        run: |
+          python -m py_compile eifel_career_overlay.pyw paths.py updater.py tray.py eifel_world.py bridge.py telemetry.py economy.py dispatch.py catalog_data.py
+          node --check app.js
+
+      - name: Build EVO-RP.exe & portable release ZIP
+        run: python build.py
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EVO-RP-win64
+          path: release/*.zip
+
+      - name: Publish GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.zip
+          generate_release_notes: true

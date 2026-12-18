@@ -1,0 +1,2167 @@
+{
+  "ferrari_purosangue": {
+    "ks_id": "ks_ferrari_purosangue",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Design",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Design",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "lamborghini_temerario": {
+    "ks_id": "ks_lamborghini_temerario",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1 - Single Colour",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2 - Livery Ad Personam Interior",
+            "mult": 1.05
+          }
+        ]
+      },
+      {
+        "name": "Alleggerita",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Design 3 - Alleggerita Base",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 4 - Alleggerita Livery Sportiva Interior",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "mercedes_amg_gt63": {
+    "ks_id": "ks_mercedes_amg_gt_63",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Nappa Leather Interior",
+            "mult": 1.0
+          },
+          {
+            "name": "MANUFAKTUR Leather",
+            "mult": 1.05
+          },
+          {
+            "name": "Microcut Interior",
+            "mult": 1.02
+          }
+        ]
+      },
+      {
+        "name": "Aerodynamic",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Nappa Leather Interior",
+            "mult": 1.0
+          },
+          {
+            "name": "MANUFAKTUR Leather",
+            "mult": 1.05
+          },
+          {
+            "name": "Microcut Interior",
+            "mult": 1.02
+          }
+        ]
+      }
+    ]
+  },
+  "mercedes_amg_a45s": {
+    "ks_id": "ks_mercedes_amg_a45_s",
+    "variants": [
+      {
+        "name": "Aero Pack",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard, Leather Interior",
+            "mult": 1.0
+          },
+          {
+            "name": "AMG Performance Plus, Microfibre Interior",
+            "mult": 1.05
+          },
+          {
+            "name": "Limited Edition",
+            "mult": 1.05
+          },
+          {
+            "name": "Street Style Edition",
+            "mult": 1.05
+          },
+          {
+            "name": "Final Edition",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "mercedes_amg_g63": {
+    "ks_id": "ks_mercedes_amg_g_63",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Nappa Leather Interior",
+            "mult": 1.0
+          },
+          {
+            "name": "Night and Manufaktur Interior",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "morgan_super_3": {
+    "ks_id": "ks_morgan_super_3",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Dazzle Ship",
+            "mult": 1.0
+          },
+          {
+            "name": "Heritage",
+            "mult": 1.0
+          },
+          {
+            "name": "Tact",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Special",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Malle Rally Special",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "mazda_mx5_na": {
+    "ks_id": "ks_mazda_mx5_na",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Bi-Colour Interior",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "RS Limited",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "RS Limited",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "mini_cooper_s_mk6": {
+    "ks_id": "ks_mini_jcs_1990",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Stripes",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Tune",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Stripes",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "vw_golf_gti_mk1": {
+    "ks_id": "ks_volkswagen_golf_gti_mk1",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "renault_5_gt_turbo": {
+    "ks_id": "ks_renault_5_gt_turbo",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Sticker 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Sticker 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Special Edition",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "toyota_ae86": {
+    "ks_id": "ks_toyota_ae86_sprinter_trueno",
+    "variants": [
+      {
+        "name": "Zenki",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Two Tone",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Kouki",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Two Tone",
+            "mult": 1.0
+          },
+          {
+            "name": "High Sonic",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Kouki Black Limited",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Black Limited",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Anime Tribute",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Anime Tribute",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "honda_s2000": {
+    "ks_id": "ks_honda_s2000_ap1",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Red-Black Interior",
+            "mult": 1.02
+          },
+          {
+            "name": "Special Edition - Suzuka Blue",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "toyota_gr86": {
+    "ks_id": "ks_toyota_gr86",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Red Contrast Interior",
+            "mult": 1.02
+          }
+        ]
+      },
+      {
+        "name": "Trueno Edition",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Trueno Edition",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Hakone Edition",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Hakone Edition",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "hyundai_i30_n": {
+    "ks_id": "ks_hyundai_i30_n_hb",
+    "variants": [
+      {
+        "name": "Performance",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Performance N Limited",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "N Limited",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "alpine_a290": {
+    "ks_id": "ks_alpine_a290_b",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "abarth_695_biposto": {
+    "ks_id": "ks_abarth_695_biposto",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "datsun_240z": {
+    "ks_id": "ks_datsun_240z_fairlady",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Tuned",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "G Nose",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "alfa_junior_veloce": {
+    "ks_id": "ks_alfa_romeo_junior",
+    "variants": [
+      {
+        "name": "Elettrica 280 CV Veloce",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "vw_golf_8_gti_cs": {
+    "ks_id": "ks_volkswagen_golf_gti_mk8",
+    "variants": [
+      {
+        "name": "Clubsport",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Single Paint, Leather Interior",
+            "mult": 1.0
+          },
+          {
+            "name": "Dual Paint, Leather Interior",
+            "mult": 1.02
+          }
+        ]
+      }
+    ]
+  },
+  "vw_golf_8_r": {
+    "ks_id": "ks_volkswagen_golf_r_mk8",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Single Paint, Leather Interior",
+            "mult": 1.0
+          },
+          {
+            "name": "Art 1",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "alfa_75_turbo_evo": {
+    "ks_id": "ks_alfa_romeo_75_turbo_evo",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "audi_rs3_sportback": {
+    "ks_id": "ks_audi_rs_3_sportback",
+    "variants": [
+      {
+        "name": "Sportback",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Black Pack, RS Plus",
+            "mult": 1.02
+          },
+          {
+            "name": "Carbon Pack, RS Plus Carbon",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "ford_escort_cosworth": {
+    "ks_id": "ks_ford_escort_rs_cosworth",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "\"Motorsport\" Spec",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "toyota_supra_rz": {
+    "ks_id": "ks_toyota_supra_mkiv",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Drift",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Drift",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "alpine_a110_s": {
+    "ks_id": "ks_alpine_a110_s",
+    "variants": [
+      {
+        "name": "Aero Package",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Blue Pack",
+            "mult": 1.0
+          },
+          {
+            "name": "Microfibre Pack",
+            "mult": 1.02
+          },
+          {
+            "name": "Enstone Edition",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "bmw_m2_g87": {
+    "ks_id": "ks_bmw_m2_coupe",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Performance",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Performance",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "mazda_rx7_fd": {
+    "ks_id": "ks_mazda_rx7_fd",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Drift",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "caterham_485_csr": {
+    "ks_id": "ks_caterham_485_csr",
+    "variants": [
+      {
+        "name": "Road",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "1 Stripe",
+            "mult": 1.0
+          },
+          {
+            "name": "2 Stripe",
+            "mult": 1.0
+          },
+          {
+            "name": "3 Stripe",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Track",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "1 Stripe",
+            "mult": 1.0
+          },
+          {
+            "name": "2 Stripe",
+            "mult": 1.0
+          },
+          {
+            "name": "3 Stripe",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Final Edition",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Final Edition",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "chevy_camaro_zl1": {
+    "ks_id": "ks_chevrolet_camaro_zl1",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Gloss Insert",
+            "mult": 1.0
+          },
+          {
+            "name": "Carbon Insert",
+            "mult": 1.05
+          },
+          {
+            "name": "Matte Hood, Carbon Insert",
+            "mult": 1.05
+          },
+          {
+            "name": "Matte Hood, Carbon Insert, Center Stripe",
+            "mult": 1.05
+          }
+        ]
+      },
+      {
+        "name": "1LE",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "1LE - Matte Hood, Carbon Insert",
+            "mult": 1.0
+          },
+          {
+            "name": "1LE - Matte Hood, Carbon Insert, Centre Stripe",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "lotus_emira": {
+    "ks_id": "ks_lotus_emira",
+    "variants": [
+      {
+        "name": "Touring",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Dual Colour",
+            "mult": 1.02
+          }
+        ]
+      },
+      {
+        "name": "Sports",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Dual Colour",
+            "mult": 1.02
+          }
+        ]
+      }
+    ]
+  },
+  "lotus_exige_v6_cup": {
+    "ks_id": "ks_lotus_exige_v6_cup",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Two-Tone",
+            "mult": 1.0
+          },
+          {
+            "name": "Black Edition",
+            "mult": 1.02
+          }
+        ]
+      },
+      {
+        "name": "Lotus Motorsport",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Two-Tone & Carbon",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "lancia_delta_evo2": {
+    "ks_id": "ks_lancia_delta_hf_integrale_evo_ii",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Limited Edition - Giallo Ginestra",
+            "mult": 1.05
+          },
+          {
+            "name": "Limited Edition - Bianco Perlato",
+            "mult": 1.05
+          },
+          {
+            "name": "Limited Edition - Blu Lagos",
+            "mult": 1.05
+          },
+          {
+            "name": "Limited Edition - Club Lancia",
+            "mult": 1.05
+          },
+          {
+            "name": "Limited Edition - Dealers Collection",
+            "mult": 1.05
+          },
+          {
+            "name": "Limited Edition - Edizione Finale",
+            "mult": 1.05
+          }
+        ]
+      },
+      {
+        "name": "Evo 3 \"Violet\"",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Special Edition - Evo 3 \"Violet\"",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "bmw_m3_e46_csl": {
+    "ks_id": "ks_bmw_m3_e46_csl",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "audi_rs6_avant": {
+    "ks_id": "ks_audi_rs_6_avant",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Gloss",
+            "mult": 1.02
+          },
+          {
+            "name": "Carbon",
+            "mult": 1.05
+          },
+          {
+            "name": "Carbon & Audi Exclusive RS",
+            "mult": 1.05
+          },
+          {
+            "name": "Tribute Edition",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_718_gt4_rs": {
+    "ks_id": "ks_porsche_718_cayman_gt4_rs",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Weissach",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Weissach Package",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "bmw_m4_csl": {
+    "ks_id": "ks_bmw_m4_csl",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "bmw_m8_comp": {
+    "ks_id": "ks_bmw_m8_competition",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "BMW Merino Leather Interior",
+            "mult": 1.0
+          },
+          {
+            "name": "BMW Individual Interior Night Blue",
+            "mult": 1.02
+          },
+          {
+            "name": "BMW Individual Interior Tartufo",
+            "mult": 1.02
+          }
+        ]
+      }
+    ]
+  },
+  "alfa_giulia_gtam": {
+    "ks_id": "ks_alfa_romeo_giulia_gtam",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 4",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 5",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 6",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 7",
+            "mult": 1.0
+          },
+          {
+            "name": "Centro Stile 8",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "bmw_m3_e30_evo2": {
+    "ks_id": "ks_bmw_m3_e30_evo_iii",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "audi_r8_v10_perf": {
+    "ks_id": "ks_audi_r8_v10_performance",
+    "variants": [
+      {
+        "name": "Coupe quattro",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Carbon Pack",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "dallara_stradale": {
+    "ks_id": "ks_dallara_stradale_coupe",
+    "variants": [
+      {
+        "name": "Coupe",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Spider",
+        "mult": 1.03,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Track",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_992_gt3_rs": {
+    "ks_id": "ks_porsche_992_gt3_rs",
+    "variants": [
+      {
+        "name": "Clubsport",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Weissach",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Weissach Package",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_964_turbo": {
+    "ks_id": "ks_porsche_964_turbo_3_6",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Contrast Interior",
+            "mult": 1.02
+          }
+        ]
+      },
+      {
+        "name": "X88",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Contrast Interior",
+            "mult": 1.02
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_296_gtb": {
+    "ks_id": "ks_ferrari_296_gtb",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Assetto Fiorano",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Assetto Fiorano - Argento Nurburgring",
+            "mult": 1.0
+          },
+          {
+            "name": "Assetto Fiorano - Giallo Modena",
+            "mult": 1.05
+          },
+          {
+            "name": "Assetto Fiorano - Maranello Concessionaires",
+            "mult": 1.05
+          },
+          {
+            "name": "Assetto Fiorano - Single Colour",
+            "mult": 1.05
+          }
+        ]
+      }
+    ]
+  },
+  "honda_nsx_r": {
+    "ks_id": "ks_honda_nsx_r",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "lamborghini_huracan_sto": {
+    "ks_id": "ks_lamborghini_huracan_sto",
+    "variants": [
+      {
+        "name": "Road",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1 - Single Colour",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2 - Contrast Colour",
+            "mult": 1.02
+          },
+          {
+            "name": "Design 3 - Contrast & Sticker",
+            "mult": 1.02
+          },
+          {
+            "name": "Design 4 - Contrast & SC Sticker",
+            "mult": 1.02
+          }
+        ]
+      },
+      {
+        "name": "Trackday",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Design 1 - Single Colour",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2 - Contrast Colour",
+            "mult": 1.02
+          },
+          {
+            "name": "Design 3 - Contrast & Sticker",
+            "mult": 1.02
+          },
+          {
+            "name": "Design 4 - Contrast & SC Sticker",
+            "mult": 1.02
+          }
+        ]
+      }
+    ]
+  },
+  "mercedes_190e_evo2": {
+    "ks_id": "ks_mercedes_190e_evo_ii",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "peugeot_205_t16": {
+    "ks_id": "ks_peugeot_205_t16",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "audi_sport_quattro": {
+    "ks_id": "ks_audi_sport_quattro",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Black Rings",
+            "mult": 1.02
+          },
+          {
+            "name": "White Rings",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "lamborghini_countach": {
+    "ks_id": "ks_lamborghini_countach",
+    "variants": [
+      {
+        "name": "LP5000 QV",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1 - Single Colour",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_daytona_sp3": {
+    "ks_id": "ks_ferrari_daytona_sp3",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Full Livery Bianco Cervino",
+            "mult": 1.0
+          },
+          {
+            "name": "Spaced Livery Bianco Cervino",
+            "mult": 1.0
+          },
+          {
+            "name": "Full Livery Blu Tour De France",
+            "mult": 1.0
+          },
+          {
+            "name": "Spaced Livery Blu Tour De France",
+            "mult": 1.0
+          },
+          {
+            "name": "Carbon",
+            "mult": 1.05
+          },
+          {
+            "name": "Carbon 10",
+            "mult": 1.05
+          },
+          {
+            "name": "CL 16",
+            "mult": 1.0
+          },
+          {
+            "name": "Tailor Made",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_288_gto": {
+    "ks_id": "ks_ferrari_288_gto",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "caterham_academy_racer": {
+    "ks_id": "ks_caterham_academy",
+    "variants": [
+      {
+        "name": "Academy",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "2-Stripe",
+            "mult": 1.0
+          },
+          {
+            "name": "4-Stripe",
+            "mult": 1.0
+          },
+          {
+            "name": "2-Tone",
+            "mult": 1.0
+          },
+          {
+            "name": "Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "mazda_mx5_nd_cup": {
+    "ks_id": "ks_mazda_mx5_nd_cup",
+    "variants": [
+      {
+        "name": "Global Cup ND1",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Presentation 55",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation White",
+            "mult": 1.0
+          },
+          {
+            "name": "Plain",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Global Cup ND2",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "Presentation 55",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation White",
+            "mult": 1.0
+          },
+          {
+            "name": "Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "bmw_m2_cs_racing": {
+    "ks_id": "ks_bmw_m2_cs_racing",
+    "variants": [
+      {
+        "name": "350",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "M2 CS Racing Presentation 1",
+            "mult": 1.0
+          },
+          {
+            "name": "M2 CS Racing Presentation 2",
+            "mult": 1.0
+          },
+          {
+            "name": "M2 CS Racing Presentation 3",
+            "mult": 1.0
+          },
+          {
+            "name": "M2 CS Racing Plain",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "450",
+        "mult": 1.08,
+        "trims": [
+          {
+            "name": "M2 CS Racing Presentation 1",
+            "mult": 1.0
+          },
+          {
+            "name": "M2 CS Racing Presentation 2",
+            "mult": 1.0
+          },
+          {
+            "name": "M2 CS Racing Presentation 3",
+            "mult": 1.0
+          },
+          {
+            "name": "M2 CS Racing Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ktm_xbow_gt4": {
+    "ks_id": "ks_ktm_x_bow_gt4",
+    "variants": [
+      {
+        "name": "GT4",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "KTM GT4 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "KTM GT4 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "alfa_giulia_sprint_gta": {
+    "ks_id": "ks_alfa_romeo_giulia_gta_sprint",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "audi_r8_lms_gt4": {
+    "ks_id": "ks_audi_r8_lms_gt4_evo",
+    "variants": [
+      {
+        "name": "GT4",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "R8 GT4 Evo Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "R8 GT4 Evo Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_718_gt4_cs": {
+    "ks_id": "ks_porsche_718_cayman_gt4_cs_mr",
+    "variants": [
+      {
+        "name": "GT4",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "GT4 CS Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "GT4 CS Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "dallara_exp": {
+    "ks_id": "ks_dallara_exp",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 3",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_992_gt3_cup": {
+    "ks_id": "ks_porsche_992_gt3_cup",
+    "variants": [
+      {
+        "name": "ABS TC",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Cup 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Cup 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Black Falcon 632",
+            "mult": 1.02
+          },
+          {
+            "name": "Single Colour",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "ABS",
+        "mult": 1.03,
+        "trims": [
+          {
+            "name": "Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Cup 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Cup 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Black Falcon 632",
+            "mult": 1.02
+          },
+          {
+            "name": "Single Colour",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "No ABS No TC",
+        "mult": 1.03,
+        "trims": [
+          {
+            "name": "Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Presentation 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Cup 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Cup 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Black Falcon 632",
+            "mult": 1.02
+          },
+          {
+            "name": "Single Colour",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_488_challenge": {
+    "ks_id": "ks_ferrari_488_challenge_evo",
+    "variants": [
+      {
+        "name": "Ferrari Challenge",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Challenge Evo Presentation 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Challenge Evo Presentation 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Challenge Evo Presentation 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Challenge Evo Presentation 4",
+            "mult": 1.0
+          },
+          {
+            "name": "Challenge Evo Presentation 5",
+            "mult": 1.0
+          },
+          {
+            "name": "Challenge Evo Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "lambo_huracan_st_evo2": {
+    "ks_id": "ks_lamborghini_huracan_st_evo2",
+    "variants": [
+      {
+        "name": "Super Trofeo",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Huracan ST EVO2 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "Huracan ST EVO2 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ktm_xbow_gt2": {
+    "ks_id": "ks_ktm_x_bow_gt2",
+    "variants": [
+      {
+        "name": "GT2",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "KTM GT2 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "KTM GT2 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "maserati_gt2": {
+    "ks_id": "ks_maserati_mc20_gt2",
+    "variants": [
+      {
+        "name": "GT2",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "MC20 GT2 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "MC20 GT2 Design 2",
+            "mult": 1.0
+          },
+          {
+            "name": "MC20 GT2 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "mercedes_amg_gt2": {
+    "ks_id": "ks_mercedes_amg_gt2",
+    "variants": [
+      {
+        "name": "GT2",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "GT2 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "The Beast",
+            "mult": 1.0
+          },
+          {
+            "name": "GT2 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "audi_r8_lms_gt2": {
+    "ks_id": "ks_audi_r8_lms_gt2",
+    "variants": [
+      {
+        "name": "GT2",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "R8 GT2 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "R8 GT2 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_991_gt2_rs_cs": {
+    "ks_id": "ks_porsche_991ii_gt2_rs_clubsport_evo",
+    "variants": [
+      {
+        "name": "GT2",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 99",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "audi_r8_lms_gt3_evo2": {
+    "ks_id": "ks_audi_r8_lms_gt3_evo_2",
+    "variants": [
+      {
+        "name": "GT3",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "R8 GT3 Evo II Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "R8 GT3 Evo II Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ford_mustang_gt3": {
+    "ks_id": "ks_ford_mustang_gt3",
+    "variants": [
+      {
+        "name": "GT3",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Mustang GT3 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "Mustang GT3 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "bmw_m4_gt3_evo": {
+    "ks_id": "ks_bmw_m4_gt3",
+    "variants": [
+      {
+        "name": "GT3",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "M4 GT3 Presentation",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_296_gt3": {
+    "ks_id": "ks_ferrari_296_gt3",
+    "variants": [
+      {
+        "name": "GT3",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "296 GT3 Presentation",
+            "mult": 1.0
+          },
+          {
+            "name": "296 GT3 Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_992_gt3_r_renn": {
+    "ks_id": "ks_porsche_992_gt3_r_rennsport",
+    "variants": [
+      {
+        "name": "GT3",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 4",
+            "mult": 1.0
+          }
+        ]
+      },
+      {
+        "name": "Unrestricted",
+        "mult": 1.16,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 4",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "porsche_935": {
+    "ks_id": "ks_porsche_935",
+    "variants": [
+      {
+        "name": "GT2",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Design 1",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 2",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 3",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 4",
+            "mult": 1.0
+          },
+          {
+            "name": "Design 5",
+            "mult": 1.0
+          },
+          {
+            "name": "Design Plain",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_f40_lm": {
+    "ks_id": "ks_ferrari_f40_lm",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Standard",
+            "mult": 1.0
+          },
+          {
+            "name": "Blue Stripe",
+            "mult": 1.0
+          },
+          {
+            "name": "Half Tone",
+            "mult": 1.0
+          },
+          {
+            "name": "Italia",
+            "mult": 1.0
+          },
+          {
+            "name": "Shell",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_f2004": {
+    "ks_id": "ks_ferrari_f2004",
+    "variants": [
+      {
+        "name": "Standard",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "Default",
+            "mult": 1.0
+          },
+          {
+            "name": "MSC",
+            "mult": 1.0
+          },
+          {
+            "name": "BAR",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  },
+  "ferrari_sf25": {
+    "ks_id": "ks_ferrari_sf_25",
+    "variants": [
+      {
+        "name": "F1 2025",
+        "mult": 1.0,
+        "trims": [
+          {
+            "name": "16 Canada",
+            "mult": 1.0
+          },
+          {
+            "name": "44 Canada",
+            "mult": 1.0
+          },
+          {
+            "name": "16 Miami",
+            "mult": 1.0
+          },
+          {
+            "name": "44 Miami",
+            "mult": 1.0
+          },
+          {
+            "name": "16 Monza",
+            "mult": 1.0
+          },
+          {
+            "name": "44 Monza",
+            "mult": 1.0
+          }
+        ]
+      }
+    ]
+  }
+}
