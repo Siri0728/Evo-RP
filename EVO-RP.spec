@@ -21,6 +21,7 @@ datas = [
     (os.path.join(ROOT, "eifel_road_graph.json"), "."),
     (os.path.join(ROOT, "eifel_speed_limits.json"), "."),
     (os.path.join(ROOT, "eifel_car_variants.json"), "."),
+    (os.path.join(ROOT, "balance.json"), "."),
 ]
 binaries = []
 hiddenimports = [

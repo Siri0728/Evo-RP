@@ -10,6 +10,36 @@ from paths import bundle_path, get_saved_games_dir
 
 ROAD_GRAPH_FILE = "eifel_road_graph.json"
 
+# Calibrated affine transform (AC EVO world x, z meters) <-> (WGS84 lat, lon),
+# fitted against OpenStreetMap Eifel road network (median ICP residual: 1.18 m).
+EIFEL_TRANSFORM = {
+    "lat": [-3.886324475126999e-09, -8.987975110958203e-06, 50.38998784567019],
+    "lon": [1.4053826197393443e-05, -5.725233027151689e-09, 6.910023744020863],
+}
+
+
+def xz_to_latlon(x: float, z: float, transform: dict | None = None) -> tuple[float, float]:
+    """Converts AC EVO Eifel world coordinates (x, z) to WGS84 (lat, lon)."""
+    tf = transform or EIFEL_TRANSFORM
+    a, b, c = tf["lat"]
+    d, e, f = tf["lon"]
+    return (a * x + b * z + c, d * x + e * z + f)
+
+
+def latlon_to_xz(lat: float, lon: float, transform: dict | None = None) -> tuple[float, float]:
+    """Converts WGS84 (lat, lon) back to AC EVO Eifel world coordinates (x, z)."""
+    tf = transform or EIFEL_TRANSFORM
+    a, b, c = tf["lat"]
+    d, e, f = tf["lon"]
+    det = a * e - b * d
+    if abs(det) < 1e-24:
+        return (0.0, 0.0)
+    u = lat - c
+    v = lon - f
+    x = (e * u - b * v) / det
+    z = (a * v - d * u) / det
+    return (x, z)
+
 # Single source of truth for Nordschleife Touristenfahrten Bridge-to-Gantry (BTG) geometry
 BTG_GATE_XZ = (4041.4, 4816.3)       # Touristenfahrten entry/exit barrier
 BTG_GANTRY_XZ = (4291.5, 4571.4)     # Audi Gantry (~350 m NE of TF exit on Döttinger Höhe)
@@ -53,25 +83,70 @@ class EifelRoadRouter:
     """Fast Dijkstra shortest-path router on AC EVO's real 600 km Eifel road network with exact edge-projection snapping."""
 
     def __init__(self, path: str):
+        self.path = path
+        self.meta = {}
+        self.transform = dict(EIFEL_TRANSFORM)
         self.nodes = []
         self.edges = []
+        self.limits = []
+        self.surfaces = []
+        self.locked = set()
         self.adj = []
+        self.edge_adj = []
         self.grid = {}
         self.edge_grid = {}
         self.cell = 150.0
         self._cache = {}
+        self.reload()
+
+    def reload(self, path: str | None = None):
+        """Loads (or reloads) the road graph JSON and rebuilds spatial lookup indices."""
+        if path is not None:
+            self.path = path
+        self.meta = {}
+        self.transform = dict(EIFEL_TRANSFORM)
+        self.nodes = []
+        self.edges = []
+        self.limits = []
+        self.surfaces = []
+        self.locked = set()
+        self.adj = []
+        self.edge_adj = []
+        self.grid = {}
+        self.edge_grid = {}
+        self._cache = {}
         try:
-            src = bundle_path(path)
+            src = self.path if os.path.isabs(self.path) else bundle_path(self.path)
             if os.path.exists(src):
                 with open(src, "r", encoding="utf-8") as f:
                     data = json.load(f)
+                self.meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+                tf = self.meta.get("transform")
+                if isinstance(tf, dict) and "lat" in tf and "lon" in tf:
+                    self.transform = tf
                 self.nodes = data.get("nodes", [])
                 self.adj = [[] for _ in range(len(self.nodes))]
+                self.edge_adj = [[] for _ in range(len(self.nodes))]
                 raw_edges = data.get("edges", [])
-                self.edges = [(int(a), int(b), float(d)) for a, b, d in raw_edges]
+                self.edges = [(int(e[0]), int(e[1]), float(e[2])) for e in raw_edges]
+                raw_limits = data.get("limits")
+                raw_surfaces = data.get("surfaces")
+                if isinstance(raw_limits, list) and len(raw_limits) == len(self.edges):
+                    self.limits = [int(v) for v in raw_limits]
+                else:
+                    self.limits = [100] * len(self.edges)
+                if isinstance(raw_surfaces, list) and len(raw_surfaces) == len(self.edges):
+                    self.surfaces = [str(s) if s in ("paved", "unpaved", "track") else "paved" for s in raw_surfaces]
+                else:
+                    self.surfaces = ["paved"] * len(self.edges)
+                raw_locked = data.get("locked")
+                if isinstance(raw_locked, list):
+                    self.locked = {int(i) for i in raw_locked if 0 <= int(i) < len(self.edges)}
                 for ei, (a, b, d) in enumerate(self.edges):
                     self.adj[a].append((b, d))
                     self.adj[b].append((a, d))
+                    self.edge_adj[a].append((b, d, ei))
+                    self.edge_adj[b].append((a, d, ei))
                     ax, az = self.nodes[a]
                     bx, bz = self.nodes[b]
                     gx0, gx1 = int(min(ax, bx) // self.cell), int(max(ax, bx) // self.cell)
@@ -95,7 +170,57 @@ class EifelRoadRouter:
         except Exception:
             self.nodes = []
             self.edges = []
+            self.limits = []
+            self.surfaces = []
+            self.locked = set()
             self.adj = []
+            self.edge_adj = []
+
+    def has_segment_limits(self) -> bool:
+        """True when the loaded road graph contains v2 per-edge speed limits and surface tags."""
+        return bool(
+            self.edges
+            and int(self.meta.get("version", 1)) >= 2
+            and len(self.limits) == len(self.edges)
+            and len(self.surfaces) == len(self.edges)
+        )
+
+    def get_edge_speed(self, ei: int) -> tuple[int, str]:
+        """Returns (limit_kmh, surface) for edge index ei (limit 0 = unlimited/hidden)."""
+        if 0 <= ei < len(self.edges):
+            return (self.limits[ei], self.surfaces[ei])
+        return (100, "paved")
+
+    def shortest_edge_path(self, s: int, t: int) -> list[int] | None:
+        """Returns the list of edge indices along the shortest path between node indices s and t."""
+        if s == t:
+            return []
+        if not (0 <= s < len(self.nodes) and 0 <= t < len(self.nodes)):
+            return None
+        dist = {s: 0.0}
+        prev = {}
+        pq = [(0.0, s)]
+        eadj = self.edge_adj
+        while pq:
+            d, u = heapq.heappop(pq)
+            if u == t:
+                path = []
+                cur = t
+                while cur != s:
+                    pnode, ei = prev[cur]
+                    path.append(ei)
+                    cur = pnode
+                path.reverse()
+                return path
+            if d > dist.get(u, 1e18):
+                continue
+            for v, w, ei in eadj[u]:
+                nd = d + w
+                if nd < dist.get(v, 1e18):
+                    dist[v] = nd
+                    prev[v] = (u, ei)
+                    heapq.heappush(pq, (nd, v))
+        return None
 
     def snap_to_edge(self, x: float, z: float):
         """Projects (x, z) onto the closest road edge (ei, a, b, w, t, perp_m) so long curved edges never jump or double-count."""

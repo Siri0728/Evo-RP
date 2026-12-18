@@ -21,6 +21,24 @@ SAVE_FILE = data_path("career_save.json")
 LOCATIONS_FILE = bundle_path("eifel_locations.json")
 SPEED_LIMITS_FILE = bundle_path("eifel_speed_limits.json")
 CAR_VARIANTS_FILE = bundle_path("eifel_car_variants.json")
+BALANCE_FILE = bundle_path("balance.json")
+
+DEFAULT_BALANCE = {
+    "starting_balance": 18000.0,
+    "fuel_price_per_liter": 1.85,
+    "tow_fee": 200.0,
+    "emergency_sleep_tow_fee": 600.0,
+    "hunger_drain_per_min": 1.0,
+    "fatigue_drain_per_min": 0.8,
+    "default_country_limit": 100,
+    "offroad_snap_max_m": 22.0,
+    "speed_limit_grace_sec": 2.5,
+    "speeding_tolerance_kmh": 5.0,
+    "radar_detect_m": 250.0,
+    "radar_trigger_m": 38.0,
+    "active_cameras_per_session": 2,
+    "camera_cooldown_sec": 45.0,
+}
 
 
 from eifel_world import (
@@ -259,11 +277,20 @@ class CareerEconomy:
         self.garages = loc_data.get("garages", DEFAULT_GARAGES)
         self.zones = loc_data.get("zones", DEFAULT_ZONES)
 
+        bal_data = load_json(BALANCE_FILE, None) or {}
+        self.balance = dict(DEFAULT_BALANCE)
+        if isinstance(bal_data, dict):
+            for k, v in bal_data.items():
+                if k in self.balance and isinstance(v, (int, float)):
+                    self.balance[k] = v
+
         spd_data = load_json(SPEED_LIMITS_FILE, None) or {}
-        self.default_country_limit = int(spd_data.get("default_country_limit", 100))
+        self.default_country_limit = int(spd_data.get("default_country_limit", self.balance.get("default_country_limit", 100)))
         self.town_zones = spd_data.get("town_zones", [])
         self.town_gates = spd_data.get("town_gates", [])
         self.speed_signs = spd_data.get("signs", [])
+        raw_cams = spd_data.get("cameras")
+        self.camera_spots = list(raw_cams) if isinstance(raw_cams, list) and len(raw_cams) > 0 else list(SPEED_CAMERA_SPOTS)
         self.current_speed_limit = self.default_country_limit  # 0 = Unlimited (Nordschleife TF / Race)
         self.speed_limit_source = "Country Road"
         self.speed_limit_grace_until = 0.0
@@ -334,8 +361,9 @@ class CareerEconomy:
 
         self._dirty = False
         self._last_flush_ts = time.time()
-        # Session state: 2 random Eifel Speed Cameras (Blitzer), Radar HUD, StVO Fines, Tutorials, Session Summary
-        self.session_cameras = random.sample(SPEED_CAMERA_SPOTS, min(2, len(SPEED_CAMERA_SPOTS)))
+        # Session state: random Eifel Speed Cameras (Blitzer), Radar HUD, StVO Fines, Tutorials, Session Summary
+        n_cams = max(0, min(int(self.bal("active_cameras_per_session")), len(self.camera_spots)))
+        self.session_cameras = random.sample(self.camera_spots, n_cams) if n_cams > 0 else []
         self._cam_cooldowns = {}
         self._cam_approached = {}
         self.radar_alert = None
@@ -356,6 +384,31 @@ class CareerEconomy:
         self._last_shm_btg_time = 0.0
         self._last_btg_record_ts = 0.0
         self.refresh_used_cars()
+
+    def bal(self, key: str):
+        """Returns a live-tunable economy/gameplay parameter from balance.json (or DEFAULT_BALANCE)."""
+        return self.balance.get(key, DEFAULT_BALANCE.get(key))
+
+    def reload_world_data(self):
+        """Reloads eifel_road_graph.json, eifel_locations.json, eifel_speed_limits.json, and balance.json."""
+        bal_data = load_json(bundle_path("balance.json"), None) or {}
+        self.balance = dict(DEFAULT_BALANCE)
+        if isinstance(bal_data, dict):
+            for k, v in bal_data.items():
+                if k in self.balance and isinstance(v, (int, float)):
+                    self.balance[k] = v
+        loc_data = load_json(bundle_path("eifel_locations.json"), None)
+        if isinstance(loc_data, dict):
+            self.garages = loc_data.get("garages", self.garages)
+            self.zones = loc_data.get("zones", self.zones)
+        spd_data = load_json(bundle_path("eifel_speed_limits.json"), None) or {}
+        self.default_country_limit = int(spd_data.get("default_country_limit", self.balance.get("default_country_limit", 100)))
+        self.town_zones = spd_data.get("town_zones", [])
+        self.town_gates = spd_data.get("town_gates", [])
+        self.speed_signs = spd_data.get("signs", [])
+        raw_cams = spd_data.get("cameras")
+        self.camera_spots = list(raw_cams) if isinstance(raw_cams, list) and len(raw_cams) > 0 else list(SPEED_CAMERA_SPOTS)
+        ROAD_ROUTER.reload()
 
     def is_map_open(self) -> bool:
         return bool(getattr(self.paintshop_watcher, "map_open", False))
@@ -804,7 +857,7 @@ class CareerEconomy:
         starter_candidates = [g for g in self.garages if g.get("starter")]
         chosen_starter = random.choice(starter_candidates or self.garages[:3])
         self.save = {
-            "balance": 18000.0,
+            "balance": float(self.bal("starting_balance")),
             "xp": 0,
             "podiums": 0,
             "wins": 0,
@@ -1702,7 +1755,7 @@ class CareerEconomy:
             delta_fuel = tel.fuel - self._parked_entry_fuel
             self._parked_entry_fuel = None
             if 0.5 <= delta_fuel <= 120.0:
-                rate = 1.85
+                rate = float(self.bal("fuel_price_per_liter"))
                 cost = round(delta_fuel * rate, 2)
                 self.save["balance"] = round(self.save["balance"] - cost, 2)
                 self.record_tx(-cost, "Fuel", "fuel")
@@ -2395,15 +2448,18 @@ class CareerEconomy:
             return
         cx, cz = tel.coords[0], tel.coords[2]
         now = time.time()
+        detect_m = float(self.bal("radar_detect_m"))
+        trigger_m = float(self.bal("radar_trigger_m"))
+        cooldown_s = float(self.bal("camera_cooldown_sec"))
         nearest_cam = None
-        nearest_d = 250.0
+        nearest_d = detect_m
         nearest_rel_deg = 0
         for cam in self.session_cameras:
             cid = cam["id"]
             dx = float(cam["x"]) - cx
             dz = float(cam["z"]) - cz
             d = math.hypot(dx, dz)
-            if d > 250.0:
+            if d > detect_m:
                 self._cam_approached.pop(cid, None)
                 continue
             rel_deg = 0
@@ -2417,13 +2473,13 @@ class CareerEconomy:
                     if cid in self._cam_approached and d <= 90.0:
                         self._cam_approached.pop(cid, None)
                         last_hit = float(self._cam_cooldowns.get(cid, 0.0))
-                        if now - last_hit >= 45.0:
+                        if now - last_hit >= cooldown_s:
                             self._cam_cooldowns[cid] = now
                             self.radar_result = {"caught": False, "limit": int(cam["limit"]), "ts": now}
                     continue
                 cross = hx * uz - hz * ux
                 rel_deg = int(round(math.degrees(math.atan2(cross, fwd))))
-            if d <= 140.0:
+            if d <= min(140.0, detect_m * 0.8):
                 self._cam_approached[cid] = now
             if d < nearest_d:
                 nearest_d = d
@@ -2446,11 +2502,11 @@ class CareerEconomy:
         }
         self.maybe_show_tutorial("speed_camera_first")
 
-        # Camera trigger when passing within 38 m: Red circle + Fine if speeding, Green clear circle if legal!
-        if nearest_d <= 38.0:
+        # Camera trigger when passing within trigger_m: Red circle + Fine if speeding, Green clear circle if legal!
+        if nearest_d <= trigger_m:
             cid = nearest_cam["id"]
             last_hit = float(self._cam_cooldowns.get(cid, 0.0))
-            if now - last_hit >= 45.0:
+            if now - last_hit >= cooldown_s:
                 self._cam_cooldowns[cid] = now
                 self._cam_approached.pop(cid, None)
                 if is_over:
@@ -2630,6 +2686,12 @@ class CareerEconomy:
             t = max(0.0, min(1.0, ((tx - x1) * vx + (tz - z1) * vz) / l2))
             return math.hypot(tx - (x1 + t * vx), tz - (z1 + t * vz))
 
+        if ROAD_ROUTER.has_segment_limits():
+            # v2 per-road-segment speed limits replace legacy physical sign/gate proximity triggers;
+            # still run high-frequency Speed Camera Radar check after updating heading above.
+            self.poll_speed_cameras_fast(tel)
+            return
+
         # 1. Check physical village entry/exit speed_face gates (18m corridor, +/-56 deg cone)
         best_gate = None
         best_gd = 18.0
@@ -2703,7 +2765,8 @@ class CareerEconomy:
         self.poll_speed_cameras_fast(tel)
 
     def update_speed_limit(self, tel: TelemetryState, dt: float, in_circuit_race: bool):
-        """Tracks real-time Eifel speed limit using heading-filtered physical signs + 14 official town 50-zones."""
+        """Tracks real-time Eifel speed limit via per-road-segment lookup on eifel_road_graph.json (v2),
+        with legacy fallback to town_zones and heading-filtered physical signs for v1 graphs."""
         now = time.time()
         job = self.save.get("active_job")
         no_limit_event = (
@@ -2728,53 +2791,72 @@ class CareerEconomy:
         cx, cz = tel.coords[0], tel.coords[2]
         prev_limit = self.current_speed_limit
 
-        # Track distance driven since last sign override (rural 50 expires at 450m; 60/70/80 at 1500m)
-        if self._active_sign_limit is not None and tel.speed_kmh > 1.0:
-            self._sign_driven_m += (tel.speed_kmh / 3.6) * dt
-            max_sign_m = 450.0 if self._active_sign_limit <= 50 else 1500.0
-            if self._sign_driven_m >= max_sign_m:
-                self._active_sign_limit = None
-                self._sign_driven_m = 0.0
-
-        # Check calibrated village / bypass zones (respects per-zone limit, e.g. 50 km/h villages or 70 km/h Barweiler B258)
-        in_town = ""
-        in_town_lim = 50
-        for t in self.town_zones:
-            if math.hypot(cx - t["x"], cz - t["z"]) <= t["r"]:
-                in_town = t["name"]
-                in_town_lim = int(t.get("limit", 50))
-                break
-        if in_town != self._last_town_name:
-            prev_town = self._last_town_name
-            prev_town_lim = getattr(self, "_last_town_limit", 50)
-            self._last_town_name = in_town
-            self._last_town_limit = in_town_lim if in_town else 50
-            if not in_town and prev_town:
-                # Leaving town/zone clears stale zone limit cleanly, while keeping an explicit higher exit sign if present
-                if self._active_sign_limit is not None and self._active_sign_limit <= prev_town_lim:
-                    self._active_sign_limit = None
-                    self._sign_driven_m = 0.0
-            elif in_town:
-                self._active_sign_limit = None
-                self._sign_driven_m = 0.0
-
-        # Also run sign & gate check on 1 Hz tick (covers unit tests & slow speeds)
+        # Also run sign/gate heading tracker & speed camera check on 1 Hz tick (covers unit tests & slow speeds)
         self.poll_speed_signs_fast(tel)
 
-        if in_town:
-            # Inside a zone, honor its configured limit (50 for towns, 70 for Barweiler B258 bypass) unless a lower sign applies
-            if self._active_sign_limit is not None and self._active_sign_limit < in_town_lim:
+        grace_sec = float(self.bal("speed_limit_grace_sec"))
+
+        if ROAD_ROUTER.has_segment_limits():
+            # Per-road-segment speed limit lookup directly on eifel_road_graph.json (v2).
+            # Hides sign automatically when off-road (> offroad_snap_max_m), on unpaved roads, or on tracks/circuits.
+            max_snap = float(self.bal("offroad_snap_max_m"))
+            snap = ROAD_ROUTER.snap_to_edge(cx, cz)
+            if snap is None or snap[5] > max_snap:
+                new_limit = 0
+                self.speed_limit_source = "Off-Road"
+            else:
+                edge_lim, edge_surf = ROAD_ROUTER.get_edge_speed(snap[0])
+                if edge_surf == "track":
+                    new_limit = 0
+                    self.speed_limit_source = "Track / Circuit"
+                elif edge_surf == "unpaved":
+                    new_limit = 0
+                    self.speed_limit_source = "Unpaved / Off-Road"
+                else:
+                    new_limit = max(0, int(edge_lim))
+                    self.speed_limit_source = "Unlimited" if new_limit == 0 else f"Road {new_limit}"
+        else:
+            # Legacy v1 road graph fallback: calibrated town_zones + heading-filtered physical signs
+            if self._active_sign_limit is not None and tel.speed_kmh > 1.0:
+                self._sign_driven_m += (tel.speed_kmh / 3.6) * dt
+                max_sign_m = 450.0 if self._active_sign_limit <= 50 else 1500.0
+                if self._sign_driven_m >= max_sign_m:
+                    self._active_sign_limit = None
+                    self._sign_driven_m = 0.0
+
+            in_town = ""
+            in_town_lim = 50
+            for t in self.town_zones:
+                if math.hypot(cx - t["x"], cz - t["z"]) <= t["r"]:
+                    in_town = t["name"]
+                    in_town_lim = int(t.get("limit", 50))
+                    break
+            if in_town != self._last_town_name:
+                prev_town = self._last_town_name
+                prev_town_lim = getattr(self, "_last_town_limit", 50)
+                self._last_town_name = in_town
+                self._last_town_limit = in_town_lim if in_town else 50
+                if not in_town and prev_town:
+                    if self._active_sign_limit is not None and self._active_sign_limit <= prev_town_lim:
+                        self._active_sign_limit = None
+                        self._sign_driven_m = 0.0
+                elif in_town:
+                    self._active_sign_limit = None
+                    self._sign_driven_m = 0.0
+
+            if in_town:
+                if self._active_sign_limit is not None and self._active_sign_limit < in_town_lim:
+                    new_limit = self._active_sign_limit
+                    self.speed_limit_source = f"Sign {new_limit}"
+                else:
+                    new_limit = in_town_lim
+                    self.speed_limit_source = in_town
+            elif self._active_sign_limit is not None:
                 new_limit = self._active_sign_limit
                 self.speed_limit_source = f"Sign {new_limit}"
             else:
-                new_limit = in_town_lim
-                self.speed_limit_source = in_town
-        elif self._active_sign_limit is not None:
-            new_limit = self._active_sign_limit
-            self.speed_limit_source = f"Sign {new_limit}"
-        else:
-            new_limit = self.default_country_limit
-            self.speed_limit_source = "Country Road"
+                new_limit = self.default_country_limit
+                self.speed_limit_source = "Country Road"
 
         # Flash speed sign GREEN when limit rises and YELLOW when limit drops (+ braking grace on drop)
         if new_limit != prev_limit:
@@ -2784,11 +2866,12 @@ class CareerEconomy:
             else:
                 self.speed_limit_change_dir = "down"
             if prev_limit == 0 or (new_limit > 0 and new_limit < prev_limit):
-                self.speed_limit_grace_until = max(self.speed_limit_grace_until, now + 2.5)
+                self.speed_limit_grace_until = max(self.speed_limit_grace_until, now + grace_sec)
 
         self.current_speed_limit = new_limit
         in_strict_taxi = bool(job and job.get("kind") == "taxi" and job.get("urgency") == "chauffeur" and job.get("stage") == "dropoff")
-        tol = max(3.0, new_limit * 0.10) if in_strict_taxi else 5.0
+        base_tol = float(self.bal("speeding_tolerance_kmh"))
+        tol = max(3.0, new_limit * 0.10) if in_strict_taxi else base_tol
         self.is_speeding = bool(
             new_limit > 0
             and now >= self.speed_limit_grace_until
@@ -3055,10 +3138,11 @@ class CareerEconomy:
                                     "ok", True
                                 )
                             else:
-                                self.save["balance"] = round(self.save["balance"] - 200.0, 2)
-                                self.record_tx(-200.0, "Roadside tow", "other")
+                                tow_fee = float(self.bal("tow_fee"))
+                                self.save["balance"] = round(self.save["balance"] - tow_fee, 2)
+                                self.record_tx(-tow_fee, "Roadside tow", "other")
                                 self.notify(
-                                    f"ROADSIDE TOW / TELEPORT ({jump_m / 1000.0:.1f} km): -200 EUR auto-billed (Not covered by Liability).",
+                                    f"ROADSIDE TOW / TELEPORT ({jump_m / 1000.0:.1f} km): -{tow_fee:.0f} EUR auto-billed (Not covered by Liability).",
                                     "amber", True
                                 )
                                 self.persist(immediate=True)
@@ -3173,8 +3257,8 @@ class CareerEconomy:
         recovering_now = home_recovering or paid_recovering
         driving = tel.connected and tel.speed_kmh > 3.0 and not tel.is_paused and not in_circuit_race
         if driving and not recovering_now:
-            self.save["hunger"] = min(100.0, self.save["hunger"] + (1.0 / 60.0) * dt)
-            fatigue_rate = (0.8 / 60.0) * (0.65 if now < self.energy_boost_until else 1.0)
+            self.save["hunger"] = min(100.0, self.save["hunger"] + (float(self.bal("hunger_drain_per_min")) / 60.0) * dt)
+            fatigue_rate = (float(self.bal("fatigue_drain_per_min")) / 60.0) * (0.65 if now < self.energy_boost_until else 1.0)
             self.save["fatigue"] = min(100.0, self.save["fatigue"] + fatigue_rate * dt)
 
         food_pct = max(0.0, 100.0 - self.save["hunger"])
@@ -3198,11 +3282,12 @@ class CareerEconomy:
             self.notify(f"ENERGY LOW ({energy_pct:.0f}%): Rest at a Hotel or Owned Garage soon!", "amber", False)
 
         if self.save["fatigue"] >= 100.0:
-            self.save["balance"] -= 600.0
-            self.record_tx(-600.0, "Emergency tow", "other")
+            sleep_tow = float(self.bal("emergency_sleep_tow_fee"))
+            self.save["balance"] -= sleep_tow
+            self.record_tx(-sleep_tow, "Emergency tow", "other")
             self.save["fatigue"] = 50.0
             self._ftg_warn_tier = 0
-            self.notify("EMERGENCY: 0% Energy Micro-Sleep! Towed (-600 EUR). Energy restored to 50%.", "error", True)
+            self.notify(f"EMERGENCY: 0% Energy Micro-Sleep! Towed (-{sleep_tow:.0f} EUR). Energy restored to 50%.", "error", True)
 
         # (Bank & Car Finance loans now repay automatically at 25% of every job/race/TT earning + manual early paydown)
 

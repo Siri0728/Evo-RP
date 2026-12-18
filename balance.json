@@ -1,0 +1,16 @@
+{
+  "starting_balance": 18000.0,
+  "fuel_price_per_liter": 1.85,
+  "tow_fee": 200.0,
+  "emergency_sleep_tow_fee": 600.0,
+  "hunger_drain_per_min": 1.0,
+  "fatigue_drain_per_min": 0.8,
+  "default_country_limit": 100,
+  "offroad_snap_max_m": 22.0,
+  "speed_limit_grace_sec": 2.5,
+  "speeding_tolerance_kmh": 5.0,
+  "radar_detect_m": 250.0,
+  "radar_trigger_m": 38.0,
+  "active_cameras_per_session": 2,
+  "camera_cooldown_sec": 45.0
+}
