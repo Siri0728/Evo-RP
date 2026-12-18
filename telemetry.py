@@ -113,9 +113,6 @@ class ACEvoTelemetryReader:
         self._prev_p_snap = None
         self._prev_move_xz = None
         self._heading_sign = 1.0
-        self._clk_scan_prev = None   # (monotonic_ts, {offset: float_val})
-        self._clk_scan_hits = {}     # {offset: consecutive_match_count}
-        self._clk_last_scan_ts = 0.0
 
     def close(self):
         self.v_phys.close()
@@ -188,9 +185,6 @@ class ACEvoTelemetryReader:
         self._prev_p_snap = None
         self._prev_move_xz = None
         self._heading_sign = 1.0
-        self._clk_scan_prev = None   # (monotonic_ts, {offset: float_val})
-        self._clk_scan_hits = {}     # {offset: consecutive_match_count}
-        self._clk_last_scan_ts = 0.0
         msg_parts = []
         if best_coord_off is not None:
             if best_coord_src == "physics":
@@ -291,69 +285,14 @@ class ACEvoTelemetryReader:
                     last_lap_s = round(ilt_raw / 1000.0, 3)
                 if 5000 <= ibt_raw <= 3600000:
                     best_lap_s = round(ibt_raw / 1000.0, 3)
+            # AC EVO 0.10 SPageFileGraphic does not expose legacy ACC's Clock float at 1628
+            # (and auto-scanning floats matches session elapsed timers, causing 00:01-00:02).
+            # Only accept a valid time-of-day (>= 01:00) if explicitly read from the official offset 1628.
             clk_off = off.get("graphics_clock", 1628)
-            if clk_off >= 0 and clk_off + 4 <= len(g_buf):
+            if clk_off == 1628 and clk_off + 4 <= len(g_buf):
                 c_raw = struct.unpack_from("<f", g_buf, clk_off)[0]
-                if not math.isnan(c_raw) and not math.isinf(c_raw) and 60.0 <= c_raw < 86400.0:
+                if not math.isnan(c_raw) and not math.isinf(c_raw) and 3600.0 <= c_raw < 86400.0:
                     clock_s = round(c_raw, 1)
-            # AC EVO shifts SPageFileGraphic offsets across patches; auto-scan live buffer
-            # for a float32 time-of-day (seconds in [60, 86400)) advancing monotonically.
-            if clock_s < 0.0 and g_status == 2 and len(g_buf) >= 256:
-                now_m = time.monotonic()
-                if now_m - self._clk_last_scan_ts >= 0.9:
-                    self._clk_last_scan_ts = now_m
-                    skip_offs = {
-                        off.get("graphics_car_coordinates", 132),
-                        off.get("graphics_completed_laps", 132),
-                        off.get("graphics_i_current_time", 140),
-                        off.get("graphics_i_last_time", 144),
-                        off.get("graphics_i_best_time", 148),
-                    }
-                    scan_end = min(len(g_buf) - 4, 3000)
-                    cur_cands = {}
-                    for o in range(160, scan_end, 4):
-                        if o in skip_offs:
-                            continue
-                        v = struct.unpack_from("<f", g_buf, o)[0]
-                        if not math.isnan(v) and not math.isinf(v) and 60.0 <= v < 86400.0:
-                            cur_cands[o] = v
-                    if self._clk_scan_prev is not None:
-                        prev_t, prev_c = self._clk_scan_prev
-                        dt_s = now_m - prev_t
-                        if 0.4 <= dt_s <= 10.0:
-                            new_hits = {}
-                            best_o = -1
-                            best_err = 1e9
-                            for o, v in cur_cands.items():
-                                pv = prev_c.get(o)
-                                if pv is None:
-                                    continue
-                                dv = v - pv
-                                if dv < -43200.0:
-                                    dv += 86400.0
-                                # Accept 0.5x to 60x in-game time multiplier
-                                if 0.5 * dt_s <= dv <= 60.0 * dt_s:
-                                    h = self._clk_scan_hits.get(o, 0) + 1
-                                    new_hits[o] = h
-                                    if h >= 3:
-                                        # Prefer closest to 1x real-time
-                                        err = abs(dv / dt_s - 1.0)
-                                        if err < best_err:
-                                            best_err = err
-                                            best_o = o
-                            self._clk_scan_hits = new_hits
-                            if best_o >= 0:
-                                off["graphics_clock"] = best_o
-                                clock_s = round(cur_cands[best_o], 1)
-                                self._clk_scan_prev = None
-                                self._clk_scan_hits = {}
-                            else:
-                                self._clk_scan_prev = (now_m, cur_cands)
-                        else:
-                            self._clk_scan_prev = (now_m, cur_cands)
-                            self._clk_scan_hits = {}
-                    else:
-                        self._clk_scan_prev = (now_m, cur_cands)
 
             if pkt_id == self._last_pkt:
                 self._stale_polls += 1

@@ -297,17 +297,31 @@
     box-shadow: 0 2px 6px rgba(0,0,0,0.7);
   }
   .evo-sign {
-    width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #111; border: 3px solid #E52421;
+    position: relative; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #111; border: 3px solid #E52421;
     display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700;
     font-family: Arial, sans-serif; box-shadow: 0 2px 5px rgba(0,0,0,0.6);
   }
   .evo-sign.unlim { border-color: #3D3B42; color: #3D3B42; background: #e2e8f0; }
+  .evo-gate {
+    position: relative; width: 26px; height: 18px; border-radius: 2px; background: #FACC15; color: #111; border: 2px solid #111;
+    display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800;
+    font-family: Arial, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,0.7);
+  }
+  .evo-dir-arr {
+    position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none;
+  }
+  .evo-dir-arr::after {
+    content: ""; position: absolute; left: -4px; top: -18px;
+    border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 7px solid #FACC15;
+    filter: drop-shadow(0 0 2px #000);
+  }
+  .evo-sign .evo-dir-arr::after { border-bottom-color: #38BDF8; }
   .evo-cam {
     width: 24px; height: 24px; border-radius: 4px; background: #E52421; color: #fff; border: 2px solid #FFD900;
     display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
     box-shadow: 0 0 10px rgba(229,36,33,0.85);
   }
-  .evo-pin.selected, .evo-sign.selected, .evo-cam.selected { transform: scale(1.25); outline: 3px solid #38bdf8; }
+  .evo-pin.selected, .evo-sign.selected, .evo-gate.selected, .evo-cam.selected { transform: scale(1.25); outline: 3px solid #38bdf8; }
   .leaflet-container { background: #080709; font-family: inherit; }
 </style>
 </head>
@@ -372,6 +386,7 @@
         <select id="add-type">
           <option value="camera">Speed Camera</option>
           <option value="sign">Speed Sign</option>
+          <option value="town_gate">Town Gate (Entrance/Exit)</option>
           <option value="garage">Garage</option>
           <option value="Meeting Point">Meeting Point</option>
           <option value="Restaurant">Restaurant</option>
@@ -637,7 +652,7 @@
     roads_paved: L.layerGroup().addTo(map), roads_unpaved: L.layerGroup().addTo(map), roads_track: L.layerGroup().addTo(map),
     garages: L.layerGroup().addTo(map), meeting: L.layerGroup().addTo(map), restaurants: L.layerGroup().addTo(map),
     hotels: L.layerGroup().addTo(map), gas: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map),
-    signs: L.layerGroup(), cameras: L.layerGroup().addTo(map), town_zones: L.layerGroup().addTo(map),
+    signs: L.layerGroup().addTo(map), town_gates: L.layerGroup().addTo(map), cameras: L.layerGroup().addTo(map), town_zones: L.layerGroup().addTo(map),
   };
   state.zoneHandles = L.layerGroup().addTo(map);
 
@@ -841,12 +856,31 @@
     "Gas Station":   { group: "gas", color: "#22c55e", glyph: "F" },
     "POI":           { group: "pois", color: "#38bdf8", glyph: "P" },
   };
+  function yawToMapDeg(x, z, yaw) {
+    if (yaw === undefined || yaw === null || isNaN(yaw)) return null;
+    const r = (parseFloat(yaw) * Math.PI) / 180;
+    // Driver travel direction opposing sign front-face normal (sin(yaw), cos(yaw))
+    const [lat0, lon0] = xzToLL(x, z);
+    const [lat1, lon1] = xzToLL(x - Math.sin(r) * 15, z - Math.cos(r) * 15);
+    const dLat = lat1 - lat0;
+    const dLon = (lon1 - lon0) * Math.cos((lat0 * Math.PI) / 180);
+    return (Math.atan2(dLon, dLat) * 180) / Math.PI;
+  }
   const pinIcon = (c, g) => L.divIcon({ className: "", html: `<div class="evo-pin" style="background:${c}">${g}</div>`, iconSize: [22,22], iconAnchor: [11,11] });
-  const signIcon = l => L.divIcon({ className: "", html: `<div class="evo-sign${l===0?" unlim":""}">${l>0?l:"Ø"}</div>`, iconSize: [22,22], iconAnchor: [11,11] });
+  const signIcon = (l, deg) => L.divIcon({
+    className: "",
+    html: `<div class="evo-sign${l===0?" unlim":""}">${l>0?l:"Ø"}${deg!==null?`<span class="evo-dir-arr" style="transform:rotate(${deg.toFixed(0)}deg)"></span>`:""}</div>`,
+    iconSize: [22,22], iconAnchor: [11,11],
+  });
+  const gateIcon = (l, deg) => L.divIcon({
+    className: "",
+    html: `<div class="evo-gate">${l||50}${deg!==null?`<span class="evo-dir-arr" style="transform:rotate(${deg.toFixed(0)}deg)"></span>`:""}</div>`,
+    iconSize: [26,18], iconAnchor: [13,9],
+  });
   const camIcon = l => L.divIcon({ className: "", html: `<div class="evo-cam">${l||"!"}</div>`, iconSize: [24,24], iconAnchor: [12,12] });
 
   function renderMarkers() {
-    ["garages","meeting","restaurants","hotels","gas","pois","signs","cameras","town_zones"].forEach(k => groups[k].clearLayers());
+    ["garages","meeting","restaurants","hotels","gas","pois","signs","town_gates","cameras","town_zones"].forEach(k => groups[k].clearLayers());
     state.markerRefs = [];
     const bind = (m, ref) => {
       m.on("click", e => { L.DomEvent.stopPropagation(e); if (state.tool === "inspect" || state.tool === "add") selectMarker(ref); });
@@ -867,9 +901,15 @@
       const m = L.marker(xzToLL(z.x,z.z), { icon: pinIcon(mt.color,mt.glyph), draggable: true }).bindTooltip(`${z.name} (${z.type})`, { direction:"top", offset:[0,-10] });
       groups[mt.group].addLayer(m); bind(m, { kind:"zone", section:"locations", item:z, marker:m, label:z.name, tag:z.type });
     });
-    state.speeds.signs.forEach((s, i) => {
-      const m = L.marker(xzToLL(s.x,s.z), { icon: signIcon(s.limit), draggable: true }).bindTooltip(`Sign ${s.code||""} (${s.limit||"end"})`, { direction:"top", offset:[0,-10] });
+    (state.speeds.signs || []).forEach((s, i) => {
+      const deg = yawToMapDeg(s.x, s.z, s.yaw);
+      const m = L.marker(xzToLL(s.x,s.z), { icon: signIcon(s.limit, deg), draggable: true }).bindTooltip(`Sign ${s.code||""} (${s.limit||"End"}) · yaw ${s.yaw??0}°`, { direction:"top", offset:[0,-10] });
       groups.signs.addLayer(m); bind(m, { kind:"sign", section:"speeds", item:s, marker:m, label:`Sign #${i} (${s.code||s.limit})`, tag:"Sign" });
+    });
+    (state.speeds.town_gates || []).forEach((gt, i) => {
+      const deg = yawToMapDeg(gt.x, gt.z, gt.yaw);
+      const m = L.marker(xzToLL(gt.x,gt.z), { icon: gateIcon(gt.limit, deg), draggable: true }).bindTooltip(`Town Gate: ${gt.name||"Gate"} (${gt.limit||50} km/h) · arrow = into town`, { direction:"top", offset:[0,-10] });
+      groups.town_gates.addLayer(m); bind(m, { kind:"town_gate", section:"speeds", item:gt, marker:m, label:gt.name||`Gate #${i}`, tag:"Town Gate" });
     });
     state.speeds.cameras.forEach(c => {
       const m = L.marker(xzToLL(c.x,c.z), { icon: camIcon(c.limit), draggable: true }).bindTooltip(`Blitzer: ${c.name} (${c.limit})`, { direction:"top", offset:[0,-10] });
@@ -1048,10 +1088,11 @@
     }
     const it = sel.item; kindEl.textContent = sel.tag.toUpperCase();
     let h = "";
-    if (["garage","zone","camera"].includes(sel.kind)) h += `<div class="field"><label>Name</label><input type="text" data-f="name" value="${esc(it.name)}"/></div>`;
+    if (["garage","zone","camera","town_gate"].includes(sel.kind)) h += `<div class="field"><label>Name</label><input type="text" data-f="name" value="${esc(it.name)}"/></div>`;
     if (["garage","zone"].includes(sel.kind)) h += `<div class="grid2"><div class="field"><label>Town</label><input type="text" data-f="town" value="${esc(it.town)}"/></div><div class="field"><label>Radius</label><input type="number" data-f="radius" value="${esc(it.radius??65)}"/></div></div>`;
     if (sel.kind === "camera") h += `<div class="field"><label>Limit (km/h)</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div>`;
-    if (sel.kind === "sign") h += `<div class="grid2"><div class="field"><label>Limit</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div><div class="field"><label>Code</label><input type="text" data-f="code" value="${esc(it.code)}"/></div></div>`;
+    if (sel.kind === "sign") h += `<div class="grid2"><div class="field"><label>Limit</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div><div class="field"><label>Code</label><input type="text" data-f="code" value="${esc(it.code)}"/></div></div><div class="field"><label>Yaw (deg)</label><input type="number" step="1" data-f="yaw" value="${esc(it.yaw??0)}"/></div>`;
+    if (sel.kind === "town_gate") h += `<div class="grid2"><div class="field"><label>Limit (km/h)</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div><div class="field"><label>Yaw (deg)</label><input type="number" step="1" data-f="yaw" value="${esc(it.yaw??0)}"/></div></div>`;
     h += `<div class="grid2"><div class="field"><label>X (m)</label><input type="number" step="0.1" data-f="x" value="${esc(it.x)}"/></div><div class="field"><label>Z (m)</label><input type="number" step="0.1" data-f="z" value="${esc(it.z)}"/></div></div>
       <div style="display:flex;gap:6px;margin-top:6px;"><button class="btn sm" id="b-ctr" style="flex:1;justify-content:center;">Center</button><button class="btn sm danger" id="b-del" style="flex:1;justify-content:center;">Delete</button></div>`;
     body.innerHTML = h;
@@ -1067,6 +1108,7 @@
       if (sel.kind === "garage") state.locations.garages = state.locations.garages.filter(x => x !== it);
       else if (sel.kind === "zone") state.locations.zones = state.locations.zones.filter(x => x !== it);
       else if (sel.kind === "sign") state.speeds.signs = state.speeds.signs.filter(x => x !== it);
+      else if (sel.kind === "town_gate") state.speeds.town_gates = (state.speeds.town_gates || []).filter(x => x !== it);
       else if (sel.kind === "camera") state.speeds.cameras = state.speeds.cameras.filter(x => x !== it);
       markDirty(sel.section, 1); state.selected = null; renderMarkers(); renderInspector();
     };
@@ -1084,8 +1126,9 @@
     { key:"gas", label:"Fuel Stations", color:"#22c55e", glyph:"F", on:true },
     { key:"pois", label:"POIs", color:"#38bdf8", glyph:"P", on:true },
     { key:"cameras", label:"Speed Cameras", color:"#E52421", glyph:"C", on:true },
-    { key:"signs", label:"Speed Signs (raw)", color:"#f8fafc", glyph:"S", on:false, dark:true },
-    { key:"town_zones", label:"Speed Zones (Towns)", color:"#f59e0b", glyph:"⬠", on:true },
+    { key:"town_gates", label:"Town Entrance / Exit", color:"#FACC15", glyph:"T", on:true, dark:true },
+    { key:"signs", label:"Speed Signs (AC EVO)", color:"#f8fafc", glyph:"S", on:true, dark:true },
+    { key:"town_zones", label:"Speed Zones (Polygons)", color:"#f59e0b", glyph:"⬠", on:true },
   ];
   function buildLayersUI() {
     document.getElementById("layer-list").innerHTML = LAYER_DEFS.map(l =>
@@ -1103,7 +1146,7 @@
     set("hotels",state.locations.zones.filter(z=>z.type==="Hotel").length);
     set("gas",state.locations.zones.filter(z=>z.type==="Gas Station").length);
     set("pois",state.locations.zones.filter(z=>!["Meeting Point","Restaurant","Hotel","Gas Station"].includes(z.type)).length);
-    set("cameras",state.speeds.cameras.length); set("signs",state.speeds.signs.length); set("town_zones",(state.speeds.town_zones||[]).length);
+    set("cameras",state.speeds.cameras.length); set("town_gates",(state.speeds.town_gates||[]).length); set("signs",state.speeds.signs.length); set("town_zones",(state.speeds.town_zones||[]).length);
   }
   function buildPaletteUI() {
     const pal = document.getElementById("palette");
@@ -1528,6 +1571,7 @@
       let item, sec;
       if (kind === "camera") { item = { id:`cam_${uid}`, name:`New Camera ${uid}`, x:rx, z:rz, limit:50 }; state.speeds.cameras.push(item); sec="speeds"; }
       else if (kind === "sign") { item = { x:rx, z:rz, limit:state.brush.limit||50, code:`274_${state.brush.limit||50}`, yaw:0 }; state.speeds.signs.push(item); sec="speeds"; }
+      else if (kind === "town_gate") { state.speeds.town_gates = state.speeds.town_gates || []; item = { name:`Gate ${uid}`, x:rx, z:rz, yaw:0, limit:state.brush.limit||50 }; state.speeds.town_gates.push(item); sec="speeds"; }
       else if (kind === "garage") { item = { id:`g_${uid}`, name:"New Garage", town:"Eifel", slots:2, price:30000, starter:false, trackside:false, x:rx, z:rz, radius:65 }; state.locations.garages.push(item); sec="locations"; }
       else { item = { id:`z_${uid}`, name:`New ${kind}`, type:kind, town:"Eifel", x:rx, z:rz, radius:65 }; state.locations.zones.push(item); sec="locations"; }
       markDirty(sec, 1); renderMarkers(); const ref = state.markerRefs.find(r => r.item === item); if (ref) selectMarker(ref); setTool("inspect");

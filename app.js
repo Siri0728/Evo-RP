@@ -953,8 +953,20 @@ function renderActiveApp(s) {
     bdEl.textContent = ms.pending_race ? 'CLAIM' : 'RACE';
     const btEl = document.getElementById('badge-tt');
     if (btEl) btEl.style.display = (ev && ev.kind === 'time_attack') ? 'inline-block' : 'none';
-    const alertCar = s.owned_cars.some(c => c.wear_pct >= 65 || c.damage_pct >= 15);
-    document.getElementById('badge-wear').style.display = alertCar ? 'inline-block' : 'none';
+    const dmgCar = s.owned_cars.some(c => Number(c.damage_pct || 0) >= 1);
+    const oilCar = !dmgCar && s.owned_cars.some(c => Number(c.wear_pct || 0) >= 65);
+    const bwEl = document.getElementById('badge-wear');
+    if (bwEl) {
+      if (dmgCar) {
+        bwEl.textContent = 'DMG';
+        bwEl.style.display = 'inline-block';
+      } else if (oilCar) {
+        bwEl.textContent = 'OIL';
+        bwEl.style.display = 'inline-block';
+      } else {
+        bwEl.style.display = 'none';
+      }
+    }
 
     const lp = document.getElementById('home-log-preview');
     if (lp) lp.textContent = (s.log && s.log.length) ? s.log[0] : 'No career events yet';
@@ -1027,10 +1039,11 @@ function renderActiveApp(s) {
           if (sh.pending_offer) {
             const po = sh.pending_offer;
             const poTags = renderTagPills((po.tags && po.tags.length) ? po.tags : (po.tier ? [po.tier] : []));
+            const pkTxt = (po.pickup_km && Number(po.pickup_km) > 0) ? `Pickup ${Number(po.pickup_km).toFixed(1)} km · ` : '';
             bodyHtml = `
               ${poTags}
               <div class="offer-item-line">${esc(po.title)} · <span class="num" style="color:#4ADE80;">${Math.round(po.payout).toLocaleString()} €</span></div>
-              <div class="offer-route-line">${esc(po.route)}${po.dist_km ? ` (${po.dist_km} km)` : ''}</div>`;
+              <div class="offer-route-line">${pkTxt}${esc(po.route)}${po.dist_km ? ` (${po.dist_km} km)` : ''}</div>`;
             btnsHtml = `
               <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
               <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>
@@ -1045,7 +1058,7 @@ function renderActiveApp(s) {
           }
           setHtmlCached('shift-banner', `
             <div class="shift-active-top">
-              <span>ON DUTY · ${esc(sh.name.toUpperCase())} (${esc(sh.tier)})</span>
+              <span>ON DUTY · ${esc(sh.name.toUpperCase())}</span>
               <span class="num">${strkTxt}</span>
             </div>
             ${bodyHtml}
@@ -2379,6 +2392,7 @@ function renderState(s) {
     if (poP) {
       pob.classList.add('show');
       const poTags = renderTagPills((poP.tags && poP.tags.length) ? poP.tags : (poP.tier ? [poP.tier] : []));
+      const pkTxtP = (poP.pickup_km && Number(poP.pickup_km) > 0) ? `Pickup ${Number(poP.pickup_km).toFixed(1)} km · ` : '';
       setHtmlCached('phone-offer-banner', `
         <div class="phone-offer-hdr">
           <span>NEW ${esc((shP.name || 'SHIFT').toUpperCase())}</span>
@@ -2386,7 +2400,7 @@ function renderState(s) {
         </div>
         ${poTags}
         <div class="offer-item-line">${esc(poP.title || '')}</div>
-        <div class="offer-route-line">${esc(poP.route || '')}${poP.dist_km ? ` (${poP.dist_km} km)` : ''}</div>
+        <div class="offer-route-line">${pkTxtP}${esc(poP.route || '')}${poP.dist_km ? ` (${poP.dist_km} km)` : ''}</div>
         <div class="phone-offer-btns">
           <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
           <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>
@@ -2462,7 +2476,7 @@ function renderState(s) {
   const pBtn = document.getElementById('btn-pills-toggle');
   if (pBtn) {
     pBtn.textContent = s.pills_visible ? "HUD" : "HUD Off";
-    pBtn.className = s.pills_visible ? "xs" : "amber xs";
+    pBtn.className = s.pills_visible ? "xs top-hud-btn" : "amber xs top-hud-btn";
   }
 
   if (PROFILE_OPEN) renderProfileDrawer(s);

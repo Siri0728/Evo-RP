@@ -74,6 +74,14 @@ user32.ReleaseCapture.argtypes = []
 user32.ReleaseCapture.restype = wintypes.BOOL
 user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 user32.SendMessageW.restype = ctypes.c_ssize_t
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.SetWindowPos.restype = wintypes.BOOL
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.GetWindowRect.restype = wintypes.BOOL
+user32.SetLayeredWindowAttributes.argtypes = [wintypes.HWND, wintypes.COLORREF, wintypes.BYTE, wintypes.DWORD]
+user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.ShowWindow.restype = wintypes.BOOL
 
 
 class JOYINFOEX(ctypes.Structure):
@@ -927,12 +935,14 @@ class OverlayBridge:
                 strk_p = min(25, int(sh_live.get("streak", 0)) * 5)
                 strk_txt = f" · +{strk_p}%" if strk_p > 0 else ""
                 po_tags = list(po.get("tags") or []) or [po.get("tier", "REGULAR")]
+                pk_km = float(po.get("pickup_km") or 0.0)
+                pk_txt = f"Pickup {pk_km:.1f} km · " if pk_km > 0.0 else ""
                 park_prompt = {
                     "zone_id": "__shift_offer__", "kind": "shift",
                     "title": f"{sh_live.get('name', 'SHIFT').upper()} · {po.get('payout', 0):,.0f} €",
                     "tags": po_tags,
                     "item_line": po.get("title", ""),
-                    "route_line": f"{po.get('route', '')} ({po.get('dist_km', 0)} km{strk_txt})",
+                    "route_line": f"{pk_txt}{po.get('route', '')} ({po.get('dist_km', 0)} km{strk_txt})",
                     "actions": [
                         {"label": "Accept", "cls": "green", "cmd": "shift_accept"},
                         {"label": "Decline", "cls": "amber", "cmd": "shift_decline"},
@@ -2832,13 +2842,24 @@ class OverlayBridge:
                 self._window.show()
                 self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)))
 
+    def _get_phys_xy(self) -> tuple[int, int]:
+        if os.name == "nt" and self._hwnd:
+            rc = wintypes.RECT()
+            if user32.GetWindowRect(self._hwnd, ctypes.byref(rc)):
+                if rc.left > -20000 and rc.top > -20000:
+                    return int(rc.left), int(rc.top)
+        saved = getattr(self, "_anim_phys_xy", None)
+        if saved:
+            return saved
+        return int(self._window.x), int(self._window.y)
+
     def _animate_phone_transition(self, show: bool, target_x: int, target_y: int):
-        """Visible ~150ms slide up/down from bottom + fade for Phone display & hide."""
+        """Smooth ~180ms slide up/down from bottom + fade using physical Win32 coords."""
         if os.name != "nt" or not self._hwnd:
             return
         try:
-            offset_px = 72
-            steps = 10
+            offset_px = 110
+            steps = 12
             dt = 0.015
             for i in range(1, steps + 1):
                 t = i / steps
@@ -2846,7 +2867,7 @@ class OverlayBridge:
                 a = int(round(PHONE_ALPHA * eased)) if show else int(round(PHONE_ALPHA * (1.0 - eased)))
                 yy = int(round(target_y + offset_px * (1.0 - eased))) if show else int(round(target_y + offset_px * eased))
                 user32.SetLayeredWindowAttributes(self._hwnd, 0, max(0, min(255, a)), LWA_ALPHA)
-                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, int(target_x), yy, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, int(target_x), int(yy), 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
                 time.sleep(dt)
         except Exception:
             pass
@@ -2860,11 +2881,13 @@ class OverlayBridge:
         show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
         if self._phone_visible:
             wx, wy = int(self._window.x), int(self._window.y)
+            px, py = self._get_phys_xy()
+            self._anim_phys_xy = (px, py)
             self._eco.config["window_x"] = wx
             self._eco.config["window_y"] = wy
             self._eco.config["window_w"] = self._window.width
             self._eco.config["window_h"] = self._window.height
-            self._animate_phone_transition(False, wx, wy)
+            self._animate_phone_transition(False, px, py)
             if show_tb and self._hwnd:
                 try:
                     user32.ShowWindow(self._hwnd, SW_SHOWMINNOACTIVE)
@@ -2872,10 +2895,15 @@ class OverlayBridge:
                     self._window.hide()
             else:
                 self._window.hide()
+            # Restore resting physical position while hidden so next restore/show never drifts down
+            if os.name == "nt" and self._hwnd:
+                try:
+                    user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+                except Exception:
+                    pass
             self._phone_visible = False
         else:
-            wx = int(self._eco.config.get("window_x", self._window.x))
-            wy = int(self._eco.config.get("window_y", self._window.y))
+            px, py = getattr(self, "_anim_phys_xy", None) or self._get_phys_xy()
             if show_tb and self._hwnd:
                 try:
                     user32.ShowWindow(self._hwnd, SW_RESTORE)
@@ -2886,7 +2914,7 @@ class OverlayBridge:
             if os.name == "nt" and self._hwnd:
                 try:
                     user32.SetLayeredWindowAttributes(self._hwnd, 0, 0, LWA_ALPHA)
-                    user32.SetWindowPos(self._hwnd, HWND_TOPMOST, wx, wy + 72, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+                    user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py + 110, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
                     user32.ShowWindow(self._hwnd, SW_SHOWNOACTIVATE)
                 except Exception:
                     self._window.show()
@@ -2894,9 +2922,9 @@ class OverlayBridge:
                 self._window.show()
             self._phone_visible = True
             _set_window_app_icon(self._hwnd)
-            self._animate_phone_transition(True, wx, wy)
+            self._animate_phone_transition(True, px, py)
             try:
-                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, wx, wy, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
+                user32.SetWindowPos(self._hwnd, HWND_TOPMOST, px, py, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE)
                 user32.SetLayeredWindowAttributes(self._hwnd, 0, PHONE_ALPHA, LWA_ALPHA)
             except Exception:
                 pass

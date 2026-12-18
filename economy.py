@@ -294,6 +294,9 @@ class CareerEconomy:
                 self.config.setdefault(k, v)
         for k, v in DEFAULT_CONFIG["offsets"].items():
             self.config.setdefault("offsets", {}).setdefault(k, v)
+        # Clear any previously auto-scanned bogus graphics_clock offset so clock never reads session elapsed timer
+        if self.config["offsets"].get("graphics_clock") != 1628:
+            self.config["offsets"]["graphics_clock"] = 1628
         save_json(CONFIG_FILE, self.config)
 
         loc_data = load_json(LOCATIONS_FILE, None)
@@ -3098,8 +3101,8 @@ class CareerEconomy:
             t = max(0.0, min(1.0, ((tx - x1) * vx + (tz - z1) * vz) / l2))
             return math.hypot(tx - (x1 + t * vx), tz - (z1 + t * vz))
 
-        if ROAD_ROUTER.has_segment_limits():
-            # v2 per-road-segment speed limits replace legacy physical sign/gate proximity triggers;
+        if bool(self.bal("use_road_graph_speed_limits")) and ROAD_ROUTER.has_segment_limits():
+            # Optional v2 per-road-segment speed limits replace legacy physical sign/gate proximity triggers;
             # still run high-frequency Speed Camera Radar check after updating heading above.
             self.poll_speed_cameras_fast(tel)
             return
@@ -3783,6 +3786,14 @@ class CareerEconomy:
                 uid = self.save.get("active_car_uid")
                 active_oc = next((c for c in self.save["owned_cars"] if c["uid"] == uid), None)
 
+            if self.last_damage is None:
+                # Always sync clean 0% damage state on connect/garage return so stale DMG badges clear immediately
+                if active_oc and cur_pct < 0.5 and float(active_oc.get("damage_pct", 0.0)) > 0.0:
+                    active_oc["damage_pct"] = 0.0
+                    self.persist()
+                elif rental and cur_pct < 0.5 and float(rental.get("damage_pct", 0.0)) > 0.0:
+                    rental["damage_pct"] = 0.0
+                    self.persist()
             if self.last_damage is not None:
                 delta_dmg = cur_dmg - self.last_damage
 
