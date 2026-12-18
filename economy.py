@@ -45,7 +45,24 @@ DEFAULT_BALANCE = {
     "active_cameras_per_session": 2,
     "camera_cooldown_sec": 45.0,
     "comfort_drop_mult": 1.6,
+    "use_road_graph_speed_limits": 0,
 }
+
+
+def _point_in_polygon(x: float, z: float, poly: list) -> bool:
+    """Ray-casting point-in-polygon check for [[x, z], ...] town/speed zones."""
+    n = len(poly)
+    if n < 3:
+        return False
+    inside = False
+    j = n - 1
+    for i in range(n):
+        xi, zi = float(poly[i][0]), float(poly[i][1])
+        xj, zj = float(poly[j][0]), float(poly[j][1])
+        if ((zi > z) != (zj > z)) and (x < (xj - xi) * (z - zi) / ((zj - zi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
 
 
 from eifel_world import (
@@ -496,8 +513,8 @@ class CareerEconomy:
         if delta < 0:
             cat = category if category in self.session_costs else "other"
             self.session_costs[cat] = round(self.session_costs[cat] + abs(delta), 2)
-            # Fines use the dedicated Blitzer Acknowledge Fine popup; all other expenses show an itemized receipt
-            if show_receipt and category != "fines":
+            # All expenses (including speed camera fines) show a unified itemized payment receipt
+            if show_receipt:
                 line_items = []
                 if items:
                     for lbl, amt in items:
@@ -508,6 +525,7 @@ class CareerEconomy:
                     "fuel": "FUEL RECEIPT",
                     "rentals": "RENTAL RECEIPT",
                     "repairs": "REPAIR RECEIPT",
+                    "fines": "SPEED CAMERA RECEIPT",
                 }
                 rec_title = title or cat_titles.get(cat, "PAYMENT RECEIPT")
                 cur = self.pending_payment_ack
@@ -2909,20 +2927,19 @@ class CareerEconomy:
                     measured, counted, over, fine = self._calc_german_stvo_fine(tel.speed_kmh, lim)
                     if fine > 0:
                         self.save["balance"] = round(self.save["balance"] - fine, 2)
-                        self.record_tx(-fine, "Speeding fine", "fines", show_receipt=False)
+                        self.record_tx(
+                            -fine, "Speeding fine", "fines",
+                            items=[
+                                (f"{nearest_cam['name']} ({lim} km/h limit)", 0.0),
+                                (f"Recorded {counted} km/h (+{over} over)", fine),
+                            ],
+                            show_receipt=True,
+                            title="SPEED CAMERA RECEIPT",
+                        )
                         self.save["stats"]["speed_fines"] = int(self.save["stats"].get("speed_fines", 0)) + 1
                         self.radar_result = {"caught": True, "limit": lim, "ts": now}
                         self.radar_alert = None
-                        self.pending_fine = {
-                            "ts": now,
-                            "camera": nearest_cam["name"],
-                            "limit": lim,
-                            "measured": measured,
-                            "counted": counted,
-                            "over": over,
-                            "fine": fine,
-                            "count": int(self.save["stats"]["speed_fines"]),
-                        }
+                        self.pending_fine = None
                         self.add_log(
                             f"BLITZER! {counted} km/h in {lim} zone (+{over} km/h) at {nearest_cam['name']} -> -{fine} € fine!"
                         )
@@ -3191,8 +3208,8 @@ class CareerEconomy:
 
         grace_sec = float(self.bal("speed_limit_grace_sec"))
 
-        if ROAD_ROUTER.has_segment_limits():
-            # Per-road-segment speed limit lookup directly on eifel_road_graph.json (v2).
+        if bool(self.bal("use_road_graph_speed_limits")) and ROAD_ROUTER.has_segment_limits():
+            # Optional per-road-segment speed limit lookup on eifel_road_graph.json (v2).
             # Hides sign automatically when off-road (> offroad_snap_max_m), on unpaved roads, or on tracks/circuits.
             max_snap = float(self.bal("offroad_snap_max_m"))
             snap = ROAD_ROUTER.snap_to_edge(cx, cz)
@@ -3222,7 +3239,13 @@ class CareerEconomy:
             in_town = ""
             in_town_lim = 50
             for t in self.town_zones:
-                if math.hypot(cx - t["x"], cz - t["z"]) <= t["r"]:
+                poly = t.get("polygon")
+                hit = (
+                    _point_in_polygon(cx, cz, poly)
+                    if isinstance(poly, list) and len(poly) >= 3
+                    else math.hypot(cx - float(t.get("x", 0.0)), cz - float(t.get("z", 0.0))) <= float(t.get("r", 0.0))
+                )
+                if hit:
                     in_town = t["name"]
                     in_town_lim = int(t.get("limit", 50))
                     break

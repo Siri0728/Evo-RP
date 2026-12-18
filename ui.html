@@ -106,9 +106,10 @@
     <div class="status-bar pywebview-drag-region">
       <div class="status-left">
         <span id="lbl-clock" class="top-clock num">14:25</span>
-        <div id="lbl-shm" class="shm-pill clickable" onclick="onStatusPillClick()" title="Click to manage Save Slots or return to Dreaming"><span class="dot"></span><span id="shm-txt">DREAMING</span></div>
+        <div id="lbl-shm" class="shm-pill"><span class="dot"></span><span id="shm-txt">DREAMING</span></div>
       </div>
       <div class="top-actions">
+        <button id="btn-switch-slot" class="xs top-hud-btn" onclick="onStatusPillClick()" title="Switch Save Slot / Dreaming">SWITCH</button>
         <button id="btn-pills-toggle" class="xs top-hud-btn" onclick="pywebview.api.toggle_pills().then(refreshState)" title="Show/Hide Driving HUD">HUD</button>
         <button class="xs top-ico-btn" onclick="pywebview.api.toggle_phone()" title="Hide Phone (TAB)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"><polyline points="6 9 12 15 18 9"/></svg>
@@ -252,8 +253,8 @@
         <div id="phone-mission-mirror" class="mission-card phone-mirror"></div>
         <div id="job-auto-hint" class="ms-auto-hint">Park stationary at pickup to load.</div>
         <div style="display:flex;gap:6px;margin-top:auto;">
-          <button id="btn-stop-shift-live" class="amber" style="display:none;flex:1;" onclick="pywebview.api.stop_shift().then(refreshState)">STOP SHIFT</button>
-          <button class="danger" style="flex:1;" onclick="pywebview.api.cancel_job().then(refreshState)">CANCEL JOB</button>
+          <button id="btn-stop-shift-live" class="amber" style="display:none;flex:1;" onclick="pywebview.api.stop_shift().then(refreshState)">END SHIFT</button>
+          <button class="danger" style="flex:1;" onclick="pywebview.api.cancel_job().then(refreshState)">CANCEL</button>
         </div>
       </div>
     </div>
@@ -616,8 +617,8 @@
           </div>
           <div class="set-hint">Return to Dreaming to pause all RP HUD &amp; economy tracking or switch between 3 save slots. You get <strong>4 Dream Tokens</strong> (&ldquo;It Was All a Dream&rdquo;) per calendar month to undo the current session &mdash; tokens automatically reset on the <strong>1st of every month</strong>.</div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="xs" style="flex:1;" onclick="pywebview.api.enter_dreaming().then(refreshState)">Return to Dreaming</button>
-            <button class="xs amber" id="btn-flashback" style="flex:1;" onclick="confirmFlashback()">It Was All a Dream (4 left)</button>
+            <button class="xs" style="flex:1;" onclick="pywebview.api.enter_dreaming().then(refreshState)">Dreaming</button>
+            <button class="xs amber" id="btn-flashback" style="flex:1;" onclick="confirmFlashback()">Dream Token (4/4)</button>
           </div>
         </div>
 
@@ -642,7 +643,7 @@
         <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
             <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">PHONE SIZE</span>
-            <button class="cyan xs" onclick="pywebview.api.reset_pills_pos().then(refreshState)" title="Reset HUD cards back to top-right corner">Reset HUD Pos</button>
+            <button class="cyan xs" onclick="pywebview.api.reset_pills_pos().then(refreshState)" title="Reset HUD cards back to top-right corner">Reset HUD</button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
             <button class="xs" onclick="pywebview.api.resize_preset(420,760)">Compact</button>
@@ -861,7 +862,7 @@
       <div class="close-confirm-desc">Exit the overlay completely? Use the down arrow (▾) or TAB to hide the phone while keeping EVO-RP running.</div>
       <div class="close-confirm-btns">
         <button class="xs" style="flex:1;padding:8px;" onclick="openCloseConfirm(false)">Cancel</button>
-        <button class="red xs" style="flex:1;padding:8px;" onclick="pywebview.api.close_app()">Close App</button>
+        <button class="red xs" style="flex:1;padding:8px;" onclick="pywebview.api.close_app()">Close</button>
       </div>
     </div>
   </div>

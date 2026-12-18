@@ -418,21 +418,45 @@ function vitalBarColor(remPct) {
   return '#EF4444';                    // Red <= 10% critical
 }
 
+function renderTagPills(tags) {
+  if (!Array.isArray(tags) || !tags.length) return '';
+  return `<div class="mission-tags">` + tags.map(t => {
+    const k = String(t || '').trim();
+    const u = k.toUpperCase();
+    let cls = 'm-tag';
+    if (u.includes('CARGO')) cls += ' cargo';
+    else if (u.includes('FRAGILE')) cls += ' fragile';
+    else if (u.includes('URGENT') || u.includes('EXPRESS')) cls += ' urgent';
+    else if (u.includes('STRICT')) cls += ' strict';
+    else if (u.includes('HOT LAP')) cls += ' hotlap';
+    else if (u.includes('DAREDEVIL')) cls += ' daredevil';
+    else if (u.includes('VIP')) cls += ' vip';
+    else if (u.includes('SIGHTSEEING')) cls += ' sightseeing';
+    else if (u.includes('RARE')) cls += ' rare';
+    return `<span class="${cls}">${esc(k)}</span>`;
+  }).join('') + `</div>`;
+}
+
 function syncPopupSize(isShown) {
   if (!IS_POPUP || !window.pywebview || !pywebview.api) return;
   if (!isShown) {
     if (POPUP_SHOWN) {
       POPUP_SHOWN = false;
-      pywebview.api.fit_popup_size(240, 60, false);
+      pywebview.api.fit_popup_size(260, 60, false);
     }
     return;
   }
   const el = document.getElementById('park-popup');
   if (!el) return;
-  // Measure intrinsic dimensions synchronously (never rely on rAF, which Chromium suspends while HWND is SW_HIDE!)
+  // Temporarily measure intrinsic width/height with width:max-content so the WinForms window hugs the card tightly
+  const prevW = el.style.width;
+  el.style.width = 'max-content';
   const rect = el.getBoundingClientRect();
-  const w = Math.max(280, Math.ceil(Math.max(rect.width || 0, el.offsetWidth || 0, el.scrollWidth || 0, 360)) + 6);
-  const h = Math.max(76, Math.ceil(Math.max(rect.height || 0, el.offsetHeight || 0, el.scrollHeight || 0, 92)) + 10);
+  const w = Math.max(260, Math.min(440, Math.ceil(rect.width || el.offsetWidth || 300)));
+  el.style.width = w + 'px';
+  const rect2 = el.getBoundingClientRect();
+  const h = Math.max(64, Math.ceil(rect2.height || el.offsetHeight || 80));
+  el.style.width = prevW;
   POPUP_SHOWN = true;
   pywebview.api.fit_popup_size(w, h, true);
 }
@@ -440,16 +464,21 @@ function syncPopupSize(isShown) {
 function renderParkPopups(pp) {
   if (!IS_POPUP) return;
   const pillEl = document.getElementById('park-popup');
+  const hostEl = document.getElementById('popup-hud');
   if (!pp) {
     if (pillEl.classList.contains('show')) {
       pillEl.classList.remove('show');
       setHtmlCached('park-popup', '');
     }
+    if (hostEl) hostEl.style.background = 'transparent';
     LAST_POPUP_HTML = '';
     syncPopupSize(false);
     return;
   }
   const zid = (pp.zone_id || '').replace(/'/g, "\\'");
+  const tagsHtml = renderTagPills(pp.tags);
+  const itemHtml = pp.item_line ? `<div class="offer-item-line">${esc(pp.item_line)}</div>` : '';
+  const routeHtml = pp.route_line ? `<div class="offer-route-line">${esc(pp.route_line)}</div>` : '';
   const linesHtml = (pp.lines && pp.lines.length)
     ? `<div class="receipt-pop-list">`
       + pp.lines.map(ln => `<div class="receipt-pop-row"><span>${esc(ln.label)}</span>${ln.amount ? `<span class="receipt-pop-amt">${esc(ln.amount)}</span>` : ''}</div>`).join('')
@@ -462,6 +491,9 @@ function renderParkPopups(pp) {
       <span>${pp.title}</span>
       <button class="xs" onclick="pywebview.api.dismiss_park_prompt('${zid}').then(refreshState)">✕</button>
     </div>
+    ${tagsHtml}
+    ${itemHtml}
+    ${routeHtml}
     ${linesHtml}
     ${infoHtml}
     <div class="park-popup-btns">
@@ -473,6 +505,8 @@ function renderParkPopups(pp) {
     : (pp.kind === 'tutorial' ? ' tutorial'
     : (pp.kind === 'shift' ? ' shift'
     : (pp.kind === 'repair' ? ' repair' : ''))));
+  const bgMap = { fine: '#180C0F', payment: '#12141A', tutorial: '#0D1520', shift: '#0C1510', repair: '#16120B' };
+  if (hostEl) hostEl.style.background = bgMap[pp.kind] || '#17161B';
   const clsTarget = 'park-popup show' + kindCls;
   const changed = (html !== LAST_POPUP_HTML) || !POPUP_SHOWN || (pillEl.className !== clsTarget);
   LAST_POPUP_HTML = html;
@@ -764,11 +798,13 @@ function buildMissionCardHtml(m) {
     `;
   }
 
+  const mcTagsHtml = renderTagPills((m.tags && m.tags.length) ? m.tags : (m.tier ? [m.tier + streakTag] : []));
   return `
     <div class="mc-top">
       <span class="mc-cat">${catIcon}<span>${esc(m.title)}</span></span>
-      <span class="mc-tier">${esc(m.tier)}${streakTag}</span>
+      ${streakTag ? `<span class="mc-tier">${esc(streakTag.trim())}</span>` : ''}
     </div>
+    ${mcTagsHtml}
     <div class="mc-subj">${esc(m.subject)}</div>
     ${subjSubHtml}
     <div class="mc-nav-row">
@@ -987,19 +1023,23 @@ function renderActiveApp(s) {
           shBar.style.display = 'flex';
           const strkTxt = sh.streak_pct > 0 ? `Streak +${sh.streak_pct}%` : `${sh.jobs_done} done`;
           let bodyHtml = '';
-          let btnsHtml = `<button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">Stop Shift</button>`;
+          let btnsHtml = `<button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">End Shift</button>`;
           if (sh.pending_offer) {
             const po = sh.pending_offer;
-            bodyHtml = `<div class="shift-active-sub"><strong>[${esc(po.tier)}]</strong> ${esc(po.title)} · ${esc(po.route)} · <strong style="color:#4ADE80;">${Math.round(po.payout).toLocaleString()} €</strong></div>`;
+            const poTags = renderTagPills((po.tags && po.tags.length) ? po.tags : (po.tier ? [po.tier] : []));
+            bodyHtml = `
+              ${poTags}
+              <div class="offer-item-line">${esc(po.title)} · <span class="num" style="color:#4ADE80;">${Math.round(po.payout).toLocaleString()} €</span></div>
+              <div class="offer-route-line">${esc(po.route)}${po.dist_km ? ` (${po.dist_km} km)` : ''}</div>`;
             btnsHtml = `
               <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
               <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>
-              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">Stop Shift</button>`;
+              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">End Shift</button>`;
           } else if (sh.no_jobs_msg) {
             bodyHtml = `<div class="shift-active-sub" style="color:var(--gold);">No other jobs available at the moment.</div>`;
             btnsHtml = `
-              <button class="cyan xs" onclick="pywebview.api.retry_shift_search().then(refreshState)">Keep Waiting</button>
-              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">Stop Shift</button>`;
+              <button class="cyan xs" onclick="pywebview.api.retry_shift_search().then(refreshState)">Wait</button>
+              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">End Shift</button>`;
           } else {
             bodyHtml = `<div class="shift-active-sub">Searching for next ${esc(sh.name)} dispatch...</div>`;
           }
@@ -1053,6 +1093,7 @@ function renderActiveApp(s) {
         const cm = CAT_META[o.cat_label] || CAT_META['CAR DELIVERY'];
         const tc = TIER_CLS[o.tier] || '';
         const specialTag = o.is_rare ? `<span class="tag rare-tag">✦ RARE</span>` : '';
+        const cargoTag = o.cargo_size ? `<span class="m-tag cargo">${esc(o.cargo_size)}</span>` : '';
         const actionHtml = o.eligible
           ? `<button class="${o.is_rare ? 'amber' : 'green'} xs" style="padding:5px 12px;font-size:12px;" onclick="pywebview.api.accept_offer('${o.offer_id}').then(refreshState)">ACCEPT</button>`
           : `<span class="offer-lock">🔒 ${esc(o.lock_reason)}</span>`;
@@ -1064,6 +1105,7 @@ function renderActiveApp(s) {
             <div class="offer-tags">
               <span class="offer-cat-badge ${cm.cls}">${cm.ico}<span>${esc(o.cat_label)}</span></span>
               <span class="tier-pill ${tc}">${esc(o.tier)}</span>
+              ${cargoTag}
               ${specialTag}
             </div>
             <span class="offer-pay">${Math.round(o.payout).toLocaleString()} €</span>
@@ -1868,7 +1910,7 @@ function renderActiveApp(s) {
     const fbBtn = document.getElementById('btn-flashback');
     if (fbBtn) {
       const fb = s.flashback || { remaining: 0, limit: 4, available: false };
-      fbBtn.textContent = `It Was All a Dream (${fb.remaining}/${fb.limit} · resets 1st)`;
+      fbBtn.textContent = `Dream Token (${fb.remaining}/${fb.limit})`;
       fbBtn.disabled = !fb.available;
     }
     const tbChk = document.getElementById('chk-taskbar');
@@ -2310,7 +2352,7 @@ function renderState(s) {
     clkEl.title = s.clock_is_game ? 'In-Game Clock (AC EVO)' : 'Local PC Time (in-game clock not detected yet)';
   }
   const shmEl = document.getElementById('lbl-shm');
-  shmEl.className = (s.is_awake && s.shm_connected) ? "shm-pill clickable live" : "shm-pill clickable";
+  shmEl.className = (s.is_awake && s.shm_connected) ? "shm-pill live" : "shm-pill";
   document.getElementById('shm-txt').textContent = s.status_label || (s.is_awake ? "AWAKE" : "DREAMING");
 
   // Dreaming / WAKE UP 3-slot overlay
@@ -2336,12 +2378,15 @@ function renderState(s) {
     const poP = (shP.active && !s.active_job && ACTIVE_APP !== 'dispatch') ? shP.pending_offer : null;
     if (poP) {
       pob.classList.add('show');
+      const poTags = renderTagPills((poP.tags && poP.tags.length) ? poP.tags : (poP.tier ? [poP.tier] : []));
       setHtmlCached('phone-offer-banner', `
         <div class="phone-offer-hdr">
-          <span>NEW ${esc((shP.name || 'SHIFT').toUpperCase())} DISPATCH</span>
+          <span>NEW ${esc((shP.name || 'SHIFT').toUpperCase())}</span>
           <span class="phone-offer-pay">${Math.round(poP.payout || 0).toLocaleString()} €</span>
         </div>
-        <div class="phone-offer-sub"><strong>[${esc(poP.tier || 'REGULAR')}]</strong> ${esc(poP.title || '')} · ${esc(poP.route || '')}</div>
+        ${poTags}
+        <div class="offer-item-line">${esc(poP.title || '')}</div>
+        <div class="offer-route-line">${esc(poP.route || '')}${poP.dist_km ? ` (${poP.dist_km} km)` : ''}</div>
         <div class="phone-offer-btns">
           <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
           <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>

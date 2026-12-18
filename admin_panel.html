@@ -328,6 +328,7 @@
       <button class="btn tool" data-tool="brush" title="Paint road edges">Brush <span class="kbd">2</span></button>
       <button class="btn tool" data-tool="stretch" title="2-click Dijkstra stretch paint (Shift chains)">Stretch <span class="kbd">3</span></button>
       <button class="btn tool" data-tool="add" title="Place new marker">Add <span class="kbd">4</span></button>
+      <button class="btn tool" data-tool="zone" title="Draw polygon speed zone (click corners, Enter/Finish)">Zone <span class="kbd">5</span></button>
     </div>
     <button class="btn sm" id="btn-undo" disabled>Undo</button>
     <button class="btn sm" id="btn-redo" disabled>Redo</button>
@@ -378,6 +379,10 @@
           <option value="Gas Station">Gas Station</option>
           <option value="POI">POI</option>
         </select>
+      </div>
+      <div class="row" id="zone-draft-row" style="display:none;gap:6px;">
+        <button class="btn sm ok" id="btn-zone-finish" style="flex:1;justify-content:center;">Finish Zone</button>
+        <button class="btn sm danger" id="btn-zone-cancel" style="flex:1;justify-content:center;">Cancel</button>
       </div>
     </div>
 
@@ -589,7 +594,8 @@
     { key: "test_drive_free_sec",       group: "economy", label: "Free Test Drive Duration", unit: "sec",   step: 60,   min: 0, desc: "Free trial before unowned car rental billing begins (600 = 10 min)." },
     { key: "flashbacks_per_month",      group: "economy", label: "Monthly Dream Tokens",     unit: "/mo",   step: 1,    min: 0, desc: "'It Was All a Dream' session reverts (resets on the 1st of every month)." },
     { key: "comfort_drop_mult",         group: "economy", label: "Comfort Drop Multiplier",  unit: "x",     step: 0.1,  min: 0.5, desc: "How fast passenger comfort & fragile cargo integrity drops on harsh driving." },
-    { key: "default_country_limit",     group: "speed",   label: "Default Country Limit",    unit: "km/h",  step: 10,   min: 30, desc: "Fallback speed limit outside mapped/legacy zones." },
+    { key: "default_country_limit",     group: "speed",   label: "Default Country Limit",    unit: "km/h",  step: 10,   min: 30, desc: "Fallback speed limit outside town/speed zones & signs." },
+    { key: "use_road_graph_speed_limits", group: "speed", label: "Use Road-Graph Limits",    unit: "0/1",   step: 1,    min: 0,  desc: "0 = Town zones (polygons/circles) + signs (recommended). 1 = Legacy OSM road-edge snapping." },
     { key: "offroad_snap_max_m",        group: "speed",   label: "Off-Road Hide Distance",   unit: "m",     step: 1,    min: 5, desc: "Hide speed sign when farther than this from any road edge." },
     { key: "speed_limit_grace_sec",     group: "speed",   label: "Limit Drop Grace",         unit: "sec",   step: 0.5,  min: 0, desc: "Braking grace window before speeding triggers on a lower limit." },
     { key: "speeding_tolerance_kmh",    group: "speed",   label: "Speeding Tolerance",       unit: "km/h",  step: 1,    min: 0, desc: "Buffer above posted limit before flagging speeding." },
@@ -609,6 +615,7 @@
     dirtyCount: 0, undoStack: [], redoStack: [],
     selected: null, selectedEdgeLayer: null,
     stretchStart: null, stretchPreview: null, stretchStartMarker: null,
+    zoneDraft: [], zoneDraftLayer: null, zoneHandles: null,
     isBrushing: false, brushBatch: null, markerRefs: [],
   };
 
@@ -630,8 +637,9 @@
     roads_paved: L.layerGroup().addTo(map), roads_unpaved: L.layerGroup().addTo(map), roads_track: L.layerGroup().addTo(map),
     garages: L.layerGroup().addTo(map), meeting: L.layerGroup().addTo(map), restaurants: L.layerGroup().addTo(map),
     hotels: L.layerGroup().addTo(map), gas: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map),
-    signs: L.layerGroup(), cameras: L.layerGroup().addTo(map), town_zones: L.layerGroup(),
+    signs: L.layerGroup(), cameras: L.layerGroup().addTo(map), town_zones: L.layerGroup().addTo(map),
   };
+  state.zoneHandles = L.layerGroup().addTo(map);
 
   let toastT = null;
   function showToast(msg, isErr = false) {
@@ -867,15 +875,110 @@
       const m = L.marker(xzToLL(c.x,c.z), { icon: camIcon(c.limit), draggable: true }).bindTooltip(`Blitzer: ${c.name} (${c.limit})`, { direction:"top", offset:[0,-10] });
       groups.cameras.addLayer(m); bind(m, { kind:"camera", section:"speeds", item:c, marker:m, label:c.name, tag:"Camera" });
     });
+    function zoneColor(lim) {
+      const v = parseInt(lim, 10) || 50;
+      if (v <= 30) return "#EF4444";
+      if (v <= 50) return "#F59E0B";
+      if (v <= 70) return "#38BDF8";
+      return "#22C55E";
+    }
     (state.speeds.town_zones || []).forEach(tz => {
-      groups.town_zones.addLayer(L.circle(xzToLL(tz.x,tz.z), { radius:tz.r, color:"#64748b", weight:1, dashArray:"4,4", fillColor:"#475569", fillOpacity:0.12, interactive:false }).bindTooltip(`${tz.name} (${tz.limit})`, { sticky:true }));
+      const col = zoneColor(tz.limit);
+      const isSel = state.selected && state.selected.kind === "town_zone" && state.selected.item === tz;
+      const isPoly = Array.isArray(tz.polygon) && tz.polygon.length >= 3;
+      const opts = {
+        color: isSel ? "#FFFFFF" : col,
+        weight: isSel ? 3 : 2,
+        dashArray: isPoly ? null : "5,5",
+        fillColor: col,
+        fillOpacity: isSel ? 0.28 : 0.16,
+        interactive: true,
+      };
+      const layer = isPoly
+        ? L.polygon(tz.polygon.map(([x, z]) => xzToLL(x, z)), opts)
+        : L.circle(xzToLL(tz.x, tz.z), { ...opts, radius: tz.r });
+      layer.bindTooltip(`${tz.name} · ${tz.limit} km/h (${isPoly ? "Polygon" : "Circle"})`, { sticky: true });
+      layer.on("click", ev => {
+        if (state.tool !== "inspect") return;
+        L.DomEvent.stopPropagation(ev);
+        selectTownZone(tz);
+      });
+      groups.town_zones.addLayer(layer);
     });
+    renderZoneHandles();
     refreshLayerCounts();
   }
 
   function clearSel() {
     if (state.selectedEdgeLayer) { map.removeLayer(state.selectedEdgeLayer); state.selectedEdgeLayer = null; }
     state.selected?.marker?.getElement()?.querySelector(".selected")?.classList.remove("selected");
+    if (state.zoneHandles) state.zoneHandles.clearLayers();
+  }
+  function clearZoneDraft() {
+    state.zoneDraft = [];
+    if (state.zoneDraftLayer) { map.removeLayer(state.zoneDraftLayer); state.zoneDraftLayer = null; }
+  }
+  function renderZoneDraft() {
+    if (state.zoneDraftLayer) { map.removeLayer(state.zoneDraftLayer); state.zoneDraftLayer = null; }
+    if (!state.zoneDraft.length) return;
+    const pts = state.zoneDraft.map(([x, z]) => xzToLL(x, z));
+    const col = "#F59E0B";
+    state.zoneDraftLayer = L.layerGroup([
+      pts.length >= 3
+        ? L.polygon(pts, { color: col, weight: 2, dashArray: "6,4", fillColor: col, fillOpacity: 0.18, interactive: false })
+        : L.polyline(pts, { color: col, weight: 2, dashArray: "6,4", interactive: false }),
+      ...pts.map(p => L.circleMarker(p, { radius: 5, color: "#fff", weight: 2, fillColor: col, fillOpacity: 1, interactive: false })),
+    ]).addTo(map);
+    document.getElementById("sb-extra").textContent = `Zone: ${pts.length} pts — click corners, Enter or Finish`;
+  }
+  function finishZoneDraft() {
+    if (state.zoneDraft.length < 3) { showToast("Click at least 3 corners for a zone polygon", true); return; }
+    const poly = state.zoneDraft.map(([x, z]) => [Math.round(x * 10) / 10, Math.round(z * 10) / 10]);
+    const cx = Math.round((poly.reduce((s, p) => s + p[0], 0) / poly.length) * 10) / 10;
+    const cz = Math.round((poly.reduce((s, p) => s + p[1], 0) / poly.length) * 10) / 10;
+    const uid = Date.now().toString(36).slice(-4);
+    const lim = parseInt(state.brush.limit, 10) || 50;
+    const tz = { name: `Zone ${uid}`, x: cx, z: cz, r: 200, limit: lim, polygon: poly };
+    state.speeds.town_zones = state.speeds.town_zones || [];
+    state.speeds.town_zones.push(tz);
+    clearZoneDraft();
+    markDirty("speeds", 1);
+    setTool("inspect");
+    selectTownZone(tz);
+    showToast(`Created ${tz.name} (${lim} km/h, ${poly.length} pts)`);
+  }
+  function selectTownZone(tz) {
+    clearSel();
+    state.selected = { kind: "town_zone", section: "speeds", item: tz, label: tz.name, tag: "Speed Zone" };
+    renderMarkers();
+    renderInspector();
+  }
+  function renderZoneHandles() {
+    if (!state.zoneHandles) return;
+    state.zoneHandles.clearLayers();
+    if (!state.selected || state.selected.kind !== "town_zone") return;
+    const tz = state.selected.item;
+    if (!Array.isArray(tz.polygon) || tz.polygon.length < 3) return;
+    const vIcon = L.divIcon({ className: "", html: `<div style="width:12px;height:12px;background:#fff;border:2px solid #E52421;border-radius:2px;margin:-6px 0 0 -6px;cursor:move;"></div>`, iconSize: [0, 0] });
+    tz.polygon.forEach((pt, idx) => {
+      const m = L.marker(xzToLL(pt[0], pt[1]), { icon: vIcon, draggable: true });
+      m.on("drag", ev => {
+        const ll = ev.target.getLatLng(), [nx, nz] = llToXZ(ll.lat, ll.lng);
+        tz.polygon[idx] = [Math.round(nx * 10) / 10, Math.round(nz * 10) / 10];
+      });
+      m.on("dragend", () => {
+        tz.x = Math.round((tz.polygon.reduce((s, p) => s + p[0], 0) / tz.polygon.length) * 10) / 10;
+        tz.z = Math.round((tz.polygon.reduce((s, p) => s + p[1], 0) / tz.polygon.length) * 10) / 10;
+        markDirty("speeds", 1); renderMarkers(); renderInspector();
+      });
+      m.on("contextmenu", ev => {
+        L.DomEvent.preventDefault(ev);
+        if (tz.polygon.length <= 3) { showToast("Polygon needs at least 3 corners", true); return; }
+        tz.polygon.splice(idx, 1);
+        markDirty("speeds", 1); renderMarkers(); renderInspector();
+      });
+      state.zoneHandles.addLayer(m);
+    });
   }
   function selectMarker(ref) { clearSel(); state.selected = ref; ref.marker.getElement()?.firstElementChild?.classList.add("selected"); renderInspector(); }
   function selectEdge(ei) {
@@ -897,6 +1000,50 @@
       const ap = () => { const nl=parseInt(document.getElementById("ie-lim").value,10), ns=document.getElementById("ie-surf").value; applyEdgeChanges([{ei:sel.ei,limit:ns==="paved"?nl:0,surface:ns,locked:true}],true,true); renderInspector(); };
       document.getElementById("ie-lim").onchange = ap; document.getElementById("ie-surf").onchange = ap;
       document.getElementById("ie-lock").onchange = e => { if (e.target.checked) state.lockedSet.add(sel.ei); else state.lockedSet.delete(sel.ei); markDirty("graph",1); };
+      return;
+    }
+    if (sel.kind === "town_zone") {
+      const tz = sel.item;
+      const isPoly = Array.isArray(tz.polygon) && tz.polygon.length >= 3;
+      kindEl.textContent = isPoly ? `ZONE POLYGON (${tz.polygon.length} PTS)` : "ZONE CIRCLE";
+      body.innerHTML = `<div class="field"><label>Zone Name</label><input type="text" id="tz-name" value="${esc(tz.name)}"/></div>
+        <div class="grid2"><div class="field"><label>Limit (km/h)</label><select id="tz-lim">${[20,30,40,50,60,70,80,100,120].map(v=>`<option value="${v}" ${v===parseInt(tz.limit,10)?"selected":""}>${v} km/h</option>`).join("")}</select></div>
+        ${isPoly ? `<div class="field"><label>Corners</label><input type="text" value="${tz.polygon.length} (drag / right-click del)" readonly/></div>` : `<div class="field"><label>Radius (m)</label><input type="number" step="10" id="tz-rad" value="${esc(tz.r??200)}"/></div>`}</div>
+        <div style="display:flex;gap:6px;margin-top:6px;">
+          ${isPoly ? `<button class="btn sm" id="tz-addpt" style="flex:1;justify-content:center;">+ Add Corner</button>` : `<button class="btn sm ok" id="tz-topoly" style="flex:1;justify-content:center;">Convert to Polygon</button>`}
+        </div>
+        <div style="display:flex;gap:6px;margin-top:6px;"><button class="btn sm" id="tz-ctr" style="flex:1;justify-content:center;">Center</button><button class="btn sm danger" id="tz-del" style="flex:1;justify-content:center;">Delete</button></div>`;
+      document.getElementById("tz-name").onchange = e => { tz.name = e.target.value; markDirty("speeds", 1); renderMarkers(); };
+      document.getElementById("tz-lim").onchange = e => { tz.limit = parseInt(e.target.value, 10) || 50; markDirty("speeds", 1); renderMarkers(); };
+      if (!isPoly) {
+        document.getElementById("tz-rad").onchange = e => { tz.r = Math.max(20, parseFloat(e.target.value) || 200); markDirty("speeds", 1); renderMarkers(); };
+        document.getElementById("tz-topoly").onclick = () => {
+          const pts = [], r = parseFloat(tz.r) || 200, n = 8;
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            pts.push([Math.round((tz.x + Math.cos(a) * r) * 10) / 10, Math.round((tz.z + Math.sin(a) * r) * 10) / 10]);
+          }
+          tz.polygon = pts; markDirty("speeds", 1); renderMarkers(); renderInspector();
+        };
+      } else {
+        document.getElementById("tz-addpt").onclick = () => {
+          let bestI = 0, bestD = -1;
+          for (let i = 0; i < tz.polygon.length; i++) {
+            const a = tz.polygon[i], b = tz.polygon[(i + 1) % tz.polygon.length];
+            const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (d > bestD) { bestD = d; bestI = i; }
+          }
+          const a = tz.polygon[bestI], b = tz.polygon[(bestI + 1) % tz.polygon.length];
+          tz.polygon.splice(bestI + 1, 0, [Math.round(((a[0] + b[0]) / 2) * 10) / 10, Math.round(((a[1] + b[1]) / 2) * 10) / 10]);
+          markDirty("speeds", 1); renderMarkers(); renderInspector();
+        };
+      }
+      document.getElementById("tz-ctr").onclick = () => map.setView(xzToLL(tz.x, tz.z), Math.max(map.getZoom(), 15));
+      document.getElementById("tz-del").onclick = () => {
+        if (!confirm(`Delete speed zone "${tz.name}"?`)) return;
+        state.speeds.town_zones = (state.speeds.town_zones || []).filter(x => x !== tz);
+        state.selected = null; clearSel(); markDirty("speeds", 1); renderMarkers(); renderInspector();
+      };
       return;
     }
     const it = sel.item; kindEl.textContent = sel.tag.toUpperCase();
@@ -938,7 +1085,7 @@
     { key:"pois", label:"POIs", color:"#38bdf8", glyph:"P", on:true },
     { key:"cameras", label:"Speed Cameras", color:"#E52421", glyph:"C", on:true },
     { key:"signs", label:"Speed Signs (raw)", color:"#f8fafc", glyph:"S", on:false, dark:true },
-    { key:"town_zones", label:"Legacy Town Zones", color:"#64748b", glyph:"○", on:false },
+    { key:"town_zones", label:"Speed Zones (Towns)", color:"#f59e0b", glyph:"⬠", on:true },
   ];
   function buildLayersUI() {
     document.getElementById("layer-list").innerHTML = LAYER_DEFS.map(l =>
@@ -1308,13 +1455,17 @@
 
   // Tools & Map Events
   function setTool(tool) {
-    state.tool = tool; clearStretch();
+    state.tool = tool; clearStretch(); clearZoneDraft();
     document.querySelectorAll("#map-toolbar .tool").forEach(b => b.classList.toggle("active", b.dataset.tool === tool));
     document.getElementById("map-wrap").className = "mode-" + tool;
     document.getElementById("add-type-row").style.display = tool === "add" ? "flex" : "none";
-    document.getElementById("sb-tool").textContent = "Mode: " + { inspect:"Inspect / Pan", brush:"Speed Paint Brush", stretch:"2-Click Stretch Paint", add:"Add Marker" }[tool];
+    document.getElementById("zone-draft-row").style.display = tool === "zone" ? "flex" : "none";
+    document.getElementById("sb-tool").textContent = "Mode: " + { inspect:"Inspect / Pan", brush:"Speed Paint Brush", stretch:"2-Click Stretch Paint", add:"Add Marker", zone:"Draw Speed Zone Polygon" }[tool];
+    document.getElementById("sb-extra").textContent = tool === "zone" ? "Click map corners, then Enter or Finish Zone" : "";
     if (tool === "brush") map.dragging.disable(); else map.dragging.enable();
   }
+  document.getElementById("btn-zone-finish").onclick = finishZoneDraft;
+  document.getElementById("btn-zone-cancel").onclick = () => { clearZoneDraft(); setTool("inspect"); };
   document.querySelectorAll("#map-toolbar .tool").forEach(b => b.onclick = () => setTool(b.dataset.tool));
   document.querySelectorAll("#basemap-switch .btn").forEach(b => b.onclick = () => {
     const bm = b.dataset.bm; if (bm === activeBM) return;
@@ -1380,6 +1531,9 @@
       else if (kind === "garage") { item = { id:`g_${uid}`, name:"New Garage", town:"Eifel", slots:2, price:30000, starter:false, trackside:false, x:rx, z:rz, radius:65 }; state.locations.garages.push(item); sec="locations"; }
       else { item = { id:`z_${uid}`, name:`New ${kind}`, type:kind, town:"Eifel", x:rx, z:rz, radius:65 }; state.locations.zones.push(item); sec="locations"; }
       markDirty(sec, 1); renderMarkers(); const ref = state.markerRefs.find(r => r.item === item); if (ref) selectMarker(ref); setTool("inspect");
+    } else if (state.tool === "zone") {
+      state.zoneDraft.push([x, z]);
+      renderZoneDraft();
     }
   });
 
@@ -1426,8 +1580,9 @@
     if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z" && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="y" && !typing) { e.preventDefault(); redo(); return; }
     if (typing || state.view !== "map") return;
-    if (e.key==="1") setTool("inspect"); else if (e.key==="2") setTool("brush"); else if (e.key==="3") setTool("stretch"); else if (e.key==="4") setTool("add");
-    else if (e.key==="Escape") { clearStretch(); clearSel(); state.selected=null; renderInspector(); }
+    if (e.key==="1") setTool("inspect"); else if (e.key==="2") setTool("brush"); else if (e.key==="3") setTool("stretch"); else if (e.key==="4") setTool("add"); else if (e.key==="5") setTool("zone");
+    else if (e.key==="Enter" && state.tool==="zone") { e.preventDefault(); finishZoneDraft(); }
+    else if (e.key==="Escape") { clearStretch(); clearZoneDraft(); clearSel(); state.selected=null; renderMarkers(); renderInspector(); }
   });
 
   async function init() {

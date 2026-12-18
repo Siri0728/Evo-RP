@@ -628,7 +628,7 @@ class OverlayBridge:
             return
         sw, sh = get_logical_screen_size(self._popup_hwnd)
         desired_w = max(240, min(sw - 24, int(math.ceil(w))))
-        desired_h = max(56, min(max(240, sh - 120), 620, int(math.ceil(h)) + 10))
+        desired_h = max(56, min(max(240, sh - 120), 620, int(math.ceil(h)) + 2))
         safe_x = max(0, int(self._eco.config.get("hud_safe_x", 0)))
         safe_y = max(0, int(self._eco.config.get("hud_safe_y", 0)))
         pills_y = max(0, int(self._eco.config.get("pills_y", COMPACT_TOP_Y)) + safe_y)
@@ -918,31 +918,35 @@ class OverlayBridge:
         # 5. Physics-Gated MP Crash Dispute
         # 6. First-Time Tutorial Tip
         # 7. Parked Venue (Hotel/Restaurant/Gas) — NEVER shown while on an active job!
+        # Hide shift offer HUD popup whenever Phone is visible (Phone already shows it inline or via #phone-offer-banner)
         park_prompt = None
         sh_live = s.get("active_shift")
-        if isinstance(sh_live, dict) and not job:
+        if isinstance(sh_live, dict) and not job and not self._phone_visible:
             po = sh_live.get("pending_offer")
             if isinstance(po, dict):
                 strk_p = min(25, int(sh_live.get("streak", 0)) * 5)
-                strk_txt = f" · Streak +{strk_p}%" if strk_p > 0 else ""
+                strk_txt = f" · +{strk_p}%" if strk_p > 0 else ""
+                po_tags = list(po.get("tags") or []) or [po.get("tier", "REGULAR")]
                 park_prompt = {
                     "zone_id": "__shift_offer__", "kind": "shift",
-                    "title": f"{sh_live.get('name', 'SHIFT').upper()} DISPATCH · {po.get('payout', 0):,} €",
-                    "info": f"[{po.get('tier', 'REGULAR')}] {po.get('title', '')} · {po.get('route', '')} ({po.get('dist_km', 0)} km{strk_txt})",
+                    "title": f"{sh_live.get('name', 'SHIFT').upper()} · {po.get('payout', 0):,.0f} €",
+                    "tags": po_tags,
+                    "item_line": po.get("title", ""),
+                    "route_line": f"{po.get('route', '')} ({po.get('dist_km', 0)} km{strk_txt})",
                     "actions": [
                         {"label": "Accept", "cls": "green", "cmd": "shift_accept"},
                         {"label": "Decline", "cls": "amber", "cmd": "shift_decline"},
-                        {"label": "Stop Shift", "cls": "red", "cmd": "shift_stop"},
+                        {"label": "End Shift", "cls": "red", "cmd": "shift_stop"},
                     ]
                 }
             elif sh_live.get("no_jobs_msg"):
                 park_prompt = {
                     "zone_id": "__shift_none__", "kind": "shift",
-                    "title": f"{sh_live.get('name', 'SHIFT').upper()} SHIFT · ON DUTY",
-                    "info": "No other jobs available at the moment.",
+                    "title": f"{sh_live.get('name', 'SHIFT').upper()} · ON DUTY",
+                    "info": "No other jobs available right now.",
                     "actions": [
-                        {"label": "Keep Waiting", "cls": "cyan", "cmd": "shift_retry"},
-                        {"label": "Stop Shift", "cls": "red", "cmd": "shift_stop"},
+                        {"label": "Wait", "cls": "cyan", "cmd": "shift_retry"},
+                        {"label": "End Shift", "cls": "red", "cmd": "shift_stop"},
                     ]
                 }
 
@@ -952,39 +956,25 @@ class OverlayBridge:
                 tag_str = (" · " + " · ".join(rc.get("tags") or [])) if rc.get("tags") else ""
                 park_prompt = {
                     "zone_id": "__repair_choice__", "kind": "repair",
-                    "title": f"REPAIR SETTLEMENT · {rc['cash_cost']:,.0f} €",
+                    "title": f"REPAIR · {rc['cash_cost']:,.0f} €",
                     "lines": rc.get("lines") or [],
-                    "info": f"{rc['car_name']}{tag_str} · Claim Full Cover (-{rc['deductible']:.0f}€ · -2 Driver Rating) or pay cash to keep your Driver Rating?",
+                    "info": f"{rc['car_name']}{tag_str} · Claim (-2 Rating) or Pay Cash?",
                     "actions": [
-                        {"label": f"Full Cover (-{rc['deductible']:.0f}€ · -2 Rating)", "cls": "amber", "cmd": "repair_claim"},
-                        {"label": f"Pay Cash (-{rc['cash_cost']:,.0f}€ · Keep Rating)", "cls": "green", "cmd": "repair_cash"},
+                        {"label": f"Full Cover (-{rc['deductible']:.0f}€)", "cls": "amber", "cmd": "repair_claim"},
+                        {"label": f"Pay Cash (-{rc['cash_cost']:,.0f}€)", "cls": "green", "cmd": "repair_cash"},
                     ]
                 }
             else:
                 # Timed out -> default to Full Cover claim so repair is never left unpaid
                 self._eco.resolve_repair_choice("claim")
 
-        pf = self._eco.pending_fine
-        if park_prompt is None and pf and (time.time() - float(pf.get("ts", 0.0)) <= 60.0):
-            park_prompt = {
-                "zone_id": "__fine__", "kind": "fine",
-                "title": f"SPEED CAMERA FINE · -{pf['fine']} €",
-                "lines": [
-                    {"label": f"{pf['camera']} ({pf['limit']} km/h limit)", "amount": ""},
-                    {"label": f"Recorded {pf['counted']} km/h (+{pf['over']} over)", "amount": f"-{pf['fine']} €"},
-                ],
-                "info": "",
-                "actions": [
-                    {"label": f"Acknowledge Fine (-{pf['fine']} €)", "cls": "red", "cmd": "ack_fine"},
-                ]
-            }
-        elif pf and (time.time() - float(pf.get("ts", 0.0)) > 60.0):
-            self._eco.pending_fine = None
+        # Legacy pending_fine cleared automatically — fines now use unified payment receipts via pending_payment_ack
+        self._eco.pending_fine = None
 
         ppa = getattr(self._eco, "pending_payment_ack", None)
         if park_prompt is None and ppa and (time.time() - float(ppa.get("ts", 0.0)) <= 35.0):
             r_lines = [
-                {"label": it["label"], "amount": f"-{it['amount']:,.0f} €"}
+                {"label": it["label"], "amount": (f"-{it['amount']:,.0f} €" if float(it.get("amount", 0)) > 0 else "")}
                 for it in (ppa.get("items") or [])
             ]
             park_prompt = {
@@ -994,7 +984,7 @@ class OverlayBridge:
                 "total_line": {"label": f"Balance: {ppa.get('balance', 0):,.0f} €", "amount": f"-{ppa['total']:,.0f} €"},
                 "info": "",
                 "actions": [
-                    {"label": "Acknowledge", "cls": "cyan", "cmd": "ack_payment"},
+                    {"label": "OK", "cls": "cyan", "cmd": "ack_payment"},
                 ]
             }
         elif ppa and (time.time() - float(ppa.get("ts", 0.0)) > 35.0):
@@ -1021,7 +1011,7 @@ class OverlayBridge:
                 "title": f"AT-FAULT IMPACT ({cd['dmg_pct']:.0f}% DMG)",
                 "info": f"{pen_txt}Ignore for solo crash. Hit by another player?",
                 "actions": [
-                    {"label": "Hit by Player (Not At Fault)", "cls": "amber", "cmd": "claim_no_fault"},
+                    {"label": "Not At Fault", "cls": "amber", "cmd": "claim_no_fault"},
                 ]
             }
         elif cd and (time.time() - cd["ts"] > 25.0):
@@ -1035,7 +1025,7 @@ class OverlayBridge:
                 "info": pt["body"],
                 "actions": [
                     {"label": "Got It", "cls": "green", "cmd": f"tut_ok:{pt['key']}"},
-                    {"label": "Hide All Tips", "cls": "", "cmd": f"tut_off:{pt['key']}"},
+                    {"label": "Hide Tips", "cls": "", "cmd": f"tut_off:{pt['key']}"},
                 ]
             }
 
@@ -1098,9 +1088,9 @@ class OverlayBridge:
                             {"label": "Suite (100% Energy, +30% Food, +15m Boost)", "amount": "280 €"},
                         ],
                         "actions": [
-                            {"label": "Buy Nap (45€)", "cls": "amber", "cmd": "sleep_hotel_nap"},
-                            {"label": "Buy Room (120€)", "cls": "green", "cmd": "sleep_hotel_std"},
-                            {"label": "Buy Suite (280€)", "cls": "cyan", "cmd": "sleep_hotel_suite"},
+                            {"label": "Nap 45€", "cls": "amber", "cmd": "sleep_hotel_nap"},
+                            {"label": "Room 120€", "cls": "green", "cmd": "sleep_hotel_std"},
+                            {"label": "Suite 280€", "cls": "cyan", "cmd": "sleep_hotel_suite"},
                         ]
                     }
                 elif zt == "Restaurant":
@@ -1113,9 +1103,9 @@ class OverlayBridge:
                             {"label": "Hot Meal (+80% Nutrition, +15m Boost)", "amount": "35 €"},
                         ],
                         "actions": [
-                            {"label": "Buy Espresso (6€)", "cls": "cyan", "cmd": "eat_espresso"},
-                            {"label": "Buy Snack (12€)", "cls": "amber", "cmd": "eat_snack"},
-                            {"label": "Buy Meal (35€)", "cls": "green", "cmd": "eat_meal"},
+                            {"label": "Espresso 6€", "cls": "cyan", "cmd": "eat_espresso"},
+                            {"label": "Snack 12€", "cls": "amber", "cmd": "eat_snack"},
+                            {"label": "Meal 35€", "cls": "green", "cmd": "eat_meal"},
                         ]
                     }
                 elif zt == "Gas Station":
@@ -1135,8 +1125,8 @@ class OverlayBridge:
                             {"label": "Road Snacks (+25% Nutrition)", "amount": "12 €"},
                         ],
                         "actions": [
-                            {"label": "Buy Drink (8€)", "cls": "cyan", "cmd": "eat_energy"},
-                            {"label": "Buy Snack (12€)", "cls": "green", "cmd": "eat_snack"},
+                            {"label": "Drink 8€", "cls": "cyan", "cmd": "eat_energy"},
+                            {"label": "Snack 12€", "cls": "green", "cmd": "eat_snack"},
                         ]
                     }
 
@@ -1691,9 +1681,13 @@ class OverlayBridge:
             if st == "pickup" and k in ("taxi", "freight", "car_delivery") and job.get("dest_name"):
                 dest_preview = f"{job['dest_name']} ({job.get('dist_km', 0)} km)"
 
+            m_tags = list(job.get("tags") or [])
+            if not m_tags and urg_l:
+                m_tags = [urg_l]
             hud_mission = {
                 "title": m_title,
                 "tier": urg_l,
+                "tags": m_tags,
                 "tier_color": tc,
                 "subject": m_subj,
                 "subject_sub": m_subj_sub,

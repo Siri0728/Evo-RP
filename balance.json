@@ -15,5 +15,6 @@
   "radar_detect_m": 100.0,
   "radar_trigger_m": 22.0,
   "active_cameras_per_session": 2,
-  "camera_cooldown_sec": 45.0
+  "camera_cooldown_sec": 45.0,
+  "use_road_graph_speed_limits": 0
 }

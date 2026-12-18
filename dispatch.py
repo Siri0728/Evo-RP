@@ -761,6 +761,7 @@ class DispatchManager:
             job = {
                 "id": f"tftaxi_{int(time.time())}", "kind": "tf_taxi",
                 "urgency": urgency, "urgency_label": urg["label"],
+                "tags": ["Ring Taxi", urg["label"]],
                 "type": f"[TF {urg['label']}] {pax_name} · Ring Taxi ({pax_lbl})",
                 "item_name": f"{pax_name} · Ring Taxi ({pax_lbl})", "passenger_name": pax_name, "pax": pax,
                 "car_id": veh["car_id"] if veh else "unknown",
@@ -832,6 +833,8 @@ class DispatchManager:
                     rule_txt = "Smooth driving — comfort monitored (relaxed speed limit)"
                 desc = f"{origin['name']} → {dest['name']} ({dist_km} km). {rule_txt}."
                 cat_lbl = "VIP TAXI" if is_vip else "TAXI"
+                cargo_size_lbl = ""
+                job_tags = (["VIP"] if is_vip else []) + [urg["label"]]
             else:
                 req_c_str = reqs.get("min_cargo")
                 rating_ok = self.eco.get_driver_rating() > PREMIUM_MIN_RATING
@@ -864,10 +867,14 @@ class DispatchManager:
                     rule_txt = "Standard haul — keep cargo undamaged"
                 desc = f"{origin['name']} → {dest['name']} ({dist_km} km). {rule_txt}."
                 cat_lbl = "CARGO"
+                cargo_size_lbl = "Large Cargo" if eff_rank >= 3 else ("Medium Cargo" if eff_rank == 2 else "Small Cargo")
+                job_tags = [cargo_size_lbl, urg["label"]]
 
             job = {
                 "id": f"{mode}_{int(time.time())}", "kind": mode,
                 "urgency": urgency, "urgency_label": urg["label"],
+                "cargo_size": cargo_size_lbl,
+                "tags": job_tags,
                 "type": f"[{urg['label']}] {item_name}", "item_name": item_name,
                 "origin_name": origin["name"], "origin_x": origin["x"], "origin_z": origin["z"],
                 "dest_name": dest["name"], "dest_x": dest["x"], "dest_z": dest["z"],
@@ -883,6 +890,8 @@ class DispatchManager:
             "cat_label": cat_lbl,
             "tier": urg["label"],
             "urgency": urgency,
+            "cargo_size": job.get("cargo_size", ""),
+            "tags": list(job.get("tags") or ([urg["label"]] if urg.get("label") else [])),
             "title": job["item_name"],
             "sub_title": job.get("item_sub", ""),
             "car_name": job.get("delivery_car_name") or job["item_name"],
@@ -1177,7 +1186,7 @@ class DispatchManager:
         for idx, (m, urg_k, req_d) in enumerate(picked):
             offers.append(self._build_offer(m, player_coords, urgency=urg_k, high_pay=True, is_rare=(idx == rare_idx), forced_reqs=req_d))
 
-        offers.sort(key=lambda x: (1 if x["eligible"] else 0, 1 if x["is_rare"] else 0, x["payout"]), reverse=True)
+        offers.sort(key=lambda x: (1 if x["kind"] in ("taxi", "tf_taxi", "tf_client_car") else 0, 1 if x["eligible"] else 0, 1 if x["is_rare"] else 0, x["payout"]), reverse=True)
         self.job_board = offers
         self._board_ts = time.time()
         self._board_car_sig = f"{veh['car_id'] if veh else 'none'}|{c_rank}|{seats}|{int(car_price)}|{lvl}|{1 if car_damaged else 0}|{1 if rating_ok else 0}"
@@ -1206,7 +1215,7 @@ class DispatchManager:
                 elig, lock_reason = self._evaluate_offer(o)
                 o["eligible"] = elig
                 o["lock_reason"] = lock_reason
-            self.job_board.sort(key=lambda x: (1 if x["eligible"] else 0, 1 if x["is_rare"] else 0, x["payout"]), reverse=True)
+            self.job_board.sort(key=lambda x: (1 if x["kind"] in ("taxi", "tf_taxi", "tf_client_car") else 0, 1 if x["eligible"] else 0, 1 if x["is_rare"] else 0, x["payout"]), reverse=True)
         if math.hypot(px_l, pz_l) > 10.0:
             dm_l = self.eco.config.get("world_distance_mult", 1.15)
             for o in self.job_board:

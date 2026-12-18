@@ -125,10 +125,11 @@ html.alert-mode, body.alert-mode { background: transparent !important; }
 }
 .status-bar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 5px 10px; cursor: grab;
+  padding: 9px 10px; min-height: 44px; cursor: grab;
+  -webkit-app-region: drag; user-select: none;
 }
 .status-bar:active { cursor: grabbing; }
-.status-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.status-left { display: flex; align-items: center; gap: 8px; min-width: 0; pointer-events: none; }
 .top-clock {
   font-family: 'Rajdhani', 'Segoe UI', sans-serif;
   font-size: var(--fs-body); font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;
@@ -142,7 +143,7 @@ html.alert-mode, body.alert-mode { background: transparent !important; }
 .shm-pill.live { color: var(--text); }
 .shm-pill.live .dot { background: var(--green); }
 .dot { width: 7px; height: 7px; border-radius: 0; background: var(--amber); flex-shrink: 0; }
-.top-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+.top-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; -webkit-app-region: no-drag; }
 .top-ico-btn svg { width: 13px; height: 13px; display: block; }
 .top-ico-btn.close-btn { border-color: rgba(230, 0, 18, 0.55); color: #FCA5A5; }
 .top-ico-btn.close-btn:hover { background: var(--red); border-color: var(--red); color: #fff; }
@@ -169,6 +170,7 @@ button.danger:hover:not(:disabled) { background: rgba(229, 36, 33, 0.34); color:
 button.xs {
   padding: 5px 9px; font-size: var(--fs-sub); border-radius: 3px;
   border: 1px solid var(--border-hi);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 button.xs:hover:not(:disabled) { border-color: #9CA3AF; }
 button.xs.red { border-color: var(--red); }
@@ -838,13 +840,14 @@ select option { background: #17161B; color: #F4F5F7; }
 
 /* NATIVELY CLICKABLE SERVICE ACTION POPUP (SEMI-TRANSPARENT ACEVO.GG CARD, UNCLIPPED WRAPPING) */
 #popup-hud {
-  display: none; width: 100vw; height: 100vh; background: #17161B;
-  align-items: flex-start; justify-content: flex-start;
+  display: none; width: 100vw; height: 100vh; background: transparent;
+  align-items: stretch; justify-content: stretch; overflow: hidden;
 }
 .park-popup {
-  display: none; flex-direction: column; gap: 8px;
-  background: #17161B; border: none;
-  border-radius: 3px; padding: 11px 14px; width: max-content; max-width: 440px; height: max-content;
+  display: none; flex-direction: column; gap: 7px;
+  background: #17161B; border: none; box-sizing: border-box;
+  border-radius: 3px; padding: 10px 13px; width: 100%; height: auto;
+  min-width: 260px; max-width: 440px;
 }
 .park-popup.show { display: flex; animation: hudSlideIn 0.2s var(--ease-out) both; }
 .park-popup-hdr {
@@ -855,10 +858,11 @@ select option { background: #17161B; color: #F4F5F7; }
   font-family: 'Rajdhani', 'Segoe UI', sans-serif; font-size: var(--fs-body); font-weight: 500;
   color: var(--gold); line-height: 1.38; white-space: normal; word-break: break-word;
 }
-.park-popup-btns { display: flex; gap: 7px; flex-wrap: wrap; }
+.park-popup-btns { display: flex; gap: 6px; flex-wrap: nowrap; }
 .park-popup-btns button {
-  font-family: 'Rajdhani', 'Segoe UI', sans-serif; padding: 6px 12px; font-size: var(--fs-sub); font-weight: 700;
-  border: 1px solid var(--border-hi);
+  font-family: 'Rajdhani', 'Segoe UI', sans-serif; padding: 6px 10px; font-size: var(--fs-sub); font-weight: 700;
+  border: 1px solid var(--border-hi); flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .park-popup.shift { background: #0C1510; max-width: 440px; }
 .park-popup.shift .park-popup-info { color: #E2FCEB; white-space: normal; }
@@ -1904,3 +1908,26 @@ body.alert-mode #alert-hud { display: flex !important; }
 .disp-hist-pay.pos { color: #4ADE80; }
 .disp-hist-pay.neg { color: #FCA5A5; }
 .disp-hist-sub { font-size: var(--fs-sub); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* MISSION TAGS & 2-LINE CARGO / OFFER LAYOUT */
+.mission-tags { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.m-tag {
+  display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 3px;
+  font-size: var(--fs-sub); font-weight: 700; letter-spacing: 0.55px; text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.12); color: #F1F5F9; white-space: nowrap; line-height: 1.2;
+}
+.m-tag.cargo { background: rgba(56, 189, 248, 0.22); color: #BAE6FD; }
+.m-tag.fragile { background: rgba(249, 115, 22, 0.30); color: #FED7AA; }
+.m-tag.urgent { background: rgba(245, 158, 11, 0.30); color: #FEF08A; }
+.m-tag.strict, .m-tag.hotlap { background: rgba(230, 0, 18, 0.32); color: #FECACA; }
+.m-tag.daredevil { background: rgba(34, 197, 94, 0.28); color: #86EFAC; }
+.m-tag.vip { background: rgba(234, 179, 8, 0.30); color: #FEF9C3; }
+.m-tag.sightseeing { background: rgba(16, 185, 129, 0.26); color: #A7F3D0; }
+.m-tag.rare { background: var(--red); color: #FFFFFF; }
+.offer-item-line { font-size: var(--fs-body); font-weight: 700; color: #FFFFFF; line-height: 1.25; }
+.offer-route-line { font-size: var(--fs-sub); font-weight: 600; color: #CBD5E1; line-height: 1.3; }
+.shift-active-btns, .phone-offer-btns, .close-confirm-btns { flex-wrap: nowrap !important; }
+.shift-active-btns button, .phone-offer-btns button, .close-confirm-btns button {
+  flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app-grid { padding-top: 8px; }
