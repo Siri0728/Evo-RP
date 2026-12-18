@@ -23,7 +23,7 @@ os.chdir(APP_DIR)
 
 from bridge import (
     APP_TITLE, PILLS_TITLE, POPUP_TITLE, SIGN_TITLE, ALERT_TITLE, COMPACT_TOP_Y,
-    OverlayBridge, get_wheel_button_mask, is_binding_pressed,
+    OverlayBridge, get_logical_screen_size, get_wheel_button_mask, is_binding_pressed,
 )
 from dispatch import DispatchManager
 from economy import CareerEconomy
@@ -192,14 +192,13 @@ if __name__ == "__main__":
     alert_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("alert-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='alert';</script>\n<script>\n{js_src}\n</script>")
     phone_html = html_base.replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='phone';</script>\n<script>\n{js_src}\n</script>")
 
-    sw = user32.GetSystemMetrics(0)
-    sh = user32.GetSystemMetrics(1)
+    sw, sh = get_logical_screen_size(0)
     safe_x = max(0, int(cfg.get("hud_safe_x", 0)))
     safe_y = max(0, int(cfg.get("hud_safe_y", 0)))
     init_pill_w = 340
     init_pill_y = int(cfg.get("pills_y", COMPACT_TOP_Y)) + safe_y
     if cfg.get("pills_align") == "left" and cfg.get("pills_x") is not None:
-        init_pill_x = max(0, int(cfg["pills_x"]) + safe_x)
+        init_pill_x = max(0, min(sw - init_pill_w, int(cfg["pills_x"]) + safe_x))
     else:
         init_pill_x = max(12, sw - init_pill_w - int(cfg.get("pills_right_gap", 16)) - safe_x)
 
@@ -221,13 +220,13 @@ if __name__ == "__main__":
         background_color="#010203"
     )
 
-    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (starts off-screen & hidden)
+    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (starts on primary monitor & hidden)
     popup_win = webview.create_window(
         POPUP_TITLE,
         html=popup_html,
         js_api=bridge,
-        x=-2400,
-        y=-2400,
+        x=max(12, sw - 380 - 16),
+        y=init_pill_y + 120,
         width=380,
         height=96,
         min_size=(200, 54),

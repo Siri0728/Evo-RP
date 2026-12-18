@@ -6,12 +6,16 @@ Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)
 exePath = dir & "\EVO-RP.exe"
+parentExePath = fso.GetParentFolderName(dir) & "\EVO-RP.exe"
 pywPath = dir & "\eifel_career_overlay.pyw"
 
 ' 1. Launch EVO-RP completely silently (window style 0 = hidden)
 sh.CurrentDirectory = dir
 If fso.FileExists(exePath) Then
     sh.Run """" & exePath & """", 0, False
+ElseIf fso.FileExists(parentExePath) Then
+    sh.CurrentDirectory = fso.GetParentFolderName(dir)
+    sh.Run """" & parentExePath & """", 0, False
 ElseIf fso.FileExists(pywPath) Then
     sh.Run "pythonw.exe """ & pywPath & """", 0, False
 End If

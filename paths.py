@@ -17,7 +17,7 @@ import sys
 import uuid
 
 APP_NAME = "EVO-RP"
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 GITHUB_REPO = "Siri0728/EVO-RP"
 
 IS_FROZEN = bool(getattr(sys, "frozen", False))

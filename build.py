@@ -127,9 +127,11 @@ $g.Dispose(); $bmp.Dispose(); $src.Dispose()
 
 
 def generate_icon(out_path: str):
-    """Generates a multi-resolution (256, 64, 48, 32, 16) Windows .ico from evo_rp_icon_src.jpg (or GDI+ fallback)."""
+    """Generates a multi-resolution (256, 64, 48, 32, 16) Windows .ico from 'evo-rp icon.png' (or fallback)."""
     sizes = [256, 64, 48, 32, 16]
-    src_img = os.path.join(ROOT, "evo_rp_icon_src.jpg")
+    src_img = os.path.join(ROOT, "evo-rp icon.png")
+    if not os.path.exists(src_img):
+        src_img = os.path.join(ROOT, "evo_rp_icon_src.jpg")
     png_blobs = []
     for sz in sizes:
         tmp_png = os.path.join(ROOT, f"_tmp_ico_{sz}.png")

@@ -174,13 +174,16 @@ def get_logical_screen_size(hwnd: int) -> tuple[int, int]:
     sw_phys = user32.GetSystemMetrics(0)
     sh_phys = user32.GetSystemMetrics(1)
     scale = 1.0
-    if hwnd:
-        try:
-            dpi = user32.GetDpiForWindow(hwnd)
-            if dpi >= 96:
-                scale = dpi / 96.0
-        except Exception:
-            pass
+    try:
+        dpi = 0
+        if hwnd and user32.IsWindow(hwnd):
+            dpi = int(user32.GetDpiForWindow(hwnd) or 0)
+        if dpi < 96:
+            dpi = int(user32.GetDpiForSystem() or 96)
+        if dpi >= 96:
+            scale = dpi / 96.0
+    except Exception:
+        pass
     return max(640, int(round(sw_phys / scale))), max(480, int(round(sh_phys / scale)))
 
 
@@ -257,7 +260,7 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
             dwmapi.DwmSetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE, ctypes.byref(backdrop), ctypes.sizeof(backdrop))
             pref = ctypes.c_int(DWMWCP_ROUND if rounded else DWMWCP_DONOTROUND)
             dwmapi.DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(pref), ctypes.sizeof(pref))
-            if compact or alpha < 255:
+            if compact or alpha < 255 or rounded:
                 no_border = ctypes.c_int(DWMWA_COLOR_NONE)
                 dwmapi.DwmSetWindowAttribute(h, DWMWA_BORDER_COLOR, ctypes.byref(no_border), ctypes.sizeof(no_border))
         except Exception:
@@ -613,7 +616,8 @@ class OverlayBridge:
         return max(0.1, round(ROAD_ROUTER.route_km(px, pz, x, z, mult), 1))
 
     def _compute_pills_xy(self, desired_w: int) -> tuple[int, int]:
-        sw, sh = get_logical_screen_size(self._pills_hwnd)
+        ref_hwnd = self._pills_hwnd or self._hwnd
+        sw, sh = get_logical_screen_size(ref_hwnd)
         cfg = self._eco.config
         safe_x = max(0, int(cfg.get("hud_safe_x", 0)))
         safe_y = max(0, int(cfg.get("hud_safe_y", 0)))
@@ -628,13 +632,18 @@ class OverlayBridge:
     def fit_compact_size(self, w: int, h: int):
         if not self._pills_win or not self._visible:
             return
-        sw, sh = get_logical_screen_size(self._pills_hwnd)
+        sw, sh = get_logical_screen_size(self._pills_hwnd or self._hwnd)
         desired_w = max(240, min(sw - 24, int(math.ceil(w))))
         desired_h = max(84, min(max(240, sh - 80), 760, int(math.ceil(h))))
-        if abs(desired_w - self._last_pill_w) >= 4 or abs(desired_h - self._last_pill_h) >= 4:
+        px, py = self._compute_pills_xy(desired_w)
+        try:
+            cur_x = int(self._pills_win.x)
+        except Exception:
+            cur_x = px
+        off_screen = (cur_x < 0 or cur_x + desired_w > sw + 4 or abs(cur_x - px) >= 12)
+        if abs(desired_w - self._last_pill_w) >= 4 or abs(desired_h - self._last_pill_h) >= 4 or off_screen:
             self._last_pill_w = desired_w
             self._last_pill_h = desired_h
-            px, py = self._compute_pills_xy(desired_w)
             self._pills_win.resize(desired_w, desired_h)
             self._pills_win.move(px, py)
 
@@ -652,14 +661,15 @@ class OverlayBridge:
         if not show or not self._visible or not self._pills_visible or not getattr(self._eco, "is_awake", False):
             self._hide_popup()
             return
-        sw, sh = get_logical_screen_size(self._popup_hwnd)
+        # Always query DPI from an on-screen HWND (pills/phone) — never off-screen (-2400,-2400) _popup_hwnd!
+        sw, sh = get_logical_screen_size(self._pills_hwnd or self._hwnd)
         desired_w = max(240, min(sw - 24, int(math.ceil(w))))
         desired_h = max(56, min(max(240, sh - 120), 620, int(math.ceil(h)) + 2))
         safe_x = max(0, int(self._eco.config.get("hud_safe_x", 0)))
         safe_y = max(0, int(self._eco.config.get("hud_safe_y", 0)))
         pills_y = max(0, int(self._eco.config.get("pills_y", COMPACT_TOP_Y)) + safe_y)
         banner_offset = max(92, self._last_pill_h + 6)
-        py = min(sh - desired_h - 8, pills_y + banner_offset)
+        py = max(12, min(sh - desired_h - 8, pills_y + banner_offset))
         if self._eco.config.get("pills_align") == "left" and self._eco.config.get("pills_x") is not None:
             px = max(0, min(sw - desired_w, int(self._eco.config["pills_x"]) + safe_x))
         else:
@@ -679,6 +689,7 @@ class OverlayBridge:
         if not self._popup_visible:
             self._popup_visible = True
             try:
+                self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, False, keep_hidden=False, alpha=POPUP_ALPHA)
                 user32.ShowWindow(self._popup_hwnd, SW_SHOWNOACTIVATE)
                 user32.SetWindowPos(
                     self._popup_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
@@ -860,6 +871,8 @@ class OverlayBridge:
             self._dream_hud_hidden = False
             if self._pills_win and self._visible and self._pills_visible:
                 try:
+                    self._last_pill_w = 0
+                    self._init_pills_bar_size(False)
                     self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=False, alpha=HUD_ALPHA)
                     if self._pills_hwnd:
                         user32.ShowWindow(self._pills_hwnd, SW_SHOWNOACTIVATE)
@@ -2748,9 +2761,10 @@ class OverlayBridge:
         self.bind_input(mapped, label)
 
     def copy_steam_opt(self):
-        vbs = bundle_path("launch_with_game.vbs")
+        # Prefer launch_with_game.vbs right next to EVO-RP.exe (APP_DIR) so Steam launches EVO-RP.exe cleanly!
+        vbs = os.path.join(APP_DIR, "launch_with_game.vbs")
         if not os.path.exists(vbs):
-            vbs = os.path.join(APP_DIR, "launch_with_game.vbs")
+            vbs = bundle_path("launch_with_game.vbs")
         if os.path.exists(vbs):
             cmd = f'wscript.exe //nologo "{vbs}" %command%'
         elif getattr(sys, "frozen", False):
@@ -2973,6 +2987,13 @@ class OverlayBridge:
             else:
                 self._window.hide()
             self._phone_visible = False
+            # Immediately wake hidden HUD popup window if a shift offer/receipt is waiting while Phone is hidden
+            if self._popup_win and self._visible and self._pills_visible and getattr(self._eco, "is_awake", False):
+                pw_ref = self._popup_win
+                threading.Thread(
+                    target=lambda: pw_ref.evaluate_js("if(typeof refreshState==='function')refreshState();"),
+                    daemon=True,
+                ).start()
         else:
             px, py = getattr(self, "_anim_phys_xy", None) or self._get_phys_xy()
             if os.name == "nt" and self._hwnd:

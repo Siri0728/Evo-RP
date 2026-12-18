@@ -93,7 +93,7 @@ html.alert-mode, body.alert-mode { background: transparent !important; }
 
 #phone-shell {
   display: flex; flex-direction: column; height: 100vh; width: 100vw;
-  background: var(--bg); border: none; border-radius: 12px; overflow: hidden;
+  background: var(--bg); border: none; border-radius: 0; overflow: hidden;
   position: relative;
 }
 .notch-accent { display: none; height: 0; }
