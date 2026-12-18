@@ -82,6 +82,14 @@ user32.SetLayeredWindowAttributes.argtypes = [wintypes.HWND, wintypes.COLORREF, 
 user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
 user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.ShowWindow.restype = wintypes.BOOL
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.restype = wintypes.BOOL
+user32.IsIconic.argtypes = [wintypes.HWND]
+user32.IsIconic.restype = wintypes.BOOL
+user32.IsWindow.argtypes = [wintypes.HWND]
+user32.IsWindow.restype = wintypes.BOOL
 
 
 class JOYINFOEX(ctypes.Structure):
@@ -285,7 +293,7 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
                 h, HWND_TOPMOST, 0, 0, 0, 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED
             )
-            if not keep_hidden and was_vis:
+            if not keep_hidden:
                 user32.ShowWindow(h, SW_SHOWNOACTIVATE)
         except Exception:
             pass
@@ -509,16 +517,22 @@ class OverlayBridge:
             if self._alert_hwnd:
                 user32.ShowWindow(self._alert_hwnd, SW_HIDE)
             self._alert_shown = False
-        self._position_sign_and_alert()
-        show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
-        self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=show_tb, rounded=True)
-        _set_window_app_icon(self._hwnd)
-        self._compact_interactive = False
-        keep_pills_hidden = not getattr(self._eco, "is_awake", False)
-        self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=keep_pills_hidden, alpha=HUD_ALPHA)
-        if keep_pills_hidden and self._pills_hwnd:
-            user32.ShowWindow(self._pills_hwnd, SW_HIDE)
-            self._dream_hud_hidden = True
+        try:
+            self._position_sign_and_alert()
+        except Exception:
+            pass
+        try:
+            show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
+            self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=show_tb, rounded=True)
+            _set_window_app_icon(self._hwnd)
+            self._compact_interactive = False
+            keep_pills_hidden = not getattr(self._eco, "is_awake", False)
+            self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=keep_pills_hidden, alpha=HUD_ALPHA)
+            if keep_pills_hidden and self._pills_hwnd:
+                user32.ShowWindow(self._pills_hwnd, SW_HIDE)
+                self._dream_hud_hidden = True
+        except Exception:
+            pass
         self._worker_starter(self)
 
         # Re-assert taskbar/TOOLWINDOW & chroma-key once WebView2 finishes mounting Chromium child windows
@@ -846,8 +860,14 @@ class OverlayBridge:
             self._dream_hud_hidden = False
             if self._pills_win and self._visible and self._pills_visible:
                 try:
-                    self._pills_win.show()
-                    self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, alpha=HUD_ALPHA)
+                    self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=False, alpha=HUD_ALPHA)
+                    if self._pills_hwnd:
+                        user32.ShowWindow(self._pills_hwnd, SW_SHOWNOACTIVATE)
+                    pw = self._pills_win
+                    threading.Thread(
+                        target=lambda: pw.evaluate_js("if(typeof refreshState==='function')refreshState();"),
+                        daemon=True,
+                    ).start()
                 except Exception:
                     pass
 
@@ -1154,6 +1174,8 @@ class OverlayBridge:
         if not self._eco.is_awake:
             self._sync_hud_windows_for_awake()
         else:
+            if self._dream_hud_hidden:
+                self._sync_hud_windows_for_awake()
             sb_ts = float(getattr(self._eco, "sleep_blackout_ts", 0.0))
             if sb_ts > 0.0 and sb_ts != self._last_sleep_blackout_ts:
                 self._last_sleep_blackout_ts = sb_ts
@@ -2804,7 +2826,7 @@ class OverlayBridge:
 
     def toggle_phone(self):
         now = time.time()
-        if now - self._last_tab_ts < 0.28:
+        if now - self._last_tab_ts < 0.36:
             return
         self._last_tab_ts = now
         self._cmd_queue.put("toggle_phone")
@@ -2816,7 +2838,13 @@ class OverlayBridge:
         if not self._pills_win:
             return
         if self._pills_visible:
-            self._pills_win.hide()
+            if self._pills_hwnd:
+                try:
+                    user32.ShowWindow(self._pills_hwnd, SW_HIDE)
+                except Exception:
+                    self._pills_win.hide()
+            else:
+                self._pills_win.hide()
             if self._sign_hwnd:
                 user32.ShowWindow(self._sign_hwnd, SW_HIDE)
             self._sign_shown = False
@@ -2827,10 +2855,17 @@ class OverlayBridge:
             self._pills_visible = False
         else:
             self._pills_visible = True
-            if self._visible:
-                self._pills_win.show()
-                self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, alpha=HUD_ALPHA)
+            if self._visible and getattr(self._eco, "is_awake", False):
+                self._dream_hud_hidden = False
+                self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=False, alpha=HUD_ALPHA)
+                if self._pills_hwnd:
+                    user32.ShowWindow(self._pills_hwnd, SW_SHOWNOACTIVATE)
                 self._position_sign_and_alert()
+                pw = self._pills_win
+                threading.Thread(
+                    target=lambda: pw.evaluate_js("if(typeof refreshState==='function')refreshState();"),
+                    daemon=True,
+                ).start()
 
     def _do_toggle_hide(self):
         if self._visible:
@@ -2868,16 +2903,17 @@ class OverlayBridge:
         return int(self._window.x), int(self._window.y)
 
     def _animate_phone_transition(self, show: bool, target_x: int, target_y: int):
-        """Smooth ~180ms slide up/down from bottom + fade using physical Win32 coords."""
+        """Smooth slide up/down from bottom + fade: ease-out on enter, pure ease-in on exit (no end jitter)."""
         if os.name != "nt" or not self._hwnd:
             return
         try:
             offset_px = 110
             steps = 12
-            dt = 0.015
+            dt = 0.014
             for i in range(1, steps + 1):
                 t = i / steps
-                eased = 1.0 - (1.0 - t) ** 3 if show else t * t * (3.0 - 2.0 * t)
+                # Enter: ease-out (fast start, smooth settle). Exit: ease-in ONLY (smooth start, clean drop off).
+                eased = 1.0 - (1.0 - t) ** 3 if show else (t ** 2.4)
                 a = int(round(PHONE_ALPHA * eased)) if show else int(round(PHONE_ALPHA * (1.0 - eased)))
                 yy = int(round(target_y + offset_px * (1.0 - eased))) if show else int(round(target_y + offset_px * eased))
                 user32.SetLayeredWindowAttributes(self._hwnd, 0, max(0, min(255, a)), LWA_ALPHA)
@@ -2886,21 +2922,47 @@ class OverlayBridge:
         except Exception:
             pass
 
+    def _refresh_phone_hwnd(self):
+        if os.name != "nt":
+            return
+        if self._hwnd and user32.IsWindow(self._hwnd):
+            return
+        try:
+            if self._window and getattr(self._window, "native", None) is not None:
+                self._hwnd = int(self._window.native.Handle.ToInt32())
+        except Exception:
+            pass
+        if not self._hwnd or not user32.IsWindow(self._hwnd):
+            self._hwnd = user32.FindWindowW(None, APP_TITLE) or self._hwnd
+
     def _do_toggle_phone(self):
         if not self._window:
             return
         if not self._visible:
             self._do_toggle_hide()
             return
+        self._refresh_phone_hwnd()
         show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
+        # Sync with true OS window state so taskbar minimize/restore never desyncs TAB
+        if os.name == "nt" and self._hwnd and user32.IsWindow(self._hwnd):
+            self._phone_visible = bool(user32.IsWindowVisible(self._hwnd) and not user32.IsIconic(self._hwnd))
         if self._phone_visible:
-            wx, wy = int(self._window.x), int(self._window.y)
             px, py = self._get_phys_xy()
             self._anim_phys_xy = (px, py)
-            self._eco.config["window_x"] = wx
-            self._eco.config["window_y"] = wy
-            self._eco.config["window_w"] = self._window.width
-            self._eco.config["window_h"] = self._window.height
+            try:
+                self._eco.config["window_x"] = int(self._window.x)
+                self._eco.config["window_y"] = int(self._window.y)
+                self._eco.config["window_w"] = int(self._window.width)
+                self._eco.config["window_h"] = int(self._window.height)
+            except Exception:
+                pass
+            if os.name == "nt" and self._hwnd:
+                try:
+                    ex = user32.GetWindowLongW(self._hwnd, GWL_EXSTYLE)
+                    if not (ex & WS_EX_LAYERED):
+                        user32.SetWindowLongW(self._hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED)
+                except Exception:
+                    pass
             self._animate_phone_transition(False, px, py)
             if os.name == "nt" and self._hwnd:
                 try:
@@ -2915,6 +2977,9 @@ class OverlayBridge:
             px, py = getattr(self, "_anim_phys_xy", None) or self._get_phys_xy()
             if os.name == "nt" and self._hwnd:
                 try:
+                    ex = user32.GetWindowLongW(self._hwnd, GWL_EXSTYLE)
+                    if not (ex & WS_EX_LAYERED):
+                        user32.SetWindowLongW(self._hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED)
                     if show_tb:
                         user32.ShowWindow(self._hwnd, SW_RESTORE)
                     user32.SetLayeredWindowAttributes(self._hwnd, 0, 0, LWA_ALPHA)

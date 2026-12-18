@@ -821,11 +821,12 @@ function goHome() { openApp('home'); }
 window.addEventListener('keydown', e => {
   if (e.key === 'Tab' && !e.altKey && !e.ctrlKey) {
     e.preventDefault();
+    if (e.repeat) return;
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
     if (window.pywebview && pywebview.api) {
-      if (e.shiftKey) pywebview.api.toggle_hide();
+      if (e.shiftKey) pywebview.api.toggle_pills();
       else pywebview.api.toggle_phone();
     }
     return;

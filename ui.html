@@ -128,6 +128,7 @@
 
     <!-- HOME SCREEN -->
     <div id="app-home" class="app-screen active">
+      <div class="screen-scroll">
       <div class="app-grid">
         <div class="app-tile" onclick="openApp('dispatch')">
           <span id="badge-dispatch" class="app-badge" style="display:none;">ACTIVE</span>
@@ -218,6 +219,7 @@
           Driving an unowned car starts <span class="nw">auto&#8209;rental</span>; parking at an owned garage restores Nutrition &amp; Energy for free; refueling bills automatically on exit.
         </div>
       </div>
+      </div>
     </div>
 
     <!-- APP 1: HYBRID DISPATCH (START YOUR SHIFT + SPECIAL CONTRACTS + MIRRORED MISSION CARD) -->
@@ -231,6 +233,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         </button>
       </div>
+      <div class="screen-scroll">
 
       <div id="dispatch-idle" style="display:flex;flex-direction:column;gap:10px;">
         <div id="shift-banner" class="shift-active-bar" style="display:none;"></div>
@@ -257,6 +260,7 @@
           <button class="danger" style="flex:1;" onclick="pywebview.api.cancel_job().then(refreshState)">CANCEL</button>
         </div>
       </div>
+      </div>
     </div>
 
     <!-- APP 2: RACES & SPRINTS (EIFEL SPRINTS · ACEVO.GG DAILY RACES · RESULTS) -->
@@ -270,6 +274,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         </button>
       </div>
+      <div class="screen-scroll">
 
       <div id="race-live-card" class="ms-card" style="display:none;"></div>
 
@@ -299,6 +304,7 @@
         <div class="ms-hist-hdr">RECENT RACES &amp; SPRINTS</div>
         <div id="race-history-list" class="ms-hist-list"></div>
       </div>
+      </div>
     </div>
 
     <!-- APP 3: TIME ATTACK & BTG (ONLINE WR AUTO-SCORING + 5 OBJECTIVES) -->
@@ -310,6 +316,7 @@
         <h2>Time Attack</h2>
         <span class="hdr-spacer"></span>
       </div>
+      <div class="screen-scroll">
 
       <div id="ta-live-card" class="ms-card" style="display:none;"></div>
       <div id="ta-last-card" class="ms-card" style="display:none;">
@@ -335,6 +342,7 @@
         <span class="ms-btg-tag">NORDSCHLEIFE BTG · AUTO-TIMED AT TF GATE</span>
         <span id="lbl-btg" class="num" style="font-size:11.5px;color:var(--cyan);">TF Tickets: 0 Laps | Best BTG: --:--.--</span>
       </div>
+      </div>
     </div>
 
     <!-- APP 4: DEALERSHIP (SPACIOUS LIST + 1-ROW FILTER/SEARCH) -->
@@ -358,6 +366,7 @@
         </select>
         <input id="dealer-search" type="text" placeholder="Search car..." style="width:130px;padding:5px 7px;font-size:11.5px;" oninput="DEALER_SEARCH=this.value;renderActiveApp(STATE)">
       </div>
+      <div class="screen-scroll">
       <div class="table-wrap" style="min-height:200px;">
         <table class="dealer-tbl">
           <thead><tr>
@@ -383,6 +392,7 @@
       <div style="font-size:10px;color:var(--dim);text-align:center;flex-shrink:0;cursor:help;" title="Pick any unowned car directly in AC EVO's garage — auto-rental starts & bills per minute automatically, and ends when you switch back to an owned car.">
         <span style="color:var(--gold);font-weight:600;">Auto-Rental:</span> Pick any unowned car in AC EVO's garage to rent per minute.
       </div>
+      </div>
     </div>
 
     <!-- APP 5: MY GARAGE -->
@@ -400,6 +410,7 @@
         <button id="gtab-garages" class="subtab" onclick="setGarageTab('garages')">Garages</button>
         <button id="gtab-collection" class="subtab" onclick="setGarageTab('collection')">Collection</button>
       </div>
+      <div class="screen-scroll">
 
       <div id="gpane-fleet" class="gpane active">
         <div class="table-wrap" style="min-height:180px;">
@@ -451,6 +462,7 @@
         </div>
         <div id="coll-list" class="coll-list"></div>
       </div>
+      </div>
     </div>
 
     <!-- APP 6: CLUB & FINANCE -->
@@ -469,6 +481,7 @@
         <button id="ftab-spon" class="subtab" onclick="setFinanceTab('spon')">Sponsors</button>
         <button id="ftab-lic" class="subtab" onclick="setFinanceTab('lic')">Licenses</button>
       </div>
+      <div class="screen-scroll">
 
       <div id="fpane-ins" class="gpane active">
         <div id="ins-status-card" class="card" style="display:flex;flex-direction:column;gap:6px;flex-shrink:0;"></div>
@@ -502,6 +515,7 @@
         <div class="ms-hist-hdr">DMSB / FIA RACING LICENSES (MERIT + REGISTRATION FEE)</div>
         <div id="license-list" class="ms-hist-list"></div>
       </div>
+      </div>
     </div>
 
     <!-- APP 7: EIFEL PIT -->
@@ -513,6 +527,7 @@
         <h2>Pit Stop</h2>
         <span class="hdr-spacer"></span>
       </div>
+      <div class="screen-scroll">
 
       <div id="pit-vitals-card" class="card" style="display:flex;flex-direction:column;gap:7px;"></div>
 
@@ -563,6 +578,7 @@
           <strong style="color:var(--gold);">Auto-Billing:</strong> Refuel inside AC EVO while parked (&lt; 5 km/h) — net liters added are billed automatically at <strong>1.85 €/L</strong> as soon as you drive out.
         </div>
       </div>
+      </div>
     </div>
 
     <!-- APP 8: OFFICIAL 0.10 POIs -->
@@ -587,6 +603,7 @@
         </select>
         <input id="poi-search" type="text" placeholder="Search POI..." style="width:130px;padding:5px 7px;font-size:11.5px;" oninput="POI_SEARCH=this.value;renderActiveApp(STATE)">
       </div>
+      <div class="screen-scroll">
       <div class="table-wrap">
         <table>
           <thead><tr>
@@ -597,6 +614,7 @@
           </tr></thead>
           <tbody id="tbody-pois"></tbody>
         </table>
+      </div>
       </div>
     </div>
 
@@ -794,7 +812,9 @@
         <h2>Career Log</h2>
         <span class="hdr-spacer"></span>
       </div>
+      <div class="screen-scroll">
       <div id="log-full-list" class="log-list"></div>
+      </div>
     </div>
 
   </div>

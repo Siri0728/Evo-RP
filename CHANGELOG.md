@@ -47,6 +47,12 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/
 - `economy.py` `update_speed_limit()` now snaps the car directly onto `eifel_road_graph.json` via `ROAD_ROUTER.snap_to_edge(x, z)`, automatically hiding the speed sign when off-road (`> 22 m`), on `unpaved`/`track` edges, or on Nordschleife/circuits.
 
 ### Fixed
+- **HUD Wake-Up Visibility, Dedicated `TAB` Hotkey Thread, Exit Easing, Scrollbar & Shift Order:**
+  - Fixed the Driving HUD (`_pills_win`) staying hidden after waking up from Dreaming: `apply_window_style()` previously skipped `ShowWindow(SW_SHOWNOACTIVATE)` whenever `was_vis` was `False`, and WinForms `Form.Show()` was a no-op after startup `SW_HIDE`. Now `apply_window_style()` always shows when `keep_hidden=False`, `_sync_hud_windows_for_awake()` & `_do_toggle_pills()` explicitly call `ShowWindow(SW_SHOWNOACTIVATE)` + JS `refreshState()`, and `get_state()` self-heals `_dream_hud_hidden`.
+  - Isolated `TAB` / Shift+`TAB` / wheel hotkey polling into its own dedicated 25 Hz `hotkey_worker` thread in `eifel_career_overlay.pyw`, declared explicit `GetAsyncKeyState`/`IsWindowVisible`/`IsIconic`/`IsWindow` Win32 `argtypes`, ignored `e.repeat` on JS `keydown`, synced live OS window visibility before toggling, and guarded `_attach_windows` so workers always start.
+  - Changed Phone exit slide-down animation to pure ease-in (`t ** 2.4`) so it eases smoothly only at the start and drops off without end jitter.
+  - Moved `.screen-area` to `overflow: hidden` and wrapped each screen's content in `.screen-scroll` below `.app-hdr` (and below pinned filter/subtab bars) so the vertical scrollbar never overlaps the title header.
+  - Reordered `Start Your Shift` options to **Cargo Delivery → Taxi Shift → Ring Taxi** so the first unlocked shift is shown first.
 - **TAB Hotkey, HUD Shift Offers & Home Banner:**
   - Drained `_process_pending_commands()` directly inside `telemetry_worker()` (wrapped in `try/except` and protected by `_cmd_lock`) and stopped mixing WinForms `self._window.hide()` with raw Win32 `ShowWindow`, so `TAB` reliably toggles and slides the Phone even when all windows are hidden or in Dreaming mode.
   - Because `TAB` now reliably updates `_phone_visible`, pending Cargo/Taxi/Ring shift offers immediately appear on the HUD when the Phone is hidden and stay hidden on HUD while the Phone is open.

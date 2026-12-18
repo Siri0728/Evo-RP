@@ -1005,16 +1005,16 @@ class DispatchManager:
 
         return [
             {
-                "kind": "taxi", "name": "Taxi Shift", "tier": taxi_tier, "is_max": taxi_max,
-                "eligible": taxi_elig, "lock_reason": " · ".join(taxi_locks),
-                "desc": "Drive Eifel passengers back-to-back · Smooth, Urgent, Strict & Daredevil fares.",
-                "stats": taxi_stats,
-            },
-            {
                 "kind": "freight", "name": "Cargo Delivery", "tier": del_tier, "is_max": del_max,
                 "eligible": del_elig, "lock_reason": " · ".join(del_locks),
                 "desc": "Haul paddock parts & supplies between Eifel venues · Fragile & Urgent loads.",
                 "stats": del_stats,
+            },
+            {
+                "kind": "taxi", "name": "Taxi Shift", "tier": taxi_tier, "is_max": taxi_max,
+                "eligible": taxi_elig, "lock_reason": " · ".join(taxi_locks),
+                "desc": "Drive Eifel passengers back-to-back · Smooth, Urgent, Strict & Daredevil fares.",
+                "stats": taxi_stats,
             },
             {
                 "kind": "tf_taxi", "name": "Ring Taxi", "tier": ring_tier, "is_max": ring_max,

@@ -55,19 +55,13 @@ def is_acevo_running() -> bool:
 
 
 def start_background_workers(bridge: OverlayBridge):
-    def telemetry_worker():
-        last_tick = time.time()
+    def hotkey_worker():
+        """Dedicated 25 Hz hotkey & toggle pump thread — isolated so telemetry/I/O can never block TAB."""
         prev_phone_down = False
         prev_hud_down = False
         prev_tab_down = False
-        game_seen = False
         while True:
             try:
-                tel = bridge._telemetry.poll()
-                now = time.time()
-                if getattr(bridge._eco, "is_awake", True):
-                    bridge._eco.poll_speed_signs_fast(tel)
-
                 cfg = bridge._eco.config
                 alt_down = bool(user32.GetAsyncKeyState(VK_MENU) & 0x8000)
                 ctrl_down = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
@@ -112,8 +106,20 @@ def start_background_workers(bridge: OverlayBridge):
                         bridge.toggle_pills()
                     prev_hud_down = sh_tab
 
-                # Drain toggle commands directly so TAB always responds even if all Chromium windows are hidden/throttled
                 bridge._process_pending_commands()
+            except Exception:
+                pass
+            time.sleep(0.04)
+
+    def telemetry_worker():
+        last_tick = time.time()
+        game_seen = False
+        while True:
+            try:
+                tel = bridge._telemetry.poll()
+                now = time.time()
+                if getattr(bridge._eco, "is_awake", True):
+                    bridge._eco.poll_speed_signs_fast(tel)
 
                 if now - last_tick >= 1.0:
                     dt = now - last_tick
@@ -132,6 +138,7 @@ def start_background_workers(bridge: OverlayBridge):
 
             time.sleep(max(0.06, 1.0 / bridge._eco.config.get("poll_hz", 15)))
 
+    threading.Thread(target=hotkey_worker, daemon=True).start()
     threading.Thread(target=telemetry_worker, daemon=True).start()
 
 
