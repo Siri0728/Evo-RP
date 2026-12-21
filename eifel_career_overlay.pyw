@@ -22,7 +22,7 @@ from paths import APP_DIR, bundle_path
 os.chdir(APP_DIR)
 
 from bridge import (
-    APP_TITLE, PILLS_TITLE, POPUP_TITLE, SIGN_TITLE, ALERT_TITLE, COMPACT_TOP_Y,
+    APP_TITLE, PILLS_TITLE, POPUP_TITLE, SIGN_TITLE, ALERT_TITLE, GFORCE_TITLE, COMPACT_TOP_Y,
     OverlayBridge, get_logical_screen_size, get_wheel_button_mask, is_binding_pressed,
 )
 from dispatch import DispatchManager
@@ -207,6 +207,7 @@ if __name__ == "__main__":
     popup_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("popup-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='popup';</script>\n<script>\n{js_src}\n</script>")
     sign_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("sign-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='sign';</script>\n<script>\n{js_src}\n</script>")
     alert_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("alert-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='alert';</script>\n<script>\n{js_src}\n</script>")
+    gforce_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("gforce-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='gforce';</script>\n<script>\n{js_src}\n</script>")
     phone_html = html_base.replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='phone';</script>\n<script>\n{js_src}\n</script>")
 
     sw, sh = get_logical_screen_size(0)
@@ -273,7 +274,7 @@ if __name__ == "__main__":
         background_color="#010203"
     )
 
-    # Window 4: Center-Screen G-Force Meter, Anti-Radar Speed Camera & Feedback Circles (320x340 DPI-safe, transparent, click-through)
+    # Window 4: Center-Screen Anti-Radar Speed Camera & Feedback Circles (fixed center-top, transparent, click-through)
     alert_win = webview.create_window(
         ALERT_TITLE,
         html=alert_html,
@@ -281,8 +282,26 @@ if __name__ == "__main__":
         x=max(8, int((sw - 320) // 2)),
         y=max(24, int(sh * 0.08) + safe_y // 2),
         width=320,
-        height=340,
-        min_size=(200, 220),
+        height=160,
+        min_size=(200, 110),
+        frameless=True,
+        shadow=False,
+        transparent=True,
+        on_top=True,
+        easy_drag=False,
+        background_color="#010203"
+    )
+
+    # Window 4B: Independent Transparent 1G G-Force Meter (starts at same center position as alerts; movable via Settings sliders!)
+    gforce_win = webview.create_window(
+        GFORCE_TITLE,
+        html=gforce_html,
+        js_api=bridge,
+        x=max(0, min(sw - 150, int((sw - 150) // 2) + int(cfg.get("gforce_offset_x", 0)))),
+        y=max(0, min(sh - 150, int(sh * 0.08) + safe_y // 2 + int(cfg.get("gforce_offset_y", 0)))),
+        width=150,
+        height=150,
+        min_size=(130, 130),
         frameless=True,
         shadow=False,
         transparent=True,
@@ -308,4 +327,4 @@ if __name__ == "__main__":
         easy_drag=False,
         background_color="#080709"
     )
-    webview.start(bridge._attach_windows, (phone_win, pills_win, popup_win, sign_win, alert_win))
+    webview.start(bridge._attach_windows, (phone_win, pills_win, popup_win, sign_win, alert_win, gforce_win))

@@ -158,8 +158,8 @@ DEFAULT_CONFIG = {
     "hud_safe_y": 0,
     "sign_right": 190,
     "sign_bottom": 175,
-    "alert_offset_x": 0,
-    "alert_offset_y": 0,
+    "gforce_offset_x": 0,
+    "gforce_offset_y": 0,
     "show_hud_stats": False,
     "show_tutorials": True,
     "show_taskbar_icon": False,
@@ -448,6 +448,7 @@ class CareerEconomy:
         self.radar_alert = None
         self.radar_result = None      # {"caught": bool, "limit": int, "ts": float}
         self.pending_payment_ack = None  # {"ts", "title", "items": [{"label", "amount"}], "total", "balance"}
+        self.pending_job_receipt = None  # Shown on job completion; next shift offer waits until dismissed!
         self.pending_tutorial = None
         self.pending_repair_choice = None  # {"ts", "uid", "car_name", "cash_cost", "deductible", "sp_saved", "sp_name"}
         self._oil_warn_uid = ""
@@ -1214,6 +1215,7 @@ class CareerEconomy:
         self.radar_alert = None
         self.radar_result = None
         self.pending_payment_ack = None
+        self.pending_job_receipt = None
         self.pending_repair_choice = None
         self.pending_tutorial = None
         self.active_recovery = None

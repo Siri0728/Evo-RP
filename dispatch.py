@@ -778,8 +778,8 @@ class DispatchManager:
                 "id": f"tftaxi_{int(time.time())}", "kind": "tf_taxi",
                 "urgency": urgency, "urgency_label": urg["label"],
                 "tags": ["Ring Taxi", urg["label"]],
-                "type": f"[TF {urg['label']}] {pax_name} · Ring Taxi ({pax_lbl})",
-                "item_name": f"{pax_name} · Ring Taxi ({pax_lbl})", "passenger_name": pax_name, "pax": pax,
+                "type": f"[TF {urg['label']}] {pax_name} ({pax_lbl})",
+                "item_name": f"{pax_name} ({pax_lbl})", "passenger_name": pax_name, "pax": pax,
                 "car_id": veh["car_id"] if veh else "unknown",
                 "origin_name": tf_zone["name"], "origin_x": tf_zone["x"], "origin_z": tf_zone["z"],
                 "dest_name": "Touristenfahrten Exit", "dest_x": tf_zone["x"], "dest_z": tf_zone["z"],
@@ -825,16 +825,8 @@ class DispatchManager:
                 if is_vip or high_pay or is_rare:
                     reqs["require_undamaged"] = True
                     reqs["min_rating"] = PREMIUM_MIN_RATING
-                if is_rare:
-                    role_name = "Executive Motorsport VIP"
-                elif urgency == "chauffeur":
-                    role_name = "VIP Strict Client" if is_vip else "Strict Passenger"
-                elif urgency == "daredevil":
-                    role_name = "VIP Thrill Seeker" if is_vip else "Daredevil Passenger"
-                else:
-                    role_name = "VIP Shuttle" if is_vip else ("Urgent Taxi" if urgency == "hurry" else "Regular Taxi")
                 pax_name = _pick_person_name()
-                item_name = f"{pax_name} · {role_name}"
+                item_name = pax_name
                 b_fee, b_rate = JOB_RATES["vip_taxi" if is_vip else "taxi"]
                 gross = _calc_job_pay(b_fee, b_rate, dist_km, urg["pay_mult"], rare_mult)
                 xp_gain = round(((55 if is_vip else 36) + dist_km * 3) * urg["pay_mult"] * (1.4 if is_rare else 1.0))
@@ -1217,7 +1209,7 @@ class DispatchManager:
         for idx, (m, urg_k, req_d) in enumerate(picked):
             offers.append(self._build_offer(m, player_coords, urgency=urg_k, high_pay=True, is_rare=(idx == rare_idx), forced_reqs=req_d))
 
-        offers.sort(key=lambda x: (1 if x["kind"] in ("taxi", "tf_taxi", "tf_client_car") else 0, 1 if x["eligible"] else 0, 1 if x["is_rare"] else 0, x["payout"]), reverse=True)
+        offers.sort(key=lambda x: (0 if x["eligible"] else 1, float(x.get("pickup_km", 999.0)), -float(x.get("payout", 0.0))))
         self.job_board = offers
         self._board_ts = time.time()
         self._board_car_sig = f"{veh['car_id'] if veh else 'none'}|{c_rank}|{seats}|{int(car_price)}|{lvl}|{1 if car_damaged else 0}|{1 if rating_ok else 0}"
@@ -1246,13 +1238,13 @@ class DispatchManager:
                 elig, lock_reason = self._evaluate_offer(o)
                 o["eligible"] = elig
                 o["lock_reason"] = lock_reason
-            self.job_board.sort(key=lambda x: (1 if x["kind"] in ("taxi", "tf_taxi", "tf_client_car") else 0, 1 if x["eligible"] else 0, 1 if x["is_rare"] else 0, x["payout"]), reverse=True)
         if math.hypot(px_l, pz_l) > 10.0:
             dm_l = self.eco.config.get("world_distance_mult", 1.15)
             for o in self.job_board:
                 jp = o.get("job_payload") or {}
                 if "origin_x" in jp and "origin_z" in jp:
                     o["pickup_km"] = round(ROAD_ROUTER.route_km(px_l, pz_l, float(jp["origin_x"]), float(jp["origin_z"]), dm_l), 1)
+        self.job_board.sort(key=lambda x: (0 if x["eligible"] else 1, float(x.get("pickup_km", 999.0)), -float(x.get("payout", 0.0))))
         return self.job_board
 
     def accept_board_offer(self, offer_id: str, player_coords: list) -> tuple[bool, str]:
@@ -1874,7 +1866,7 @@ class DispatchManager:
 
         receipt = {
             "ts": time.time(),
-            "title": job["type"],
+            "title": job.get("item_name") or job["type"],
             "dest": job["dest_name"],
             "stars": stars,
             "time_mmss": format_mmss(elapsed),
@@ -1884,9 +1876,11 @@ class DispatchManager:
             "deductions": deductions,
             "loan_paid": loan_paid,
             "total": net_pay,
-            "xp": xp_earned
+            "xp": xp_earned,
+            "balance": round(float(self.eco.save["balance"]), 2),
         }
         self.eco.last_receipt = receipt
+        self.eco.pending_job_receipt = receipt
         mh = self.eco.save.setdefault("mission_history", [])
         mh.insert(0, {
             "ts": round(time.time(), 1),
@@ -1901,12 +1895,9 @@ class DispatchManager:
         del mh[25:]
 
         star_str = "★" * stars + "☆" * (5 - stars)
-        tip_total = round(speed_tip + comfort_tip, 2)
-        loan_str = f" | -Loan {loan_paid:.0f}" if loan_paid > 0 else ""
-        summary = f"JOB COMPLETE [{star_str} {stars}★] +{net_pay:.0f} EUR (Base {base:.0f} + Tips {tip_total:.0f} - Pen {receipt['deductions']:.0f}{loan_str})"
-        self.eco.notify(summary, "ok", True)
+        self.eco.add_log(f"JOB COMPLETE [{star_str} {stars}★] {receipt['title']} → {receipt['dest']} (+{net_pay:.0f} EUR, +{xp_earned} XP)")
         self.eco.check_achievements()
-        # Hybrid Shift: immediately queue & pop the next shift job with zero waiting (+ increment streak!)
+        # Hybrid Shift: queue the next shift job (held behind the job receipt popup until the user dismisses it!)
         sh = self.eco.save.get("active_shift")
         if isinstance(sh, dict) and job.get("from_shift") == sh.get("kind"):
             sh["streak"] = int(sh.get("streak", 0)) + 1

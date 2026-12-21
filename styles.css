@@ -81,7 +81,7 @@ input[type="checkbox"]:checked::after {
 
 .screen-scroll,
 .settings-scroll {
-  flex: 1; min-height: 0; overflow-y: auto;
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden;
   display: flex; flex-direction: column;
   gap: 9px; padding: 8px 11px 12px;
 }
@@ -89,7 +89,8 @@ input[type="checkbox"]:checked::after {
 /* Transparent WebView2 reveals WinForms #010203 (0x00030201) chroma-key cleanly with zero dark-grey DWM boxes */
 html.compact, body.compact,
 html.sign-mode, body.sign-mode,
-html.alert-mode, body.alert-mode { background: transparent !important; }
+html.alert-mode, body.alert-mode,
+html.gforce-mode, body.gforce-mode { background: transparent !important; }
 
 #phone-shell {
   display: flex; flex-direction: column; height: 100vh; width: 100vw;
@@ -257,10 +258,10 @@ button.scale-btn.active { background: var(--red); border-color: var(--red-hi); c
 .phone-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .screen-area { flex: 1; min-height: 0; overflow: hidden; padding: 0; display: flex; flex-direction: column; }
 
-/* COLORED HOME SCREEN APP TILES (STRICT 0PX FLAT SQUARE AC EVO STYLE) */
-.app-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 2px 0 4px; }
+/* COLORED HOME SCREEN APP TILES (SCROLLABLE 3-PER-ROW FLAT SQUARE AC EVO STYLE) */
+.app-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 0 6px; flex-shrink: 0; }
 .app-tile {
-  background: var(--box); border: none; border-radius: 3px;
+  background: var(--box); border: none; border-radius: 3px; min-width: 0;
   padding: 12px 6px 9px; display: flex; flex-direction: column; align-items: center; gap: 7px;
   cursor: pointer; position: relative;
   transition: background 0.15s var(--ease-out), transform 0.12s var(--ease-out), box-shadow 0.15s ease;
@@ -281,6 +282,7 @@ button.scale-btn.active { background: var(--red); border-color: var(--red-hi); c
 .ic-club     { background: #0F766E; }
 .ic-survival { background: #C2410C; }
 .ic-pois     { background: #6D28D9; }
+.ic-log      { background: #374151; }
 .ic-settings { background: #2D3543; }
 
 .app-label { font-size: var(--fs-body); font-weight: 600; color: var(--text); text-align: center; letter-spacing: 0.5px; text-transform: uppercase; }
@@ -866,12 +868,25 @@ select option { background: #17161B; color: #F4F5F7; }
 .park-popup.repair { background: #16120B; max-width: 440px; }
 .park-popup.repair .park-popup-info { color: #FEF3C7; white-space: normal; }
 .park-popup.payment { background: #12141A; min-width: 310px; max-width: 430px; }
-.receipt-pop-list { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.receipt-pop-list { display: flex; flex-direction: column; gap: 5px; width: 100%; }
 .receipt-pop-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   font-family: 'Rajdhani', 'Segoe UI', sans-serif; font-size: var(--fs-body); font-weight: 600; color: #E2E8F0;
 }
 .receipt-pop-amt { color: #FCA5A5; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.receipt-pop-amt.pos { color: #4ADE80; }
+.inline-buy-btn {
+  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  padding: 3px 9px !important; font-size: var(--fs-sub) !important; font-weight: 700 !important;
+  border: 1px solid var(--border-hi) !important; border-radius: 3px; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.inline-buy-btn svg { width: 13px; height: 13px; display: block; flex-shrink: 0; }
+.park-popup-hdr-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.park-popup-hdr-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.mc-top-right { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.mc-top-right .mission-tags { gap: 4px; flex-wrap: nowrap; }
+.mc-top-right .m-tag { padding: 1px 6px; font-size: calc(11px * var(--ui-scale)); }
 .receipt-pop-total {
   display: flex; align-items: baseline; justify-content: space-between; gap: 18px;
   padding-top: 5px; margin-top: 2px; border-top: 1px solid rgba(255, 255, 255, 0.14);
@@ -937,23 +952,29 @@ select option { background: #17161B; color: #F4F5F7; }
 .speed-sign-wrap.changed-up { animation: signPopFlash 0.68s ease-out 1 forwards; }
 .speed-sign-wrap.changed-up .speed-sign-halo { opacity: 0; border-color: #22C55E; animation: signHaloFlashUp 0.68s ease-out 1 forwards; }
 
-/* CENTER-SCREEN ANTI-RADAR & FEEDBACK CIRCLES (TOP) + TRANSPARENT 1G G-FORCE METER (BELOW) */
+/* CENTER-SCREEN ANTI-RADAR & FEEDBACK CIRCLES (FIXED CENTER-TOP) */
 #alert-hud {
   display: none; width: 100vw; height: 100vh; flex-direction: column; gap: 10px;
-  align-items: center; justify-content: flex-end; background: transparent !important;
-  padding: 10px 12px 14px; box-sizing: border-box; overflow: visible;
+  align-items: center; justify-content: center; background: transparent !important;
+  padding: 10px 12px; box-sizing: border-box; overflow: visible;
 }
 .alert-top-slot {
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 8px; min-height: 0; background: transparent !important;
 }
+/* INDEPENDENT TRANSPARENT 1G G-FORCE METER WINDOW (NO SHADOWS) */
+#gforce-win-hud {
+  display: none; width: 100vw; height: 100vh;
+  align-items: center; justify-content: center; background: transparent !important;
+  overflow: visible;
+}
 .gforce-hud {
-  display: none; width: 120px; height: 120px; flex-shrink: 0;
+  display: none; width: 132px; height: 132px; flex-shrink: 0;
   align-items: center; justify-content: center; background: transparent !important;
   overflow: visible;
 }
 .gforce-hud.show { display: flex; animation: screenFadeIn 0.22s var(--ease-out) both; }
-.gf-svg { width: 120px; height: 120px; display: block; overflow: visible; filter: drop-shadow(0 1px 2px #080709); }
+.gf-svg { width: 132px; height: 132px; display: block; overflow: visible; filter: none; }
 .gf-axis { stroke: rgba(255, 255, 255, 0.24); stroke-width: 1.1; }
 .gf-ring-1g { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.5; }
 .gf-tick { stroke: rgba(255, 255, 255, 0.80); stroke-width: 1.7; stroke-linecap: round; }
@@ -966,7 +987,7 @@ select option { background: #17161B; color: #F4F5F7; }
 .gforce-hud.target .gf-thr { stroke: #22C55E; stroke-dasharray: 4 3; }
 .gforce-hud.target.hit .gf-thr { stroke: #4ADE80; stroke-width: 2.6; }
 .gf-vec { stroke: rgba(255, 255, 255, 0.65); stroke-width: 1.6; stroke-linecap: round; }
-.gf-dot { fill: #FFFFFF; stroke: #080709; stroke-width: 1.4; transition: fill 0.12s ease; }
+.gf-dot { fill: #FFFFFF; stroke: none; transition: fill 0.12s ease; }
 .gforce-hud.warn .gf-dot { fill: #FACC15; }
 .gforce-hud.over .gf-dot { fill: #FF3B4E; }
 .gforce-hud.target.hit .gf-dot { fill: #4ADE80; }
@@ -1784,22 +1805,26 @@ select option { background: #17161B; color: #F4F5F7; }
 .ins-badge.vollkasko { background: rgba(34, 197, 94, 0.22); color: #4ADE80; }
 .ins-badge.track_exempt { background: rgba(148, 163, 184, 0.18); color: #CBD5E1; }
 
-html.compact #phone-shell, html.compact #popup-hud, html.compact #sign-hud, html.compact #alert-hud,
-body.compact #phone-shell, body.compact #popup-hud, body.compact #sign-hud, body.compact #alert-hud { display: none !important; }
+html.compact #phone-shell, html.compact #popup-hud, html.compact #sign-hud, html.compact #alert-hud, html.compact #gforce-win-hud,
+body.compact #phone-shell, body.compact #popup-hud, body.compact #sign-hud, body.compact #alert-hud, body.compact #gforce-win-hud { display: none !important; }
 html.compact #driving-hud, body.compact #driving-hud { display: flex !important; }
 
 html.popup-mode, body.popup-mode { background: #17161B !important; }
-html.popup-mode #phone-shell, html.popup-mode #driving-hud, html.popup-mode #sign-hud, html.popup-mode #alert-hud,
-body.popup-mode #phone-shell, body.popup-mode #driving-hud, body.popup-mode #sign-hud, body.popup-mode #alert-hud { display: none !important; }
+html.popup-mode #phone-shell, html.popup-mode #driving-hud, html.popup-mode #sign-hud, html.popup-mode #alert-hud, html.popup-mode #gforce-win-hud,
+body.popup-mode #phone-shell, body.popup-mode #driving-hud, body.popup-mode #sign-hud, body.popup-mode #alert-hud, body.popup-mode #gforce-win-hud { display: none !important; }
 html.popup-mode #popup-hud, body.popup-mode #popup-hud { display: flex !important; }
 
-html.sign-mode #phone-shell, html.sign-mode #driving-hud, html.sign-mode #popup-hud, html.sign-mode #alert-hud,
-body.sign-mode #phone-shell, body.sign-mode #driving-hud, body.sign-mode #popup-hud, body.sign-mode #alert-hud { display: none !important; }
+html.sign-mode #phone-shell, html.sign-mode #driving-hud, html.sign-mode #popup-hud, html.sign-mode #alert-hud, html.sign-mode #gforce-win-hud,
+body.sign-mode #phone-shell, body.sign-mode #driving-hud, body.sign-mode #popup-hud, body.sign-mode #alert-hud, body.sign-mode #gforce-win-hud { display: none !important; }
 html.sign-mode #sign-hud, body.sign-mode #sign-hud { display: flex !important; }
 
-html.alert-mode #phone-shell, html.alert-mode #driving-hud, html.alert-mode #popup-hud, html.alert-mode #sign-hud,
-body.alert-mode #phone-shell, body.alert-mode #driving-hud, body.alert-mode #popup-hud, body.alert-mode #sign-hud { display: none !important; }
+html.alert-mode #phone-shell, html.alert-mode #driving-hud, html.alert-mode #popup-hud, html.alert-mode #sign-hud, html.alert-mode #gforce-win-hud,
+body.alert-mode #phone-shell, body.alert-mode #driving-hud, body.alert-mode #popup-hud, body.alert-mode #sign-hud, body.alert-mode #gforce-win-hud { display: none !important; }
 html.alert-mode #alert-hud, body.alert-mode #alert-hud { display: flex !important; }
+
+html.gforce-mode #phone-shell, html.gforce-mode #driving-hud, html.gforce-mode #popup-hud, html.gforce-mode #sign-hud, html.gforce-mode #alert-hud,
+body.gforce-mode #phone-shell, body.gforce-mode #driving-hud, body.gforce-mode #popup-hud, body.gforce-mode #sign-hud, body.gforce-mode #alert-hud { display: none !important; }
+html.gforce-mode #gforce-win-hud, body.gforce-mode #gforce-win-hud { display: flex !important; }
 
 /* HUD CARD POLISH & TRANSITIONS */
 .mission-card, .gps-hud-card, .map-gps-chip, .pause-hud-card {
@@ -1830,9 +1855,9 @@ html.alert-mode #alert-hud, body.alert-mode #alert-hud { display: flex !importan
   gap: 8px; padding: 28px 10px 18px; margin: auto 0;
 }
 .dream-app-icon {
-  width: 92px; height: 92px; object-fit: contain; border-radius: 18px;
+  width: 96px; height: 96px; object-fit: contain; border-radius: 0;
   margin-bottom: 10px;
-  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.6));
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.55));
 }
 .dream-tag {
   font-size: var(--fs-sub); font-weight: 700; letter-spacing: 2.4px;

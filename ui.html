@@ -73,7 +73,7 @@
   </div>
 </div>
 
-<!-- CENTER-SCREEN ANTI-RADAR, FEEDBACK CIRCLES (ABOVE) & TRANSPARENT 1G G-FORCE METER (BELOW) -->
+<!-- CENTER-SCREEN ANTI-RADAR & FEEDBACK CIRCLES (FIXED CENTER-TOP) -->
 <div id="alert-hud">
   <div class="alert-top-slot">
     <div id="radar-hud" class="radar-hud">
@@ -98,6 +98,10 @@
     </div>
     <div id="center-flash" class="center-flash"></div>
   </div>
+</div>
+
+<!-- INDEPENDENT TRANSPARENT 1G G-FORCE METER WINDOW (MOVABLE VIA SETTINGS SLIDERS WITHOUT MOVING ALERTS) -->
+<div id="gforce-win-hud">
   <div id="gforce-hud" class="gforce-hud">
     <svg class="gf-svg" viewBox="0 0 120 120" aria-hidden="true">
       <line class="gf-axis" x1="60" y1="22" x2="60" y2="98"/>
@@ -204,27 +208,24 @@
           </div>
           <div class="app-label">Eifel GPS</div>
         </div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:1fr auto;gap:8px;flex-shrink:0;">
-        <button class="home-log-btn" onclick="openApp('log')">
-          <span class="home-log-ico">📋</span>
-          <span class="home-log-body">
-            <span class="home-log-title">Career Log</span>
-            <span id="home-log-preview" class="home-log-sub">No activity yet</span>
-          </span>
-          <span class="home-log-arrow">›</span>
-        </button>
-        <button class="home-log-btn" style="width:auto;padding:9px 13px;gap:7px;" onclick="openApp('settings')" title="Settings">
-          <svg style="width:20px;height:20px;color:var(--text);flex-shrink:0;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt">
-            <circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.8"/>
-            <line x1="12" y1="2.2" x2="12" y2="5.2"/><line x1="12" y1="18.8" x2="12" y2="21.8"/>
-            <line x1="2.2" y1="12" x2="5.2" y2="12"/><line x1="18.8" y1="12" x2="21.8" y2="12"/>
-            <line x1="5.07" y1="5.07" x2="7.2" y2="7.2"/><line x1="16.8" y1="16.8" x2="18.93" y2="18.93"/>
-            <line x1="18.93" y1="5.07" x2="16.8" y2="7.2"/><line x1="7.2" y1="16.8" x2="5.07" y2="18.93"/>
-          </svg>
-          <span class="home-log-title">Settings</span>
-        </button>
+        <div class="app-tile" onclick="openApp('log')">
+          <div class="app-icon ic-log">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M8 6h12"/><path d="M8 12h12"/><path d="M8 18h12"/><rect x="3" y="5" width="2" height="2" fill="currentColor"/><rect x="3" y="11" width="2" height="2" fill="currentColor"/><rect x="3" y="17" width="2" height="2" fill="currentColor"/></svg>
+          </div>
+          <div class="app-label">Career Log</div>
+        </div>
+        <div class="app-tile" onclick="openApp('settings')">
+          <div class="app-icon ic-settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt">
+              <circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="6.8"/>
+              <line x1="12" y1="2.2" x2="12" y2="5.2"/><line x1="12" y1="18.8" x2="12" y2="21.8"/>
+              <line x1="2.2" y1="12" x2="5.2" y2="12"/><line x1="18.8" y1="12" x2="21.8" y2="12"/>
+              <line x1="5.07" y1="5.07" x2="7.2" y2="7.2"/><line x1="16.8" y1="16.8" x2="18.93" y2="18.93"/>
+              <line x1="18.93" y1="5.07" x2="16.8" y2="7.2"/><line x1="7.2" y1="16.8" x2="5.07" y2="18.93"/>
+            </svg>
+          </div>
+          <div class="app-label">Settings</div>
+        </div>
       </div>
 
       <!-- LAST TRIP 5-STAR RECEIPT CARD (IF AVAILABLE) -->
@@ -579,6 +580,10 @@
         <div id="pit-food-venue" class="card" style="display:flex;flex-direction:column;gap:5px;"></div>
         <div class="card" style="display:flex;flex-direction:column;gap:6px;">
           <div class="card-title">DINING OPTIONS (PARK &lt; 5 KM/H AT RESTAURANT, FUEL STATION OR GARAGE)</div>
+          <button class="opt-btn" onclick="pywebview.api.buy_drink(6, 18, 'Espresso').then(refreshState)">
+            <div class="opt-top"><strong>Espresso</strong><span class="opt-price">6 €</span></div>
+            <div class="opt-sub">+18% Energy · Quick caffeine boost</div>
+          </button>
           <button class="opt-btn" onclick="pywebview.api.eat(12, 25, false).then(refreshState)">
             <div class="opt-top"><strong>Road Snacks</strong><span class="opt-price">12 €</span></div>
             <div class="opt-sub">+25% Nutrition · Quick pit stop bite</div>
@@ -750,16 +755,16 @@
 
         <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
-            <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">G-FORCE &amp; ALERTS POSITION</span>
-            <button class="cyan xs" onclick="pywebview.api.reset_alert_pos().then(refreshState)">Reset</button>
+            <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">G-FORCE METER POSITION</span>
+            <button class="cyan xs" onclick="pywebview.api.reset_gforce_pos().then(refreshState)">Reset</button>
           </div>
           <div class="slider-row">
             <span class="slider-lbl">Horiz</span>
-            <input id="rng-alert-x" type="range" min="-600" max="600" step="10" value="0" oninput="onAlertSlider()">
+            <input id="rng-gforce-x" type="range" min="-800" max="800" step="10" value="0" oninput="onGforceSlider()">
           </div>
           <div class="slider-row">
             <span class="slider-lbl">Vert</span>
-            <input id="rng-alert-y" type="range" min="-200" max="600" step="10" value="0" oninput="onAlertSlider()">
+            <input id="rng-gforce-y" type="range" min="-200" max="750" step="10" value="0" oninput="onGforceSlider()">
           </div>
         </div>
 

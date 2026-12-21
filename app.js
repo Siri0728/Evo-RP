@@ -2,6 +2,7 @@ const IS_PILLS = (window.HUD_MODE === 'pills');
 const IS_POPUP = (window.HUD_MODE === 'popup');
 const IS_SIGN = (window.HUD_MODE === 'sign');
 const IS_ALERT = (window.HUD_MODE === 'alert');
+const IS_GFORCE = (window.HUD_MODE === 'gforce');
 let LAST_POPUP_HTML = '';
 let POPUP_SHOWN = false;
 let STATE = null;
@@ -45,7 +46,7 @@ let DREAM_SLOTS_OPEN = false;
 let _DMG_ICON_NOTIFIED = false;
 
 function applyTextScale(pct) {
-  if (IS_SIGN || IS_ALERT) return;
+  if (IS_SIGN || IS_ALERT || IS_GFORCE) return;
   const v = [85, 100, 115, 130].includes(Number(pct)) ? Number(pct) : 100;
   const z = v / 100;
   if (Math.abs(z - UI_SCALE) < 0.001) return;
@@ -410,6 +411,8 @@ function setCompactMode(isCompact) {
   document.body.classList.toggle('sign-mode', IS_SIGN);
   document.documentElement.classList.toggle('alert-mode', IS_ALERT);
   document.body.classList.toggle('alert-mode', IS_ALERT);
+  document.documentElement.classList.toggle('gforce-mode', IS_GFORCE);
+  document.body.classList.toggle('gforce-mode', IS_GFORCE);
 }
 
 function syncCompactSize() {
@@ -503,30 +506,41 @@ function renderParkPopups(pp) {
   clearTimeout(window._popHideT);
   pillEl.classList.remove('hiding');
   const zid = (pp.zone_id || '').replace(/'/g, "\\'");
+  const SVG_BUY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12h11.6l2-8H6.2"/></svg>`;
   const tagsHtml = renderTagPills(pp.tags);
+  const payBadgeHtml = pp.pay_badge ? `<span class="mc-pay">${esc(pp.pay_badge)}</span>` : '';
   const itemHtml = pp.item_line ? `<div class="offer-item-line no-i18n">${esc(convertUnitsText(pp.item_line))}</div>` : '';
   const routeHtml = pp.route_line ? `<div class="offer-route-line no-i18n">${esc(tr(pp.route_line))}</div>` : '';
   const linesHtml = (pp.lines && pp.lines.length)
     ? `<div class="receipt-pop-list">`
-      + pp.lines.map(ln => `<div class="receipt-pop-row"><span>${esc(tr(ln.label))}</span>${ln.amount ? `<span class="receipt-pop-amt">${esc(tr(ln.amount))}</span>` : ''}</div>`).join('')
-      + (pp.total_line ? `<div class="receipt-pop-total"><span>${esc(tr(pp.total_line.label))}</span><span class="receipt-pop-amt">${esc(tr(pp.total_line.amount))}</span></div>` : '')
+      + pp.lines.map(ln => {
+          const rightEl = ln.cmd
+            ? `<button class="inline-buy-btn ${ln.cls || ''}" onclick="pywebview.api.park_action('${ln.cmd}','${zid}').then(refreshState)" title="${esc(tr('Buy'))}">${SVG_BUY}<span>${esc(tr(ln.amount || ''))}</span></button>`
+            : (ln.amount ? `<span class="receipt-pop-amt${ln.pos ? ' pos' : ''}">${esc(tr(ln.amount))}</span>` : '');
+          return `<div class="receipt-pop-row"><span>${esc(tr(ln.label))}</span>${rightEl}</div>`;
+        }).join('')
+      + (pp.total_line ? `<div class="receipt-pop-total"><span>${esc(tr(pp.total_line.label))}</span><span class="receipt-pop-amt${pp.total_line.pos ? ' pos' : ''}">${esc(tr(pp.total_line.amount))}</span></div>` : '')
       + `</div>`
     : '';
   const infoHtml = pp.info ? `<div class="park-popup-info">${tr(pp.info)}</div>` : '';
   const actions = Array.isArray(pp.actions) ? pp.actions : [];
+  const btnsHtml = actions.length
+    ? `<div class="park-popup-btns">${actions.map(a => `<button class="${a.cls || ''}" onclick="pywebview.api.park_action('${a.cmd}','${zid}').then(refreshState)">${tr(a.label)}</button>`).join('')}</div>`
+    : '';
   const html = `
     <div class="park-popup-hdr">
-      <span>${tr(pp.title)}</span>
-      <button class="xs" onclick="pywebview.api.dismiss_park_prompt('${zid}').then(refreshState)">✕</button>
+      <span class="park-popup-hdr-left">${tr(pp.title)}</span>
+      <span class="park-popup-hdr-right">
+        ${payBadgeHtml}
+        ${tagsHtml}
+        <button class="xs" onclick="pywebview.api.dismiss_park_prompt('${zid}').then(refreshState)">✕</button>
+      </span>
     </div>
-    ${tagsHtml}
     ${itemHtml}
     ${routeHtml}
     ${linesHtml}
     ${infoHtml}
-    <div class="park-popup-btns">
-      ${actions.map(a => `<button class="${a.cls || ''}" onclick="pywebview.api.park_action('${a.cmd}','${zid}').then(refreshState)">${tr(a.label)}</button>`).join('')}
-    </div>
+    ${btnsHtml}
   `;
   const kindCls = (pp.kind === 'fine') ? ' fine'
     : (pp.kind === 'payment' ? ' payment'
@@ -833,14 +847,13 @@ function buildMissionCardHtml(m) {
 
   const mcTagsHtml = renderTagPills((m.tags && m.tags.length) ? m.tags : (m.tier ? [m.tier + streakTag] : []));
   const estPayHtml = (m.est_payout && Number(m.est_payout) > 0)
-    ? `<span class="mc-pay">~${Math.round(Number(m.est_payout)).toLocaleString()} €</span>`
+    ? `<span class="mc-pay">+${Math.round(Number(m.est_payout)).toLocaleString()} €</span>`
     : (streakTag ? `<span class="mc-tier">${esc(streakTag.trim())}</span>` : '');
   return `
     <div class="mc-top">
       <span class="mc-cat">${catIcon}<span>${esc(tr(m.title))}</span></span>
-      ${estPayHtml}
+      <span class="mc-top-right">${estPayHtml}${mcTagsHtml}</span>
     </div>
-    ${mcTagsHtml}
     <div class="mc-subj no-i18n">${esc(m.subject)}</div>
     ${subjSubHtml}
     <div class="mc-nav-row">
@@ -972,15 +985,13 @@ function onSignSlider() {
   }, 45);
 }
 
-let _alertSlideT = null;
-function onAlertSlider() {
-  const ax = parseInt(document.getElementById('rng-alert-x').value, 10) || 0;
-  const ay = parseInt(document.getElementById('rng-alert-y').value, 10) || 0;
-  const lbl = document.getElementById('lbl-alert-xy');
-  if (lbl) lbl.textContent = `X ${ax >= 0 ? '+' : ''}${ax} · Y ${ay >= 0 ? '+' : ''}${ay}`;
-  clearTimeout(_alertSlideT);
-  _alertSlideT = setTimeout(() => {
-    if (window.pywebview && pywebview.api && pywebview.api.set_alert_pos) pywebview.api.set_alert_pos(ax, ay);
+let _gforceSlideT = null;
+function onGforceSlider() {
+  const gx = parseInt(document.getElementById('rng-gforce-x').value, 10) || 0;
+  const gy = parseInt(document.getElementById('rng-gforce-y').value, 10) || 0;
+  clearTimeout(_gforceSlideT);
+  _gforceSlideT = setTimeout(() => {
+    if (window.pywebview && pywebview.api && pywebview.api.set_gforce_pos) pywebview.api.set_gforce_pos(gx, gy);
   }, 45);
 }
 
@@ -1045,9 +1056,6 @@ function renderActiveApp(s) {
       bdClub.style.display = (spOffers > 0 || licReady) ? 'inline-block' : 'none';
       bdClub.textContent = tr(licReady ? 'READY' : 'NEW');
     }
-
-    const lp = document.getElementById('home-log-preview');
-    if (lp) lp.textContent = (s.log && s.log.length) ? s.log[0] : 'No career events yet';
 
     const hr = document.getElementById('home-receipt');
     const hg = document.getElementById('home-guide');
@@ -1119,29 +1127,38 @@ function renderActiveApp(s) {
             const poTags = renderTagPills((po.tags && po.tags.length) ? po.tags : (po.tier ? [po.tier] : []));
             const pkTxt = (po.pickup_km && Number(po.pickup_km) > 0) ? `${tr('Pickup')} ${fmtDist(po.pickup_km, 1)} · ` : '';
             bodyHtml = `
-              ${poTags}
-              <div class="offer-item-line no-i18n">${esc(po.title)} · <span class="num" style="color:#4ADE80;">${Math.round(po.payout).toLocaleString()} €</span></div>
+              <div class="offer-item-line no-i18n">${esc(po.title)}</div>
               <div class="offer-route-line no-i18n">${esc(pkTxt)}${esc(po.route)}${po.dist_km ? ` (${fmtDist(po.dist_km, 1)})` : ''}</div>`;
             btnsHtml = `
               <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">${esc(tr('Accept'))}</button>
               <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">${esc(tr('Decline'))}</button>
               <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">${esc(tr('End Shift'))}</button>`;
-          } else if (sh.no_jobs_msg) {
-            bodyHtml = `<div class="shift-active-sub" style="color:var(--gold);">${esc(tr('No other jobs available right now.'))}</div>`;
-            btnsHtml = `
-              <button class="cyan xs" onclick="pywebview.api.retry_shift_search().then(refreshState)">${esc(tr('Wait'))}</button>
-              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">${esc(tr('End Shift'))}</button>`;
+            setHtmlCached('shift-banner', `
+              <div class="shift-active-top">
+                <span>${esc(tr('ON DUTY'))} · ${esc(tr(sh.name).toUpperCase())}</span>
+                <span class="mc-top-right"><span class="mc-pay">+${Math.round(po.payout).toLocaleString()} €</span>${poTags}</span>
+              </div>
+              ${bodyHtml}
+              <div class="shift-active-btns">${btnsHtml}</div>
+            `);
           } else {
-            bodyHtml = `<div class="shift-active-sub">${esc(tr('Searching'))} (${esc(tr(sh.name))})</div>`;
+            if (sh.no_jobs_msg) {
+              bodyHtml = `<div class="shift-active-sub" style="color:var(--gold);">${esc(tr('No other jobs available right now.'))}</div>`;
+              btnsHtml = `
+                <button class="cyan xs" onclick="pywebview.api.retry_shift_search().then(refreshState)">${esc(tr('Wait'))}</button>
+                <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">${esc(tr('End Shift'))}</button>`;
+            } else {
+              bodyHtml = `<div class="shift-active-sub">${esc(tr('Searching'))} (${esc(tr(sh.name))})</div>`;
+            }
+            setHtmlCached('shift-banner', `
+              <div class="shift-active-top">
+                <span>${esc(tr('ON DUTY'))} · ${esc(tr(sh.name).toUpperCase())}</span>
+                <span class="num">${strkTxt}</span>
+              </div>
+              ${bodyHtml}
+              <div class="shift-active-btns">${btnsHtml}</div>
+            `);
           }
-          setHtmlCached('shift-banner', `
-            <div class="shift-active-top">
-              <span>${esc(tr('ON DUTY'))} · ${esc(tr(sh.name).toUpperCase())}</span>
-              <span class="num">${strkTxt}</span>
-            </div>
-            ${bodyHtml}
-            <div class="shift-active-btns">${btnsHtml}</div>
-          `);
         }
       } else {
         if (shBar) shBar.style.display = 'none';
@@ -2072,10 +2089,10 @@ function renderActiveApp(s) {
     const rSb = document.getElementById('rng-sign-b');
     if (rSr && document.activeElement !== rSr) rSr.value = s.sign_right ?? 190;
     if (rSb && document.activeElement !== rSb) rSb.value = s.sign_bottom ?? 175;
-    const rAx = document.getElementById('rng-alert-x');
-    const rAy = document.getElementById('rng-alert-y');
-    if (rAx && document.activeElement !== rAx) rAx.value = s.alert_offset_x ?? 0;
-    if (rAy && document.activeElement !== rAy) rAy.value = s.alert_offset_y ?? 0;
+    const rGx = document.getElementById('rng-gforce-x');
+    const rGy = document.getElementById('rng-gforce-y');
+    if (rGx && document.activeElement !== rGx) rGx.value = s.gforce_offset_x ?? 0;
+    if (rGy && document.activeElement !== rGy) rGy.value = s.gforce_offset_y ?? 0;
     const rHx = document.getElementById('rng-safe-x');
     const rHy = document.getElementById('rng-safe-y');
     if (rHx && document.activeElement !== rHx) rHx.value = s.hud_safe_x ?? 0;
@@ -2174,33 +2191,21 @@ function renderState(s) {
     return;
   }
 
-  if (IS_ALERT) {
+  if (IS_GFORCE) {
     if (!s.is_awake) {
-      if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(false);
+      if (window.pywebview && pywebview.api && pywebview.api.set_gforce_visible) pywebview.api.set_gforce_visible(false);
       return;
     }
-    const cf = document.getElementById('center-flash');
-    const rh = document.getElementById('radar-hud');
-    const rrEl = document.getElementById('radar-result');
     const gfEl = document.getElementById('gforce-hud');
-    const fa = s.flash_alert;
-    const ra = s.radar_alert;
-    const rr = s.radar_result;
     const gf = s.gforce_hud;
-    const hasFlash = Boolean(fa && fa.icon);
-    const hasRes = Boolean(rr && rr.ts);
-    const hasRadar = Boolean(!hasRes && ra && ra.dist_m !== undefined);
     const hasGforce = Boolean(gf && gf.visible);
-    if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(hasFlash || hasRadar || hasRes || hasGforce);
-
+    if (window.pywebview && pywebview.api && pywebview.api.set_gforce_visible) pywebview.api.set_gforce_visible(hasGforce);
     if (gfEl) {
       if (hasGforce) {
         const thr = Math.max(0.1, Number(gf.threshold_g || 0.6));
         const lat = Number(gf.lat_g || 0);
         const lon = Number(gf.lon_g || 0);
         const peak = Number(gf.peak_g || Math.max(Math.abs(lat), Math.abs(lon)));
-        // 1 G = 36 SVG units (outer 1G circle r=36); dot freely moves PAST the 1G ring up to r=55 (~1.53 G)!
-        // Fixed accel/decel orientation: +lon moves dot forward (down on braking / up on accel flipped to match driver feel)
         let gx = lat * 36;
         let gy = lon * 36;
         const mag = Math.hypot(gx, gy);
@@ -2226,6 +2231,24 @@ function renderState(s) {
         gfEl.className = 'gforce-hud';
       }
     }
+    return;
+  }
+
+  if (IS_ALERT) {
+    if (!s.is_awake) {
+      if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(false);
+      return;
+    }
+    const cf = document.getElementById('center-flash');
+    const rh = document.getElementById('radar-hud');
+    const rrEl = document.getElementById('radar-result');
+    const fa = s.flash_alert;
+    const ra = s.radar_alert;
+    const rr = s.radar_result;
+    const hasFlash = Boolean(fa && fa.icon);
+    const hasRes = Boolean(rr && rr.ts);
+    const hasRadar = Boolean(!hasRes && ra && ra.dist_m !== undefined);
+    if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(hasFlash || hasRadar || hasRes);
 
     // Master lockstep blink clock for all lit radar LEDs (zero phase drift across distance levels!)
     if (!window._radarBlinkTimer) {
@@ -2486,30 +2509,28 @@ function renderState(s) {
       const pPct = Math.max(0, Math.min(100, Number(rc.progress_pct || 0)));
       const fPct = Math.max(0, Math.min(100, Math.round(rc.food_pct || 0)));
       const ePct = Math.max(0, Math.min(100, Math.round(rc.energy_pct || 0)));
+      const showFoodBar = Boolean(rc.filling_food) || (!rc.filling_energy && rc.kind === 'meal');
+      const showEnerBar = Boolean(rc.filling_energy) || (!rc.filling_food && rc.kind !== 'meal');
       const barsHtml = `
-        ${rc.filling_food ? `
+        ${showFoodBar ? `
         <div class="mc-bar-row">
-          <div class="mc-bar-hdr"><span class="mc-bar-ico">${SVG_MEAL_R}<span>NUTRITION</span> <span style="color:#4ADE80;">▲</span></span><span style="color:#4ADE80;">${fPct}%</span></div>
+          <div class="mc-bar-hdr"><span class="mc-bar-ico">${SVG_MEAL_R}<span>${esc(tr('NUTRITION'))}</span> <span style="color:#4ADE80;">▲</span></span><span style="color:#4ADE80;">${fPct}%</span></div>
           <div class="mc-bar-track"><div class="mc-bar-fill" style="width:${fPct}%;background:#4ADE80;"></div></div>
         </div>` : ''}
-        ${rc.filling_energy ? `
+        ${showEnerBar ? `
         <div class="mc-bar-row">
-          <div class="mc-bar-hdr"><span class="mc-bar-ico">${SVG_BOLT_R}<span>ENERGY</span> <span style="color:#4ADE80;">▲</span></span><span style="color:#4ADE80;">${ePct}%</span></div>
+          <div class="mc-bar-hdr"><span class="mc-bar-ico">${SVG_BOLT_R}<span>${esc(tr('ENERGY'))}</span> <span style="color:#4ADE80;">▲</span></span><span style="color:#4ADE80;">${ePct}%</span></div>
           <div class="mc-bar-track"><div class="mc-bar-fill" style="width:${ePct}%;background:#4ADE80;"></div></div>
         </div>` : ''}
       `;
       rcEl.style.display = 'flex';
       setHtmlCached('hud-recovery-card', `
         <div class="mc-top">
-          <span class="mc-cat">${rIco}<span>${rc.title}</span></span>
-          <span class="mc-tier" style="color:#4ADE80;">STAY PARKED · ${rc.rem_sec}s</span>
+          <span class="mc-cat">${rIco}<span>${esc(tr(rc.title))}</span></span>
+          <span class="mc-tier" style="color:#4ADE80;">${esc(tr('STAY PARKED'))} · ${rc.rem_sec}s</span>
         </div>
-        <div class="mc-subj">${rc.subject}</div>
-        <div class="mc-route">${SVG_PIN_R}<span>${rc.venue}</span></div>
-        <div class="mc-hold-row">
-          <div class="mc-hold-hdr"><span>RECOVERING</span><span>${Math.round(pPct)}%</span></div>
-          <div class="mc-bar-track"><div class="mc-bar-fill" style="width:${pPct.toFixed(1)}%;background:#4ADE80;"></div></div>
-        </div>
+        <div class="mc-subj">${esc(tr(rc.subject))}</div>
+        <div class="mc-route">${SVG_PIN_R}<span class="no-i18n">${esc(rc.venue)}</span></div>
         ${barsHtml}
       `);
     } else if (rcEl) {
@@ -2655,7 +2676,7 @@ function refreshState() {
 }
 
 // Movable Phone window: native Win32 drag from the top status bar (ignoring button clicks)
-if (!IS_PILLS && !IS_POPUP && !IS_SIGN && !IS_ALERT) {
+if (!IS_PILLS && !IS_POPUP && !IS_SIGN && !IS_ALERT && !IS_GFORCE) {
   const sb = document.querySelector('#phone-shell .status-bar');
   if (sb) {
     sb.addEventListener('mousedown', e => {
@@ -2687,5 +2708,5 @@ setCompactMode(IS_PILLS);
 window.addEventListener('pywebviewready', () => {
   setCompactMode(IS_PILLS);
   refreshState();
-  setInterval(refreshState, IS_ALERT ? 110 : (IS_SIGN ? 450 : 600));
+  setInterval(refreshState, IS_GFORCE ? 95 : (IS_ALERT ? 180 : (IS_SIGN ? 450 : 600)));
 });

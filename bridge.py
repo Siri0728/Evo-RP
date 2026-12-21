@@ -24,6 +24,7 @@ PILLS_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL DRIVING PILLS"
 POPUP_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL SERVICE POPUP"
 SIGN_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL SPEED SIGN"
 ALERT_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL FLASH ALERT"
+GFORCE_TITLE = "ASSETTO CORSA EVO 0.10 // EIFEL GFORCE METER"
 
 # Use a private WinDLL instance for user32 so our explicit argtypes NEVER collide with
 # pywebview's shared ctypes.windll.user32 (which passes None for cx/cy in BrowserForm.move)!
@@ -480,11 +481,13 @@ class OverlayBridge:
         self._popup_win = None     # Natively clickable under-HUD Service Action Popup window
         self._sign_win = None      # Bottom-right German Speed Limit Sign above speedometer
         self._alert_win = None     # Center-screen blinking warning/damage alert window
+        self._gforce_win = None    # Independent transparent 1G G-Force meter window
         self._hwnd = 0             # Phone HWND
         self._pills_hwnd = 0       # Pills HWND
         self._popup_hwnd = 0       # Popup HWND
         self._sign_hwnd = 0        # Speed Sign HWND
         self._alert_hwnd = 0       # Flash Alert HWND
+        self._gforce_hwnd = 0      # G-Force Meter HWND
         self._visible = True       # Master visibility (Shift+Tab)
         self._phone_visible = True # Phone visibility (Tab)
         self._phone_active_app = "home"
@@ -495,6 +498,7 @@ class OverlayBridge:
         self._popup_visible = False
         self._sign_shown = False   # Speed sign physically hidden via SW_HIDE when idle (zero grey squares!)
         self._alert_shown = False  # Center alert/radar physically hidden via SW_HIDE when idle (zero grey squares!)
+        self._gforce_shown = False # G-Force meter physically hidden via SW_HIDE when idle
         self._has_banner_now = False
         self._compact_interactive = False
         self._last_pill_w = 0
@@ -532,11 +536,16 @@ class OverlayBridge:
             self._sign_win.move(sx, sy)
         if self._alert_win and self._alert_hwnd:
             sw, sh = get_logical_screen_size(self._alert_hwnd)
-            aox = int(cfg.get("alert_offset_x", 0))
-            aoy = int(cfg.get("alert_offset_y", 0))
-            ax = max(8, min(sw - 328, int((sw - 320) // 2) + aox))
-            ay = max(0, min(sh - 340, int(sh * 0.14) + safe_y // 2 + aoy))
+            ax = max(8, int((sw - 320) // 2))
+            ay = max(24, min(sh - 180, int(sh * 0.08) + safe_y // 2))
             self._alert_win.move(ax, ay)
+        if self._gforce_win and self._gforce_hwnd:
+            sw, sh = get_logical_screen_size(self._gforce_hwnd)
+            gox = int(cfg.get("gforce_offset_x", 0))
+            goy = int(cfg.get("gforce_offset_y", 0))
+            gx = max(0, min(sw - 150, int((sw - 150) // 2) + gox))
+            gy = max(0, min(sh - 150, int(sh * 0.08) + safe_y // 2 + goy))
+            self._gforce_win.move(gx, gy)
         self._ensure_phone_on_top()
 
     def _ensure_phone_on_top(self):
@@ -589,7 +598,7 @@ class OverlayBridge:
         is_game_or_self = (int(fg_pid.value) in (_OWN_PID, ace_pid))
         if not is_game_or_self and not self._alt_tabbed_out:
             self._alt_tabbed_out = True
-            for h in (self._pills_hwnd, self._popup_hwnd, self._sign_hwnd, self._alert_hwnd):
+            for h in (self._pills_hwnd, self._popup_hwnd, self._sign_hwnd, self._alert_hwnd, self._gforce_hwnd):
                 if h and user32.IsWindow(h):
                     try:
                         user32.ShowWindow(h, SW_HIDE)
@@ -612,15 +621,18 @@ class OverlayBridge:
                     user32.ShowWindow(self._sign_hwnd, SW_SHOWNOACTIVATE)
                 if self._alert_shown and self._alert_hwnd and user32.IsWindow(self._alert_hwnd):
                     user32.ShowWindow(self._alert_hwnd, SW_SHOWNOACTIVATE)
+                if self._gforce_shown and self._gforce_hwnd and user32.IsWindow(self._gforce_hwnd):
+                    user32.ShowWindow(self._gforce_hwnd, SW_SHOWNOACTIVATE)
             if self._hwnd and self._phone_visible and user32.IsWindow(self._hwnd):
                 user32.SetWindowPos(self._hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
-    def _attach_windows(self, phone_win, pills_win, popup_win=None, sign_win=None, alert_win=None):
+    def _attach_windows(self, phone_win, pills_win, popup_win=None, sign_win=None, alert_win=None, gforce_win=None):
         self._window = phone_win
         self._pills_win = pills_win
         self._popup_win = popup_win
         self._sign_win = sign_win
         self._alert_win = alert_win
+        self._gforce_win = gforce_win
         time.sleep(0.45)
         try:
             self._hwnd = phone_win.native.Handle.ToInt32()
@@ -661,6 +673,15 @@ class OverlayBridge:
             if self._alert_hwnd:
                 user32.ShowWindow(self._alert_hwnd, SW_HIDE)
             self._alert_shown = False
+        if gforce_win is not None:
+            try:
+                self._gforce_hwnd = gforce_win.native.Handle.ToInt32()
+            except Exception:
+                self._gforce_hwnd = user32.FindWindowW(None, GFORCE_TITLE)
+            self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=True)
+            if self._gforce_hwnd:
+                user32.ShowWindow(self._gforce_hwnd, SW_HIDE)
+            self._gforce_shown = False
         try:
             self._position_sign_and_alert()
         except Exception:
@@ -692,6 +713,8 @@ class OverlayBridge:
                     self._sign_hwnd = apply_window_style(self._sign_win, self._sign_hwnd, True, interactive=False, keep_hidden=not self._sign_shown)
                 if self._alert_win:
                     self._alert_hwnd = apply_window_style(self._alert_win, self._alert_hwnd, True, interactive=False, keep_hidden=not self._alert_shown)
+                if self._gforce_win:
+                    self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=not self._gforce_shown)
                 if self._popup_win:
                     self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, False, keep_hidden=not (self._popup_visible and not self._alt_tabbed_out), alpha=POPUP_ALPHA)
                 self._ensure_phone_on_top()
@@ -733,6 +756,24 @@ class OverlayBridge:
                 self._ensure_phone_on_top()
             else:
                 user32.ShowWindow(self._alert_hwnd, SW_HIDE)
+        except Exception:
+            pass
+
+    def set_gforce_visible(self, show: bool):
+        """Physically hides/shows the independent G-Force Meter window so idle frames never paint anything."""
+        if not self._gforce_win or not self._gforce_hwnd:
+            return
+        want = bool(show and self._visible and self._pills_visible and getattr(self._eco, "is_awake", False) and not self._alt_tabbed_out)
+        if want == self._gforce_shown:
+            return
+        self._gforce_shown = want
+        try:
+            if want:
+                self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=True)
+                user32.ShowWindow(self._gforce_hwnd, SW_SHOWNOACTIVATE)
+                self._ensure_phone_on_top()
+            else:
+                user32.ShowWindow(self._gforce_hwnd, SW_HIDE)
         except Exception:
             pass
 
@@ -976,18 +1017,18 @@ class OverlayBridge:
         self._position_sign_and_alert()
         self._eco.notify("Speed Sign reset to default (R 190 · B 175).", "ok")
 
-    def set_alert_pos(self, offset_x: int, offset_y: int):
-        self._eco.config["alert_offset_x"] = max(-600, min(600, int(offset_x)))
-        self._eco.config["alert_offset_y"] = max(-200, min(600, int(offset_y)))
+    def set_gforce_pos(self, offset_x: int, offset_y: int):
+        self._eco.config["gforce_offset_x"] = max(-800, min(800, int(offset_x)))
+        self._eco.config["gforce_offset_y"] = max(-200, min(750, int(offset_y)))
         save_json(CONFIG_FILE, self._eco.config)
         self._position_sign_and_alert()
 
-    def reset_alert_pos(self):
-        self._eco.config["alert_offset_x"] = 0
-        self._eco.config["alert_offset_y"] = 0
+    def reset_gforce_pos(self):
+        self._eco.config["gforce_offset_x"] = 0
+        self._eco.config["gforce_offset_y"] = 0
         save_json(CONFIG_FILE, self._eco.config)
         self._position_sign_and_alert()
-        self._eco.notify("G-Force & Alerts position reset to center.", "ok")
+        self._eco.notify("G-Force Meter position reset to center.", "ok")
 
     def set_hud_safezone(self, safe_x: int, safe_y: int):
         self._eco.config["hud_safe_x"] = max(0, min(500, int(safe_x)))
@@ -1090,6 +1131,12 @@ class OverlayBridge:
                 except Exception:
                     pass
             self._alert_shown = False
+            if self._gforce_hwnd:
+                try:
+                    user32.ShowWindow(self._gforce_hwnd, SW_HIDE)
+                except Exception:
+                    pass
+            self._gforce_shown = False
             self._hide_popup()
             self._dream_hud_hidden = True
         elif self._dream_hud_hidden:
@@ -1191,8 +1238,38 @@ class OverlayBridge:
         # 7. Parked Venue (Hotel/Restaurant/Gas) — NEVER shown while on an active job!
         # Hide shift offer HUD popup whenever Phone is visible (Phone already shows it inline or via #phone-offer-banner)
         park_prompt = None
+        # Priority 0: Completed Job Receipt — stays up until user dismisses, THEN next shift job appears!
+        pjr = getattr(self._eco, "pending_job_receipt", None)
+        if pjr and (time.time() - float(pjr.get("ts", 0.0)) <= 90.0):
+            st_n = max(1, min(5, int(round(float(pjr.get("stars", 5))))))
+            stars_s = "★" * st_n + "☆" * (5 - st_n)
+            tips_t = round(float(pjr.get("speed_tip", 0.0)) + float(pjr.get("comfort_tip", 0.0)))
+            j_lines = [
+                {"label": f"{pjr.get('title', 'Job')} → {pjr.get('dest', '')}", "amount": pjr.get("time_mmss", ""), "pos": True},
+                {"label": "Base Fare", "amount": f"+{float(pjr.get('base', 0.0)):,.0f} €", "pos": True},
+            ]
+            if tips_t > 0:
+                j_lines.append({"label": "Speed & Smooth Tips", "amount": f"+{tips_t:,.0f} €", "pos": True})
+            if float(pjr.get("deductions", 0.0)) > 0:
+                j_lines.append({"label": "Penalties / Damage", "amount": f"-{float(pjr['deductions']):,.0f} €", "pos": False})
+            if float(pjr.get("loan_paid", 0.0)) > 0:
+                j_lines.append({"label": "Bank Loan Auto-Pay (25%)", "amount": f"-{float(pjr['loan_paid']):,.0f} €", "pos": False})
+            park_prompt = {
+                "zone_id": "__job_receipt__", "kind": "shift",
+                "title": f"JOB COMPLETE · {stars_s}",
+                "pay_badge": f"+{float(pjr.get('total', 0.0)):,.0f} €",
+                "lines": j_lines,
+                "total_line": {"label": f"Total Credited (+{int(pjr.get('xp', 0))} XP)", "amount": f"+{float(pjr.get('total', 0.0)):,.0f} €", "pos": True},
+                "info": "",
+                "actions": [
+                    {"label": "OK", "cls": "green", "cmd": "ack_job_receipt"},
+                ]
+            }
+        elif pjr and (time.time() - float(pjr.get("ts", 0.0)) > 90.0):
+            self._eco.pending_job_receipt = None
+
         sh_live = s.get("active_shift")
-        if isinstance(sh_live, dict) and not job and not self._phone_visible:
+        if park_prompt is None and isinstance(sh_live, dict) and not job and not self._phone_visible:
             po = sh_live.get("pending_offer")
             if isinstance(po, dict):
                 strk_p = min(25, int(sh_live.get("streak", 0)) * 5)
@@ -1202,7 +1279,8 @@ class OverlayBridge:
                 pk_txt = f"Pickup {pk_km:.1f} km · " if pk_km > 0.0 else ""
                 park_prompt = {
                     "zone_id": "__shift_offer__", "kind": "shift",
-                    "title": f"{sh_live.get('name', 'SHIFT').upper()} · {po.get('payout', 0):,.0f} €",
+                    "title": sh_live.get("name", "SHIFT").upper(),
+                    "pay_badge": f"+{po.get('payout', 0):,.0f} €",
                     "tags": po_tags,
                     "item_line": po.get("title", ""),
                     "route_line": f"{pk_txt}{po.get('route', '')} ({po.get('dist_km', 0)} km{strk_txt})",
@@ -1352,37 +1430,37 @@ class OverlayBridge:
             if cz and self._eco.dismissed_park_zone != cz["id"]:
                 zt = cz["type"]
                 if zt == "Hotel":
+                    p_nap = int(round(float(self._eco.bal("price_hotel_nap") or 45)))
+                    p_rm = int(round(float(self._eco.bal("price_hotel_room") or 120)))
+                    p_st = int(round(float(self._eco.bal("price_hotel_suite") or 280)))
                     park_prompt = {
                         "zone_id": cz["id"], "kind": "hotel",
                         "title": f"HOTEL: {cz['name']}",
                         "lines": [
-                            {"label": "Power Nap (+45% Energy)", "amount": "45 €"},
-                            {"label": "Standard Room (100% Energy, +30% Food)", "amount": "120 €"},
-                            {"label": "Suite (100% Energy, +30% Food, +15m Boost)", "amount": "280 €"},
+                            {"label": "Power Nap (+45% Energy)", "amount": f"{p_nap} €", "cmd": "sleep_hotel_nap", "cls": "amber"},
+                            {"label": "Standard Room (100% Energy, +30% Food)", "amount": f"{p_rm} €", "cmd": "sleep_hotel_std", "cls": "green"},
+                            {"label": "Suite (100% Energy, +30% Food, +15m Boost)", "amount": f"{p_st} €", "cmd": "sleep_hotel_suite", "cls": "cyan"},
                         ],
-                        "actions": [
-                            {"label": "Nap 45€", "cls": "amber", "cmd": "sleep_hotel_nap"},
-                            {"label": "Room 120€", "cls": "green", "cmd": "sleep_hotel_std"},
-                            {"label": "Suite 280€", "cls": "cyan", "cmd": "sleep_hotel_suite"},
-                        ]
+                        "actions": []
                     }
                 elif zt == "Restaurant":
+                    p_esp = int(round(float(self._eco.bal("price_espresso") or 6)))
+                    p_snk = int(round(float(self._eco.bal("price_snack") or 12)))
+                    p_ml = int(round(float(self._eco.bal("price_meal") or 35)))
                     park_prompt = {
                         "zone_id": cz["id"], "kind": "restaurant",
                         "title": f"RESTAURANT: {cz['name']}",
                         "lines": [
-                            {"label": "Espresso (+18% Energy)", "amount": "6 €"},
-                            {"label": "Road Snacks (+25% Nutrition)", "amount": "12 €"},
-                            {"label": "Hot Meal (+80% Nutrition, +15m Boost)", "amount": "35 €"},
+                            {"label": "Espresso (+18% Energy)", "amount": f"{p_esp} €", "cmd": "eat_espresso", "cls": "cyan"},
+                            {"label": "Road Snacks (+25% Nutrition)", "amount": f"{p_snk} €", "cmd": "eat_snack", "cls": "amber"},
+                            {"label": "Hot Meal (+80% Nutrition, +15m Boost)", "amount": f"{p_ml} €", "cmd": "eat_meal", "cls": "green"},
                         ],
-                        "actions": [
-                            {"label": "Espresso 6€", "cls": "cyan", "cmd": "eat_espresso"},
-                            {"label": "Snack 12€", "cls": "amber", "cmd": "eat_snack"},
-                            {"label": "Meal 35€", "cls": "green", "cmd": "eat_meal"},
-                        ]
+                        "actions": []
                     }
                 elif zt == "Gas Station":
                     rate = float(self._eco.bal("fuel_price_per_liter") or 1.85)
+                    p_en = int(round(float(self._eco.bal("price_energy_drink") or 8)))
+                    p_snk = int(round(float(self._eco.bal("price_snack") or 12)))
                     missing_l = max(0.0, tel.max_fuel - tel.fuel)
                     est_cost = round(missing_l * rate)
                     fuel_line = (
@@ -1394,13 +1472,10 @@ class OverlayBridge:
                         "title": f"FUEL STATION: {cz['name']}",
                         "lines": [
                             fuel_line,
-                            {"label": "Energy Drink (+22% Energy)", "amount": "8 €"},
-                            {"label": "Road Snacks (+25% Nutrition)", "amount": "12 €"},
+                            {"label": "Energy Drink (+22% Energy)", "amount": f"{p_en} €", "cmd": "eat_energy", "cls": "cyan"},
+                            {"label": "Road Snacks (+25% Nutrition)", "amount": f"{p_snk} €", "cmd": "eat_snack", "cls": "green"},
                         ],
-                        "actions": [
-                            {"label": "Drink 8€", "cls": "cyan", "cmd": "eat_energy"},
-                            {"label": "Snack 12€", "cls": "green", "cmd": "eat_snack"},
-                        ]
+                        "actions": []
                     }
 
         map_open = self._eco.is_map_open()
@@ -2307,6 +2382,8 @@ class OverlayBridge:
             "hud": hd_bind.get("label", "Shift+TAB") if isinstance(hd_bind, dict) else "Shift+TAB",
         }
         shift_info = self._disp.get_shift_state()
+        if getattr(self._eco, "pending_job_receipt", None) and isinstance(shift_info, dict):
+            shift_info = {**shift_info, "pending_offer": None}
 
         # Format live in-game clock (fallback to local HH:MM) and readable active map/track name
         clk_s = float(getattr(tel, "clock_sec", -1.0))
@@ -2358,8 +2435,8 @@ class OverlayBridge:
             "language": str(self._eco.config.get("language", "en")),
             "sign_right": int(self._eco.config.get("sign_right", 190)),
             "sign_bottom": int(self._eco.config.get("sign_bottom", 175)),
-            "alert_offset_x": int(self._eco.config.get("alert_offset_x", 0)),
-            "alert_offset_y": int(self._eco.config.get("alert_offset_y", 0)),
+            "gforce_offset_x": int(self._eco.config.get("gforce_offset_x", 0)),
+            "gforce_offset_y": int(self._eco.config.get("gforce_offset_y", 0)),
             "hud_safe_x": int(self._eco.config.get("hud_safe_x", 0)),
             "hud_safe_y": int(self._eco.config.get("hud_safe_y", 0)),
             "shm_connected": tel.connected,
@@ -2442,7 +2519,8 @@ class OverlayBridge:
 
     def accept_offer(self, offer_id: str):
         ok, msg = self._disp.accept_board_offer(offer_id, self._telemetry.state.coords)
-        self._eco.notify(msg, "ok" if ok else "error", ok)
+        if not ok and msg:
+            self._eco.notify(msg, "error", False)
 
     def set_phone_app(self, app_id: str):
         self._phone_active_app = str(app_id or "home")
@@ -2454,17 +2532,20 @@ class OverlayBridge:
 
     def accept_shift_offer(self):
         ok, msg = self._disp.accept_shift_offer(self._telemetry.state.coords)
-        self._eco.notify(msg, "ok" if ok else "error", ok)
+        if not ok and msg:
+            self._eco.notify(msg, "error", False)
         self._hide_popup()
 
     def decline_shift_offer(self):
         ok, msg = self._disp.decline_shift_offer()
-        self._eco.notify(msg, "info" if ok else "error", False)
+        if not ok and msg:
+            self._eco.notify(msg, "error", False)
         self._hide_popup()
 
     def retry_shift_search(self):
         ok, msg = self._disp.retry_shift_search()
-        self._eco.notify(msg, "info" if ok else "error", False)
+        if not ok and msg:
+            self._eco.notify(msg, "error", False)
         self._hide_popup()
 
     def stop_shift(self):
@@ -2753,9 +2834,6 @@ class OverlayBridge:
         }
         if boost:
             self._eco.energy_boost_until = time.time() + 900
-            self._eco.notify(f"Hot Meal (-{cost:.0f} EUR · +{restore:.0f}% Nutrition + 15m Boost) — stay parked while Nutrition fills...", "info")
-        else:
-            self._eco.notify(f"Road Snacks (-{cost:.0f} EUR · +{restore:.0f}% Nutrition) — stay parked while Nutrition fills...", "info")
         self._eco.persist(immediate=True)
 
     def sleep_garage(self):
@@ -2805,7 +2883,6 @@ class OverlayBridge:
         self._eco.save["balance"] = round(self._eco.save["balance"] - cost, 2)
         self._eco.record_tx(-cost, label, "other", items=[(f"{label} (+{energy_restore:.0f}% Energy)", cost)], title="CAFE RECEIPT")
         self._eco.save["fatigue"] = max(0.0, round(float(self._eco.save.get("fatigue", 0.0)) - float(energy_restore), 1))
-        self._eco.notify(f"{label} (-{cost:.0f} EUR · +{energy_restore:.0f}% Energy).", "ok", False)
         self._eco.persist(immediate=True)
 
     def sleep_hotel(self, cost: float):
@@ -2850,15 +2927,12 @@ class OverlayBridge:
         }
         if is_suite:
             self._eco.energy_boost_until = time.time() + 900
-            self._eco.notify(f"Hotel Suite (-{cost:.0f} EUR · +15m Boost) — stay parked while Energy & Nutrition fill...", "info")
-        elif is_nap:
-            self._eco.notify(f"Power Nap (-{cost:.0f} EUR · +45% Energy) — stay parked while resting...", "info")
-        else:
-            self._eco.notify(f"Hotel Stay (-{cost:.0f} EUR) — stay parked while Energy & Nutrition fill...", "info")
         self._eco.persist(immediate=True)
 
     def dismiss_park_prompt(self, zone_id: str):
-        if zone_id == "__shift_offer__":
+        if zone_id == "__job_receipt__":
+            self._eco.pending_job_receipt = None
+        elif zone_id == "__shift_offer__":
             self._disp.decline_shift_offer()
         elif zone_id == "__shift_none__":
             self._disp.retry_shift_search()
@@ -2879,6 +2953,10 @@ class OverlayBridge:
 
     def park_action(self, cmd: str, zone_id: str = ""):
         try:
+            if cmd == "ack_job_receipt":
+                self._eco.pending_job_receipt = None
+                self._hide_popup()
+                return
             if cmd == "shift_accept":
                 self.accept_shift_offer()
                 return
@@ -3170,6 +3248,9 @@ class OverlayBridge:
             if self._alert_hwnd:
                 user32.ShowWindow(self._alert_hwnd, SW_HIDE)
             self._alert_shown = False
+            if self._gforce_hwnd:
+                user32.ShowWindow(self._gforce_hwnd, SW_HIDE)
+            self._gforce_shown = False
             self._hide_popup()
             self._pills_visible = False
         else:
@@ -3199,6 +3280,9 @@ class OverlayBridge:
             if self._alert_hwnd:
                 user32.ShowWindow(self._alert_hwnd, SW_HIDE)
             self._alert_shown = False
+            if self._gforce_hwnd:
+                user32.ShowWindow(self._gforce_hwnd, SW_HIDE)
+            self._gforce_shown = False
             self._hide_popup()
             self._visible = False
         else:

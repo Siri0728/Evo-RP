@@ -179,6 +179,11 @@ const I18N = {
     "RECENT INCOME & EXPENSES": "LETZTE EINNAHMEN & AUSGABEN", "No recent transactions yet.": "Noch keine Transaktionen.",
     "Dispute Claim": "Schuld anfechten", "Disputed Claim (Free)": "Angefochten (Gratis)",
     "G-FORCE & ALERTS POSITION": "G-KRAFT & WARNUNGEN POSITION",
+    "G-FORCE METER POSITION": "G-KRAFT-ANZEIGE POSITION", "JOB COMPLETE": "AUFTRAG ERLEDIGT",
+    "Buy": "Kaufen", "+18% Energy · Quick caffeine boost": "+18% Energie · Schneller Koffeinschub",
+    "Base Fare": "Grundpreis", "Speed & Smooth Tips": "Tempo- & Komfort-Trinkgeld",
+    "Penalties / Damage": "Strafen / Schaden", "Bank Loan Auto-Pay (25%)": "Kredit-Tilgung (25%)",
+    "Total Credited": "Gutgeschrieben", "DINING": "ESSEN", "RESTING": "ERHOLUNG", "OWNED GARAGE": "EIGENE GARAGE",
     "Dreaming": "Träumen", "Dream Token": "Traum-Token", "Dream Tokens left": "Traum-Tokens übrig",
     "resets on the 1st": "Reset am 1. des Monats", "Use 1 Token": "1 Token nutzen", "NO DREAM TOKENS LEFT": "KEINE TRAUM-TOKENS ÜBRIG",
     "IT WAS ALL A DREAM": "ALLES NUR EIN TRAUM", "Connected": "Verbunden", "Found (Active)": "Gefunden (Aktiv)",
@@ -342,6 +347,11 @@ const I18N = {
     "RECENT INCOME & EXPENSES": "REVENUS & DÉPENSES RÉCENTS", "No recent transactions yet.": "Aucune transaction récente.",
     "Dispute Claim": "Contester tort", "Disputed Claim (Free)": "Contesté (Gratuit)",
     "G-FORCE & ALERTS POSITION": "POSITION G-MÈTRE & ALERTES",
+    "G-FORCE METER POSITION": "POSITION DU G-MÈTRE", "JOB COMPLETE": "MISSION TERMINÉE",
+    "Buy": "Acheter", "+18% Energy · Quick caffeine boost": "+18% Énergie · Coup de fouet",
+    "Base Fare": "Tarif de base", "Speed & Smooth Tips": "Pourboires vitesse & confort",
+    "Penalties / Damage": "Pénalités / Dégâts", "Bank Loan Auto-Pay (25%)": "Remb. prêt auto (25%)",
+    "Total Credited": "Total crédité", "DINING": "REPAS", "RESTING": "REPOS", "OWNED GARAGE": "GARAGE PERSO",
     "Dreaming": "Rêver", "Dream Token": "Jeton de Rêve", "Dream Tokens left": "Jetons restants",
     "resets on the 1st": "réinit. le 1er du mois", "Use 1 Token": "Utiliser 1 jeton", "NO DREAM TOKENS LEFT": "PLUS DE JETONS DE RÊVE",
     "IT WAS ALL A DREAM": "TOUT N'ÉTAIT QU'UN RÊVE", "Connected": "Connecté", "Found (Active)": "Trouvé (Actif)",
@@ -504,6 +514,11 @@ const I18N = {
     "RECENT INCOME & EXPENSES": "INGRESOS Y GASTOS RECIENTES", "No recent transactions yet.": "Sin transacciones recientes.",
     "Dispute Claim": "Reclamar daño", "Disputed Claim (Free)": "Reclamado (Gratis)",
     "G-FORCE & ALERTS POSITION": "POSICIÓN FUERZAS G Y ALERTAS",
+    "G-FORCE METER POSITION": "POSICIÓN MEDIDOR G", "JOB COMPLETE": "TRABAJO COMPLETADO",
+    "Buy": "Comprar", "+18% Energy · Quick caffeine boost": "+18% Energía · Impulso de cafeína",
+    "Base Fare": "Tarifa base", "Speed & Smooth Tips": "Propinas rapidez y suavidad",
+    "Penalties / Damage": "Penalizaciones / Daño", "Bank Loan Auto-Pay (25%)": "Pago auto préstamo (25%)",
+    "Total Credited": "Total abonado", "DINING": "COMIDA", "RESTING": "DESCANSO", "OWNED GARAGE": "GARAJE PROPIO",
     "Dreaming": "Soñar", "Dream Token": "Ficha de Sueño", "Dream Tokens left": "Fichas restantes",
     "resets on the 1st": "se reinicia el día 1", "Use 1 Token": "Usar 1 ficha", "NO DREAM TOKENS LEFT": "SIN FICHAS DE SUEÑO",
     "IT WAS ALL A DREAM": "TODO FUE UN SUEÑO", "Connected": "Conectado", "Found (Active)": "Encontrado (Activo)",
@@ -666,6 +681,11 @@ const I18N = {
     "RECENT INCOME & EXPENSES": "ENTRATE E SPESE RECENTI", "No recent transactions yet.": "Nessuna transazione recente.",
     "Dispute Claim": "Contesta colpa", "Disputed Claim (Free)": "Contestato (Gratis)",
     "G-FORCE & ALERTS POSITION": "POSIZIONE FORZA G E AVVISI",
+    "G-FORCE METER POSITION": "POSIZIONE SENSORE G", "JOB COMPLETE": "INCARICO COMPLETATO",
+    "Buy": "Acquista", "+18% Energy · Quick caffeine boost": "+18% Energia · Carica di caffeina",
+    "Base Fare": "Tariffa base", "Speed & Smooth Tips": "Mance velocità e guida",
+    "Penalties / Damage": "Penalità / Danni", "Bank Loan Auto-Pay (25%)": "Rimborso prestito (25%)",
+    "Total Credited": "Totale accreditato", "DINING": "RISTORO", "RESTING": "RIPOSO", "OWNED GARAGE": "GARAGE PRIVATO",
     "Dreaming": "Sogna", "Dream Token": "Gettone Sogno", "Dream Tokens left": "Gettoni rimasti",
     "resets on the 1st": "reset il 1° del mese", "Use 1 Token": "Usa 1 gettone", "NO DREAM TOKENS LEFT": "NESSUN GETTONE RIMASTO",
     "IT WAS ALL A DREAM": "ERA SOLO UN SOGNO", "Connected": "Connesso", "Found (Active)": "Trovato (Attivo)",
@@ -743,7 +763,7 @@ function tr(text) {
       s = s.replace(trimmed, rep);
     } else {
       // Translate leading known prefixes like "HOTEL: Hotel am Ring" or "SPEED CAMERA FINE · -120 €" or "Pickup 1.2 km · ..."
-      const prefixRe = /^(SPEED CAMERA FINE|SPEED CAMERA RECEIPT|PAYMENT RECEIPT|FUEL RECEIPT|DAMAGE EVALUATION|PAINTSHOP PREVIEW|FUEL STATION|RESTAURANT|HOTEL|REPAIR|ON DUTY|Pickup|Balance|Cargo|Damage|Liability|Full Cover|Expired|Track Exempt|Track Only|Power Nap|Standard Room|Suite|Espresso|Road Snacks|Hot Eifel Meal|Energy Drink|Tank Full|Front|Rear|Left|Right|Center|Dream Token|Dispute Claim|Oil Service Due|Eat First \(0%\)|Insurance Expired|Repair Car \(0%\)|Need Car|Need 2\+ Seats|No Cargo Space)\b/i;
+      const prefixRe = /^(JOB COMPLETE|SPEED CAMERA FINE|SPEED CAMERA RECEIPT|PAYMENT RECEIPT|FUEL RECEIPT|DAMAGE EVALUATION|PAINTSHOP PREVIEW|FUEL STATION|RESTAURANT|HOTEL|REPAIR|ON DUTY|Pickup|Balance|Cargo|Damage|Liability|Full Cover|Expired|Track Exempt|Track Only|Power Nap|Standard Room|Suite|Espresso|Road Snacks|Hot Eifel Meal|Energy Drink|Tank Full|Front|Rear|Left|Right|Center|Dream Token|Dispute Claim|Oil Service Due|Eat First \(0%\)|Insurance Expired|Repair Car \(0%\)|Need Car|Need 2\+ Seats|No Cargo Space|Total Credited)\b/i;
       const m = trimmed.match(prefixRe);
       if (m) {
         const hit = _I18N_CI[lg][m[1].toLowerCase()];
