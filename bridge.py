@@ -1113,48 +1113,34 @@ class OverlayBridge:
     def wake_up_slot(self, slot: int):
         ok, msg = self._eco.wake_up_slot(int(slot))
         self._sync_hud_windows_for_awake()
-        road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
         return {"ok": ok, "msg": msg}
 
     def enter_dreaming(self):
         ok, msg = self._eco.enter_dreaming()
         self._sync_hud_windows_for_awake()
-        road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
         return {"ok": ok, "msg": msg}
 
     def rename_slot(self, slot: int, new_name: str):
         ok, msg = self._eco.rename_slot(int(slot), str(new_name or ""))
-        road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
         return {"ok": ok, "msg": msg}
 
     def copy_slot(self, src_slot: int, dst_slot: int):
         ok, msg = self._eco.copy_slot(int(src_slot), int(dst_slot))
-        road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
         return {"ok": ok, "msg": msg}
 
     def delete_slot(self, slot: int):
         ok, msg = self._eco.delete_slot(int(slot))
         self._sync_hud_windows_for_awake()
-        road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
         return {"ok": ok, "msg": msg}
 
     def reset_slot(self, slot: int):
         ok, msg = self._eco.reset_slot(int(slot))
-        road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
         return {"ok": ok, "msg": msg}
 
     def trigger_flashback(self):
         ok, msg = self._eco.trigger_flashback()
         if not ok:
             self._eco.notify(msg, "amber", False)
-        road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
         return {"ok": ok, "msg": msg}
 
     def get_state(self):
@@ -1679,9 +1665,7 @@ class OverlayBridge:
             if not cands:
                 return None
             cands.sort(key=lambda x: x[0])
-            road_ins_ok, _ = self._eco.is_active_car_road_insured()
-        active_road_uninsured = bool(veh and veh.get("mode") == "owned" and not road_ins_ok)
-        return {"name": cands[0][1], "dist_km": cands[0][0]}
+            return {"name": cands[0][1], "dist_km": cands[0][0]}
 
         boost_sec = max(0.0, self._eco.energy_boost_until - time.time())
         fuel_pct = round(min(100.0, max(0.0, (tel.fuel / max(1.0, tel.max_fuel)) * 100.0)), 1)

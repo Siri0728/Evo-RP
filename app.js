@@ -63,7 +63,10 @@ function showDreamSlots(open) {
   const s = document.getElementById('dream-slots-wrap');
   if (w) w.style.display = DREAM_SLOTS_OPEN ? 'none' : 'flex';
   if (s) s.style.display = DREAM_SLOTS_OPEN ? 'flex' : 'none';
-  if (DREAM_SLOTS_OPEN && STATE) renderDreamSlots(STATE);
+  if (DREAM_SLOTS_OPEN) {
+    if (STATE) renderDreamSlots(STATE);
+    else refreshState();
+  }
 }
 
 let _PHONE_DIALOG_RESOLVE = null;
@@ -2557,11 +2560,15 @@ function renderState(s) {
 
   // Dreaming / WAKE UP 3-slot overlay
   const dreamEl = document.getElementById('dream-overlay');
+  const shellEl = document.getElementById('phone-shell');
   const dockEl = document.getElementById('career-dock');
+  const botBarEl = document.getElementById('phone-bottom-bar');
   if (dreamEl) {
     const showDream = !s.is_awake;
     dreamEl.classList.toggle('show', showDream);
+    if (shellEl) shellEl.classList.toggle('dreaming', showDream);
     if (dockEl) dockEl.style.display = showDream ? 'none' : '';
+    if (botBarEl) botBarEl.style.display = showDream ? 'none' : '';
     if (showDream) {
       const dw = document.getElementById('dream-welcome');
       const ds = document.getElementById('dream-slots-wrap');

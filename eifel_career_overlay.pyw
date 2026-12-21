@@ -195,6 +195,14 @@ if __name__ == "__main__":
         css_src = "\n".join(font_rules) + "\n" + css_src
 
     html_base = html_src.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_src}\n</style>").replace('<script src="i18n.js"></script>', f"<script>\n{i18n_src}\n</script>")
+    _icon_png = bundle_path("evo-rp icon.png")
+    if os.path.exists(_icon_png):
+        try:
+            with open(_icon_png, "rb") as _icf:
+                _ic_b64 = base64.b64encode(_icf.read()).decode("ascii")
+            html_base = html_base.replace('src="evo-rp icon.png"', f'src="data:image/png;base64,{_ic_b64}"')
+        except Exception:
+            pass
     pills_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("compact");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='pills';</script>\n<script>\n{js_src}\n</script>")
     popup_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("popup-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='popup';</script>\n<script>\n{js_src}\n</script>")
     sign_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("sign-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='sign';</script>\n<script>\n{js_src}\n</script>")

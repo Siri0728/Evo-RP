@@ -27,7 +27,7 @@ datas = [
     (os.path.join(ROOT, "launch_with_game.vbs"), "."),
     (os.path.join(ROOT, "fonts"), "fonts"),
 ]
-for _opt_f in ("eifel_cars_override.json", "eifel_sponsors.json", "eifel_progression.json"):
+for _opt_f in ("evo-rp icon.png", "eifel_cars_override.json", "eifel_sponsors.json", "eifel_progression.json"):
     if os.path.exists(os.path.join(ROOT, _opt_f)):
         datas.append((os.path.join(ROOT, _opt_f), "."))
 binaries = []
