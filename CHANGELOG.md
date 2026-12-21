@@ -7,6 +7,15 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/
 ## [Unreleased] — v0.5 (`v0.5-dev`)
 
 ### Added
+- **Minimalistic Circular G-Force Meter HUD:** Added a clean, textless circular G-force meter centered just above the anti-radar and feedback circles with 1G & 2G visual rings, live G-force vector dot, and a clear color-coded threshold ring matching the active job's exact G-force limit/target (shown only for G-force-impacted jobs: Regular Taxi, Strict Taxi, Fragile Cargo, and Daredevil).
+- **Units (`KM / MI`) & 5-Language Support (`EN, DE, FR, ES, IT`):** Added Language and Units selectors in Settings (`i18n.js`). Translates common UI words, buttons, tags, receipts, and insurance types (`Liability`, `Full Cover`, `Expired`, `Track Exempt`) while preserving locations, car names/variants, sponsors, and people names. Converts distances (`km`/`m` ↔ `mi`/`ft`) and speed limits (`km/h` ↔ `mph`).
+- **Admin Panel Full Parameters, Sponsors, Progression & Real-Time Hot-Reload:**
+  - Expanded Admin Panel with **48** tunable balance/insurance/job/G-force/venue/radar parameters, a full **Sponsors & Perks** editor (`eifel_sponsors.json`), and a **Jobs, Licenses & Achievements** editor (`eifel_progression.json`).
+  - Added real-time file-change watcher (`CareerEconomy.hot_reload_if_changed()`) so Admin Panel saves apply automatically in EVO-RP within ~2 seconds without restarting.
+  - Replaced CartoDB dark basemap with keyless CSS-inverted OpenStreetMap Dark mode (never requires an API key).
+  - Added windowless `admin_panel.pyw` launcher + System Tray & Settings `Open Admin Panel` shortcut + topbar `Stop` server button so no CMD window stays open.
+- **Expanded RP Data Pool:** Expanded `eifel_rp_data.json` to **100 unique people names** and **100 unique contextual cargo items**.
+- **HUD Popup Black-Box Fix:** Fixed `_popup_win` showing an empty black box on speed camera receipts and new job offers by switching it to transparent interactive chroma-key (`transparent=True`), waiting for `popup_win.events.loaded` before hiding at startup, avoiding WinForms `ShowInTaskbar` HWND recreation on HUD/popup windows, and applying `html.popup-mode` CSS immediately.
 - **Milestone 0.5D — Dispatch Realism, Unlocks & Mission Log:**
   - Loaded `people_names` and `cargo_items` from `eifel_rp_data.json` so all `taxi` and `tf_taxi` missions display realistic passenger names (first name + initial), and `freight` missions pick contextual, venue-matched cargo (incl. food & fragile liquids/glassware).
   - Added **Mission Log** sub-section at the bottom of Dispatch showing the last completed/cancelled mission and today's job history (`mission_history`, up to 25 entries).

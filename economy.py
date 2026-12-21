@@ -13,7 +13,8 @@ from catalog_data import (
     ACHIEVEMENTS_CATALOG, CAR_BY_ID, CAR_CATALOG, CARGO_RANK,
     DEFAULT_GARAGES, DEFAULT_ZONES, EIFEL_SPRINT_ROUTES, LEVEL_MILESTONES,
     LICENSE_CATALOG, LICENSE_ORDER, RANK_TO_CARGO, SPEED_CAMERA_SPOTS,
-    SPONSOR_BY_ID, SPONSOR_CATALOG, TIME_TRIAL_ROUTES, TRIM_LEVELS, TUTORIAL_TIPS
+    SPONSOR_BY_ID, SPONSOR_CATALOG, TIME_TRIAL_ROUTES, TRIM_LEVELS, TUTORIAL_TIPS,
+    reload_catalog_overrides,
 )
 from paths import GITHUB_REPO, bundle_path, data_path
 from telemetry import TelemetryState
@@ -46,6 +47,39 @@ DEFAULT_BALANCE = {
     "camera_cooldown_sec": 45.0,
     "comfort_drop_mult": 1.6,
     "use_road_graph_speed_limits": 0,
+    # Insurance & Repairs
+    "ins_policy_km": 300.0,
+    "vollkasko_deductible": 300.0,
+    "service_interval_km": 300.0,
+    "repair_cost_mult": 1.0,
+    "oil_service_cost_mult": 1.0,
+    "owned_garage_repair_disc": 0.25,
+    # Jobs, Unlocks & G-Force Limits
+    "urgent_min_level": 3,
+    "urgent_min_rating": 4.0,
+    "taxi_min_level": 2,
+    "taxi_min_cargo": 10,
+    "vip_min_car_price": 65000.0,
+    "premium_min_rating": 4.5,
+    "stop_hold_seconds": 5.0,
+    "g_limit_strict_taxi": 0.50,
+    "g_limit_fragile_cargo": 0.60,
+    "g_limit_regular_taxi": 0.70,
+    "g_target_daredevil_street": 0.55,
+    "g_target_daredevil_ring": 0.72,
+    "job_payout_mult": 1.0,
+    "xp_gain_mult": 1.0,
+    "shift_streak_step_pct": 5,
+    "shift_streak_max_pct": 25,
+    # Loans & Venues
+    "loan_auto_repay_pct": 25.0,
+    "price_espresso": 6.0,
+    "price_energy_drink": 8.0,
+    "price_snack": 12.0,
+    "price_meal": 35.0,
+    "price_hotel_nap": 45.0,
+    "price_hotel_room": 120.0,
+    "price_hotel_suite": 280.0,
 }
 
 
@@ -127,6 +161,8 @@ DEFAULT_CONFIG = {
     "show_tutorials": True,
     "show_taskbar_icon": False,
     "text_scale": 100,
+    "distance_unit": "km",
+    "language": "en",
     "world_distance_mult": 1.15,
     "auto_close_with_game": False,
     "update_repo": GITHUB_REPO,
@@ -422,32 +458,101 @@ class CareerEconomy:
         self._last_shm_btg_laps = 0
         self._last_shm_btg_time = 0.0
         self._last_btg_record_ts = 0.0
+        self._hot_reload_mtimes = {}
+        self._last_hot_reload_check = 0.0
+        self._snapshot_hot_reload_mtimes()
         self.refresh_used_cars()
+
+    _WATCHED_DATA_FILES = (
+        "balance.json",
+        "eifel_speed_limits.json",
+        "eifel_locations.json",
+        "eifel_cars_override.json",
+        "eifel_car_variants.json",
+        "eifel_sponsors.json",
+        "eifel_progression.json",
+        "eifel_road_graph.json",
+    )
+
+    def _snapshot_hot_reload_mtimes(self):
+        for fn in self._WATCHED_DATA_FILES:
+            p = bundle_path(fn)
+            try:
+                self._hot_reload_mtimes[fn] = os.path.getmtime(p) if os.path.exists(p) else 0.0
+            except Exception:
+                self._hot_reload_mtimes[fn] = 0.0
+
+    def hot_reload_if_changed(self, force: bool = False) -> list:
+        """Automatically hot-reloads any Admin Panel JSON edited on disk (real-time, zero restart needed)."""
+        now = time.time()
+        if not force and (now - self._last_hot_reload_check < 1.8):
+            return []
+        self._last_hot_reload_check = now
+        changed = []
+        for fn in self._WATCHED_DATA_FILES:
+            p = bundle_path(fn)
+            try:
+                mt = os.path.getmtime(p) if os.path.exists(p) else 0.0
+            except Exception:
+                mt = 0.0
+            if mt != self._hot_reload_mtimes.get(fn, 0.0):
+                self._hot_reload_mtimes[fn] = mt
+                changed.append(fn)
+        if not changed:
+            return []
+        self.reload_world_data(changed)
+        return changed
 
     def bal(self, key: str):
         """Returns a live-tunable economy/gameplay parameter from balance.json (or DEFAULT_BALANCE)."""
         return self.balance.get(key, DEFAULT_BALANCE.get(key))
 
-    def reload_world_data(self):
-        """Reloads eifel_road_graph.json, eifel_locations.json, eifel_speed_limits.json, and balance.json."""
-        bal_data = load_json(bundle_path("balance.json"), None) or {}
-        self.balance = dict(DEFAULT_BALANCE)
-        if isinstance(bal_data, dict):
-            for k, v in bal_data.items():
-                if k in self.balance and isinstance(v, (int, float)):
-                    self.balance[k] = v
-        loc_data = load_json(bundle_path("eifel_locations.json"), None)
-        if isinstance(loc_data, dict):
-            self.garages = loc_data.get("garages", self.garages)
-            self.zones = loc_data.get("zones", self.zones)
-        spd_data = load_json(bundle_path("eifel_speed_limits.json"), None) or {}
-        self.default_country_limit = int(spd_data.get("default_country_limit", self.balance.get("default_country_limit", 100)))
-        self.town_zones = spd_data.get("town_zones", [])
-        self.town_gates = spd_data.get("town_gates", [])
-        self.speed_signs = spd_data.get("signs", [])
-        raw_cams = spd_data.get("cameras")
-        self.camera_spots = list(raw_cams) if isinstance(raw_cams, list) and len(raw_cams) > 0 else list(SPEED_CAMERA_SPOTS)
-        ROAD_ROUTER.reload()
+    def reload_world_data(self, changed_files: list | None = None):
+        """Reloads balance, speed limits, locations, cars, variants, sponsors, progression & road graph live."""
+        cf = set(changed_files) if changed_files else set(self._WATCHED_DATA_FILES)
+        if "balance.json" in cf:
+            bal_data = load_json(bundle_path("balance.json"), None) or {}
+            self.balance = dict(DEFAULT_BALANCE)
+            if isinstance(bal_data, dict):
+                for k, v in bal_data.items():
+                    if k in self.balance and isinstance(v, (int, float)):
+                        self.balance[k] = v
+            self.INS_POLICY_KM = max(50.0, float(self.bal("ins_policy_km") or 300.0))
+            self.VOLLKASKO_DEDUCTIBLE = max(0.0, float(self.bal("vollkasko_deductible") or 300.0))
+            self.SERVICE_INTERVAL_KM = max(50.0, float(self.bal("service_interval_km") or 300.0))
+        if "eifel_locations.json" in cf:
+            loc_data = load_json(bundle_path("eifel_locations.json"), None)
+            if isinstance(loc_data, dict):
+                self.garages = loc_data.get("garages", self.garages)
+                self.zones = loc_data.get("zones", self.zones)
+        if "eifel_speed_limits.json" in cf or "balance.json" in cf:
+            spd_data = load_json(bundle_path("eifel_speed_limits.json"), None) or {}
+            self.default_country_limit = int(spd_data.get("default_country_limit", self.balance.get("default_country_limit", 100)))
+            self.town_zones = spd_data.get("town_zones", [])
+            self.town_gates = spd_data.get("town_gates", [])
+            self.speed_signs = spd_data.get("signs", [])
+            raw_cams = spd_data.get("cameras")
+            self.camera_spots = list(raw_cams) if isinstance(raw_cams, list) and len(raw_cams) > 0 else list(SPEED_CAMERA_SPOTS)
+            # Re-pick active speed cameras if pool or active count changed
+            if hasattr(self, "pick_session_cameras"):
+                try:
+                    self.pick_session_cameras()
+                except Exception:
+                    pass
+        if "eifel_car_variants.json" in cf:
+            cv_new = load_json(bundle_path("eifel_car_variants.json"), None)
+            if isinstance(cv_new, dict):
+                CAR_VARIANTS.clear()
+                CAR_VARIANTS.update(cv_new)
+                KS_ID_TO_CAR_ID.clear()
+                KS_ID_TO_CAR_ID.update({v.get("ks_id", "").lower(): cid for cid, v in CAR_VARIANTS.items() if isinstance(v, dict) and v.get("ks_id")})
+        if cf & {"eifel_cars_override.json", "eifel_sponsors.json", "eifel_progression.json"}:
+            reload_catalog_overrides()
+        if "eifel_road_graph.json" in cf:
+            ROAD_ROUTER.reload()
+        if changed_files:
+            short = ", ".join(fn.replace("eifel_", "").replace(".json", "") for fn in changed_files[:3])
+            self.notify(f"Admin changes applied live ({short}).", "info", False)
 
     def is_map_open(self) -> bool:
         return bool(getattr(self.paintshop_watcher, "map_open", False))
@@ -713,10 +818,12 @@ class CareerEconomy:
         return max(60, int(round((base * sf_mult) / 10.0) * 10))
 
     def calc_repair_cost(self, car_id: str, dmg_fraction: float, at_owned_garage: bool = False) -> float:
-        """Balanced car-value repair scale: 100% totaled = 1,000 EUR + 25% of car value (-25% at owned garage)."""
+        """Balanced car-value repair scale: 100% totaled = 1,000 EUR + 25% of car value (-owned garage discount)."""
         price = float(CAR_BY_ID.get(car_id, {}).get("price", 25000))
-        full_cost = 1000.0 + price * 0.25
-        garage_mult = 0.75 if at_owned_garage else 1.0
+        mult = max(0.1, float(self.bal("repair_cost_mult") or 1.0))
+        g_disc = max(0.0, min(0.9, float(self.bal("owned_garage_repair_disc") or 0.25)))
+        full_cost = (1000.0 + price * 0.25) * mult
+        garage_mult = (1.0 - g_disc) if at_owned_garage else 1.0
         return max(50.0, round(max(0.0, float(dmg_fraction)) * full_cost * garage_mult, 2))
 
     def evaluate_damage_zones(self, tel_damage: list, car_id: str, at_owned_garage: bool = False, active_oc: dict | None = None) -> dict | None:
@@ -766,9 +873,10 @@ class CareerEconomy:
         }
 
     def calc_service_cost(self, car_id: str) -> int:
-        """Oil & Brakes 300 km service cost scaled to car value (180 EUR hatchback -> 650 EUR supercar)."""
+        """Oil & Brakes service cost scaled to car value (180 EUR hatchback -> 650 EUR supercar)."""
         price = float(CAR_BY_ID.get(car_id, {}).get("price", 25000))
-        raw = max(180.0, min(650.0, 140.0 + price * 0.0018))
+        mult = max(0.1, float(self.bal("oil_service_cost_mult") or 1.0))
+        raw = max(180.0, min(650.0, 140.0 + price * 0.0018)) * mult
         sp = self.get_active_sponsor_spec()
         disc = float(sp["perks"].get("repair_disc", 0.0)) if sp else 0.0
         return max(80, int(round((raw * (1.0 - disc)) / 10.0) * 10))

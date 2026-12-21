@@ -9,7 +9,7 @@ import threading
 import time
 import urllib.request
 
-from catalog_data import CAR_BY_ID, CAR_CATALOG, CARGO_RANK, EIFEL_SPRINT_ROUTES, LICENSE_ORDER, TIME_TRIAL_ROUTES
+from catalog_data import CAR_BY_ID, CAR_CATALOG, CARGO_RANK, EIFEL_SPRINT_ROUTES, JOB_RATES_LIVE, LICENSE_ORDER, TIME_TRIAL_ROUTES
 from economy import CareerEconomy, ROAD_ROUTER, btg_at_gantry, btg_crossed_bridge, compute_level_from_xp, format_mmss, format_variant_trim, pick_random_variant_trim
 from paths import bundle_path, data_path
 from telemetry import TelemetryState
@@ -322,17 +322,8 @@ VIP_MIN_PRICE = 65000.0  # VIP Shuttle / VIP Strict requires an expensive car (>
 PREMIUM_MIN_RATING = 4.5  # Ring Taxi/Coach & expensive VIP Taxi / Heavy Freight require > 4.5★ rating
 STOP_HOLD_SECONDS = 5.0  # Required stationary seconds to board/load at pickup or unload/handover at drop-off
 
-# Unified Job Pricing Table: (base_eur, eur_per_km) — all 5 job types use (base + dist_km * rate) * tier_mult * rarity_mult
-JOB_RATES = {
-    "taxi":          (45.0,  28.0),
-    "vip_taxi":      (90.0,  52.0),
-    "freight_1":     (40.0,  26.0),
-    "freight_2":     (65.0,  38.0),
-    "freight_3":     (110.0, 58.0),
-    "car_delivery":  (75.0,  36.0),   # + car value tier (+0..36 €/km)
-    "tf_taxi":       (140.0, 48.0),   # +10 €/km per extra pax; x1.20 for luxury/race car
-    "tf_client_car": (160.0, 52.0),   # x1.20 for luxury/race car
-}
+# Unified Job Pricing Table: live-bound to catalog_data.JOB_RATES_LIVE so Admin Panel edits apply in real-time!
+JOB_RATES = JOB_RATES_LIVE
 
 # Unified Smoothness G-Force Limits (Warn at limit - 0.05 G | Drain = excess * 5.0/s, max 2.0/s)
 SMOOTHNESS_G_LIMIT = {
@@ -475,9 +466,31 @@ class DispatchManager:
         is_f1 = cat.get("race_class", "").lower() == "f1"
         return veh, lvl, c_rank, seats, price, is_f1
 
+    def get_smoothness_g_limit(self, prof_key: str) -> float:
+        key_map = {
+            "chauffeur": "g_limit_strict_taxi",
+            "fragile": "g_limit_fragile_cargo",
+            "regular": "g_limit_regular_taxi",
+        }
+        bk = key_map.get(prof_key)
+        if bk:
+            v = self.eco.bal(bk)
+            if v is not None and float(v) > 0.05:
+                return float(v)
+        return float(SMOOTHNESS_G_LIMIT.get(prof_key, 0.70))
+
+    def get_daredevil_g_target(self, is_ring: bool) -> float:
+        bk = "g_target_daredevil_ring" if is_ring else "g_target_daredevil_street"
+        v = self.eco.bal(bk)
+        if v is not None and float(v) > 0.1:
+            return float(v)
+        return 0.72 if is_ring else 0.55
+
     def _is_urgent_unlocked(self) -> bool:
         _, lvl, _, _, _, _ = self._car_spec_ctx()
-        return lvl >= URGENT_MIN_LEVEL and self.eco.get_driver_rating() >= URGENT_MIN_RATING
+        u_lvl = int(self.eco.bal("urgent_min_level") or URGENT_MIN_LEVEL)
+        u_rat = float(self.eco.bal("urgent_min_rating") or URGENT_MIN_RATING)
+        return lvl >= u_lvl and self.eco.get_driver_rating() >= u_rat
 
     def _evaluate_offer(self, offer: dict) -> tuple[bool, str]:
         veh, lvl, c_rank, seats, price, is_f1 = self._car_spec_ctx()
@@ -1388,18 +1401,19 @@ class DispatchManager:
 
             gain = 0.0
             is_ring_dd = job.get("kind") in ("tf_taxi", "tf_client_car")
+            dd_lat_thr = self.get_daredevil_g_target(is_ring_dd)
             if is_ring_dd:
                 # Circuit-tuned Nordschleife Daredevil: thrilled by high speed, hard cornering/braking & drifts
                 if tel.speed_kmh > 160.0:
                     gain += ((tel.speed_kmh - 160.0) / 40.0) * 1.65 * dt
-                if lat_g > 0.72:
-                    gain += (lat_g - 0.72) * 10.5 * dt
-                if lon_g > 0.62:
-                    gain += (lon_g - 0.62) * 7.8 * dt
+                if lat_g > dd_lat_thr:
+                    gain += (lat_g - dd_lat_thr) * 10.5 * dt
+                if lon_g > max(0.3, dd_lat_thr - 0.10):
+                    gain += (lon_g - max(0.3, dd_lat_thr - 0.10)) * 7.8 * dt
                 if decel_spike > 22.0:
                     gain += min(4.0, (decel_spike - 22.0) * 0.24) * dt
                 # Drift / powerslide excitement bonus
-                if lat_g >= 0.65 and tel.speed_kmh >= 60.0 and tel.gas >= 0.45:
+                if lat_g >= max(0.4, dd_lat_thr - 0.07) and tel.speed_kmh >= 60.0 and tel.gas >= 0.45:
                     gain += 4.2 * dt
                 max_gain_s = 12.0
                 cool_fast, cool_slow, fast_spd = 0.28, 0.62, 130.0
@@ -1407,14 +1421,14 @@ class DispatchManager:
                 # Street-tuned Eifel Daredevil: gets very excited on high G-forces, drifts & spirited speed
                 if tel.speed_kmh > 100.0:
                     gain += ((tel.speed_kmh - 100.0) / 36.0) * 1.45 * dt
-                if lat_g > 0.55:
-                    gain += (lat_g - 0.55) * 8.8 * dt
-                if lon_g > 0.52:
-                    gain += (lon_g - 0.52) * 6.8 * dt
+                if lat_g > dd_lat_thr:
+                    gain += (lat_g - dd_lat_thr) * 8.8 * dt
+                if lon_g > max(0.25, dd_lat_thr - 0.03):
+                    gain += (lon_g - max(0.25, dd_lat_thr - 0.03)) * 6.8 * dt
                 if decel_spike > 18.0:
                     gain += min(3.0, (decel_spike - 18.0) * 0.22) * dt
                 # Drift / powerslide excitement bonus
-                if lat_g >= 0.55 and tel.speed_kmh >= 45.0 and tel.gas >= 0.40:
+                if lat_g >= dd_lat_thr and tel.speed_kmh >= 45.0 and tel.gas >= 0.40:
                     gain += 3.8 * dt
                 lim = self.eco.current_speed_limit
                 if lim > 0 and tel.speed_kmh > lim + 25.0:
@@ -1469,7 +1483,7 @@ class DispatchManager:
             # Low-speed offroad bump forgiveness (+0.25 G below 50 km/h)
             bump_pad = max(0.0, (50.0 - tel.speed_kmh) / 50.0) * 0.25
             prof_key = "chauffeur" if is_chauffeur else ("fragile" if is_fragile_cargo else "regular")
-            g_lim = SMOOTHNESS_G_LIMIT[prof_key] + bump_pad
+            g_lim = self.get_smoothness_g_limit(prof_key) + bump_pad
 
             jerky_warning = peak_g > (g_lim - 0.05)
             excess_g = max(0.0, peak_g - g_lim)

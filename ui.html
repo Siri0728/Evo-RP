@@ -73,8 +73,24 @@
   </div>
 </div>
 
-<!-- CENTER-SCREEN ALERT ICON & ANTI-RADAR SPEED CAMERA DETECTOR -->
+<!-- CENTER-SCREEN G-FORCE METER, ANTI-RADAR SPEED CAMERA DETECTOR & FEEDBACK CIRCLES -->
 <div id="alert-hud">
+  <div id="gforce-hud" class="gforce-hud">
+    <svg class="gf-svg" viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="gf-bg" cx="60" cy="60" r="55"/>
+      <line class="gf-axis" x1="60" y1="8" x2="60" y2="112"/>
+      <line class="gf-axis" x1="8" y1="60" x2="112" y2="60"/>
+      <circle class="gf-ring-2g" cx="60" cy="60" r="50"/>
+      <line class="gf-tick" x1="60" y1="7" x2="60" y2="13"/>
+      <line class="gf-tick" x1="60" y1="107" x2="60" y2="113"/>
+      <line class="gf-tick" x1="7" y1="60" x2="13" y2="60"/>
+      <line class="gf-tick" x1="107" y1="60" x2="113" y2="60"/>
+      <circle class="gf-ring-1g" cx="60" cy="60" r="25"/>
+      <circle id="gf-thr-ring" class="gf-thr" cx="60" cy="60" r="15"/>
+      <line id="gf-vec" class="gf-vec" x1="60" y1="60" x2="60" y2="60"/>
+      <circle id="gf-dot" class="gf-dot" cx="60" cy="60" r="4.5"/>
+    </svg>
+  </div>
   <div id="radar-hud" class="radar-hud">
     <div id="radar-arrow" class="radar-arrow" title="Camera direction">
       <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 21 20 12 15 3 20 12 2"/></svg>
@@ -640,6 +656,27 @@
           </div>
         </div>
 
+        <div class="card" style="display:flex;flex-direction:column;gap:8px;padding:9px 10px;flex-shrink:0;">
+          <span style="font-weight:700;color:#fff;letter-spacing:0.6px;">LANGUAGE &amp; UNITS</span>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:12.5px;font-weight:600;color:var(--dim);">Units</span>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;width:180px;">
+              <button id="btn-unit-km" class="xs scale-btn active no-i18n" onclick="pywebview.api.set_distance_unit('km').then(refreshState)">KM · km/h</button>
+              <button id="btn-unit-mi" class="xs scale-btn no-i18n" onclick="pywebview.api.set_distance_unit('mi').then(refreshState)">MI · mph</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            <span style="font-size:12.5px;font-weight:600;color:var(--dim);">Language</span>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;">
+              <button id="btn-lang-en" class="xs scale-btn active no-i18n" onclick="pywebview.api.set_language('en').then(refreshState)" title="English">EN</button>
+              <button id="btn-lang-de" class="xs scale-btn no-i18n" onclick="pywebview.api.set_language('de').then(refreshState)" title="Deutsch">DE</button>
+              <button id="btn-lang-fr" class="xs scale-btn no-i18n" onclick="pywebview.api.set_language('fr').then(refreshState)" title="Français">FR</button>
+              <button id="btn-lang-es" class="xs scale-btn no-i18n" onclick="pywebview.api.set_language('es').then(refreshState)" title="Español">ES</button>
+              <button id="btn-lang-it" class="xs scale-btn no-i18n" onclick="pywebview.api.set_language('it').then(refreshState)" title="Italiano">IT</button>
+            </div>
+          </div>
+        </div>
+
         <div id="set-conn-card" class="card" style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;flex-shrink:0;">
           <span style="font-size:12px;font-weight:600;color:#fff;">AC EVO TELEMETRY</span>
           <span id="lbl-set-conn" class="num" style="font-size:12px;color:var(--dim);">Waiting for AC EVO...</span>
@@ -774,6 +811,13 @@
               <span>Creates an <span class="nw">EVO&#8209;RP</span> shortcut on your Desktop.</span>
             </div>
             <button class="xs" onclick="pywebview.api.make_shortcut().then(refreshState)">Create</button>
+          </div>
+          <div class="set-action-row">
+            <div class="set-action-info">
+              <strong>Admin Control Panel</strong>
+              <span>Edit map speed limits, sponsors, cars &amp; rules live in your browser (no console window).</span>
+            </div>
+            <button class="cyan xs" onclick="pywebview.api.open_admin_panel()">Open</button>
           </div>
         </div>
 
@@ -926,6 +970,7 @@
   </div>
 </div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

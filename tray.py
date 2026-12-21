@@ -45,6 +45,7 @@ if os.name == "nt":
     CMD_PHONE = 1001
     CMD_HUD = 1002
     CMD_DATA = 1003
+    CMD_ADMIN = 1005
     CMD_EXIT = 1004
 
     WNDPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
@@ -112,6 +113,7 @@ class SystemTrayIcon:
         user32.AppendMenuW(menu, MF_STRING, CMD_HUD, "Show / Hide Driving HUD")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(menu, MF_STRING, CMD_DATA, "Open Save Folder")
+        user32.AppendMenuW(menu, MF_STRING, CMD_ADMIN, "Open Admin Panel")
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         user32.AppendMenuW(menu, MF_STRING, CMD_EXIT, "Exit EVO-RP")
 
@@ -127,6 +129,8 @@ class SystemTrayIcon:
             self._bridge.toggle_pills()
         elif cmd == CMD_DATA:
             self._bridge.open_data_folder()
+        elif cmd == CMD_ADMIN:
+            self._bridge.open_admin_panel()
         elif cmd == CMD_EXIT:
             self._bridge.close_app()
 

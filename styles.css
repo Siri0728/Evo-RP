@@ -88,6 +88,7 @@ input[type="checkbox"]:checked::after {
 
 /* Transparent WebView2 reveals WinForms #010203 (0x00030201) chroma-key cleanly with zero dark-grey DWM boxes */
 html.compact, body.compact,
+html.popup-mode, body.popup-mode,
 html.sign-mode, body.sign-mode,
 html.alert-mode, body.alert-mode { background: transparent !important; }
 
@@ -852,8 +853,8 @@ select option { background: #17161B; color: #F4F5F7; }
 
 /* NATIVELY CLICKABLE SERVICE ACTION POPUP (SEMI-TRANSPARENT ACEVO.GG CARD, UNCLIPPED WRAPPING) */
 #popup-hud {
-  display: none; width: 100vw; height: 100vh; background: transparent;
-  align-items: stretch; justify-content: stretch; overflow: hidden;
+  display: none; width: 100vw; height: 100vh; background: transparent !important;
+  align-items: flex-start; justify-content: flex-start; overflow: hidden;
 }
 .park-popup {
   display: none; flex-direction: column; gap: 7px;
@@ -952,12 +953,36 @@ select option { background: #17161B; color: #F4F5F7; }
 .speed-sign-wrap.changed-up { animation: signPopFlash 0.52s ease-in-out infinite; }
 .speed-sign-wrap.changed-up .speed-sign-halo { opacity: 1; border-color: #22C55E; animation: signHaloFlashUp 0.40s ease-in-out infinite; }
 
-/* CENTER-SCREEN ALERT ICON & ANTI-RADAR SPEED CAMERA DETECTOR */
+/* CENTER-SCREEN G-FORCE METER, ANTI-RADAR SPEED CAMERA DETECTOR & ALERT ICON */
 #alert-hud {
   display: none; width: 100vw; height: 100vh; flex-direction: column; gap: 10px;
-  align-items: center; justify-content: center; background: transparent !important;
-  padding: 16px 12px; box-sizing: border-box; overflow: visible;
+  align-items: center; justify-content: flex-start; background: transparent !important;
+  padding: 10px 12px; box-sizing: border-box; overflow: visible;
 }
+.gforce-hud {
+  display: none; width: 108px; height: 108px; flex-shrink: 0;
+  align-items: center; justify-content: center; background: transparent !important;
+}
+.gforce-hud.show { display: flex; }
+.gf-svg { width: 108px; height: 108px; display: block; overflow: visible; }
+.gf-bg { fill: #121116; stroke: #2F2D36; stroke-width: 1.5; }
+.gf-axis { stroke: rgba(255, 255, 255, 0.10); stroke-width: 1; }
+.gf-ring-2g { fill: none; stroke: rgba(255, 255, 255, 0.34); stroke-width: 1.4; }
+.gf-tick { stroke: rgba(255, 255, 255, 0.65); stroke-width: 1.6; stroke-linecap: round; }
+.gf-ring-1g { fill: none; stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.2; stroke-dasharray: 2.5 3.5; }
+.gf-thr {
+  fill: rgba(250, 204, 21, 0.08); stroke: #FACC15; stroke-width: 2;
+  transition: stroke 0.14s ease, fill 0.14s ease;
+}
+.gforce-hud.warn .gf-thr { fill: rgba(250, 204, 21, 0.18); stroke: #FDE047; }
+.gforce-hud.over .gf-thr { fill: rgba(239, 68, 68, 0.22); stroke: #EF4444; }
+.gforce-hud.target .gf-thr { fill: rgba(34, 197, 94, 0.07); stroke: #22C55E; stroke-dasharray: 4 3; }
+.gforce-hud.target.hit .gf-thr { fill: rgba(34, 197, 94, 0.16); stroke: #4ADE80; stroke-width: 2.4; }
+.gf-vec { stroke: rgba(244, 244, 246, 0.45); stroke-width: 1.5; stroke-linecap: round; }
+.gf-dot { fill: #F4F4F6; stroke: #080709; stroke-width: 1.2; transition: fill 0.12s ease; }
+.gforce-hud.warn .gf-dot { fill: #FACC15; }
+.gforce-hud.over .gf-dot { fill: #FF3B4E; }
+.gforce-hud.target.hit .gf-dot { fill: #4ADE80; }
 @keyframes radarSlideIn {
   0%   { opacity: 0; transform: translateY(-12px) scale(0.84); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
@@ -1768,18 +1793,22 @@ select option { background: #17161B; color: #F4F5F7; }
 .ins-badge.vollkasko { background: rgba(34, 197, 94, 0.22); color: #4ADE80; }
 .ins-badge.track_exempt { background: rgba(148, 163, 184, 0.18); color: #CBD5E1; }
 
+html.compact #phone-shell, html.compact #popup-hud, html.compact #sign-hud, html.compact #alert-hud,
 body.compact #phone-shell, body.compact #popup-hud, body.compact #sign-hud, body.compact #alert-hud { display: none !important; }
-body.compact #driving-hud { display: flex !important; }
+html.compact #driving-hud, body.compact #driving-hud { display: flex !important; }
 
-html.popup-mode, body.popup-mode { background: #17161B !important; }
+html.popup-mode, body.popup-mode { background: transparent !important; }
+html.popup-mode #phone-shell, html.popup-mode #driving-hud, html.popup-mode #sign-hud, html.popup-mode #alert-hud,
 body.popup-mode #phone-shell, body.popup-mode #driving-hud, body.popup-mode #sign-hud, body.popup-mode #alert-hud { display: none !important; }
-body.popup-mode #popup-hud { display: flex !important; }
+html.popup-mode #popup-hud, body.popup-mode #popup-hud { display: flex !important; }
 
+html.sign-mode #phone-shell, html.sign-mode #driving-hud, html.sign-mode #popup-hud, html.sign-mode #alert-hud,
 body.sign-mode #phone-shell, body.sign-mode #driving-hud, body.sign-mode #popup-hud, body.sign-mode #alert-hud { display: none !important; }
-body.sign-mode #sign-hud { display: flex !important; }
+html.sign-mode #sign-hud, body.sign-mode #sign-hud { display: flex !important; }
 
+html.alert-mode #phone-shell, html.alert-mode #driving-hud, html.alert-mode #popup-hud, html.alert-mode #sign-hud,
 body.alert-mode #phone-shell, body.alert-mode #driving-hud, body.alert-mode #popup-hud, body.alert-mode #sign-hud { display: none !important; }
-body.alert-mode #alert-hud { display: flex !important; }
+html.alert-mode #alert-hud, body.alert-mode #alert-hud { display: flex !important; }
 
 /* MILESTONE 0.5B: INCOMING SHIFT/TAXI NOTIFICATION ON PHONE + HUD CARD POLISH & TRANSITIONS */
 @keyframes phoneOfferDrop {

@@ -323,6 +323,14 @@
   }
   .evo-pin.selected, .evo-sign.selected, .evo-gate.selected, .evo-cam.selected { transform: scale(1.25); outline: 3px solid #38bdf8; }
   .leaflet-container { background: #080709; font-family: inherit; }
+  .dark-osm-layer { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(94%) saturate(80%); }
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 2px;
+    background: rgba(34, 197, 94, 0.14); color: #4ADE80; font-size: 12px; font-weight: 700; letter-spacing: 0.05em;
+  }
+  .live-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #22C55E; }
+  .sp-card-ed { background: var(--card); border-radius: 3px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .sp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 7px; }
 </style>
 </head>
 <body>
@@ -353,8 +361,10 @@
   </div>
 
   <div class="spacer"></div>
+  <span class="live-pill" title="Saved edits auto-reload in EVO-RP within ~2 seconds without restarting">LIVE SYNC</span>
   <span id="dirty-label" style="font-size:13px;font-weight:600;color:var(--muted);">All saved</span>
   <button class="btn primary" id="btn-save" disabled>Save</button>
+  <button class="btn sm danger" id="btn-shutdown" title="Stop the local Admin Panel background server">Stop</button>
 </div>
 
 <!-- VIEW 1: MAP -->
@@ -435,6 +445,8 @@
   <div class="toolbar-row" style="justify-content:space-between;">
     <div class="subtabs">
       <button class="subtab active" data-sub="economy">Economy &amp; Rules</button>
+      <button class="subtab" data-sub="sponsors">Sponsors &amp; Perks</button>
+      <button class="subtab" data-sub="progression">Jobs, Licenses &amp; Achievements</button>
       <button class="subtab" data-sub="pois">POIs &amp; Locations</button>
       <button class="subtab" data-sub="cars">Cars &amp; Customization</button>
       <button class="subtab" data-sub="names">People Names</button>
@@ -447,8 +459,54 @@
   <div class="subpane active" id="sub-economy">
     <div class="grid3">
       <div class="sec"><div class="sec-title">Economy, Vitals &amp; Saves</div><div id="params-economy"></div></div>
+      <div class="sec"><div class="sec-title">Insurance, Repairs &amp; Venues</div><div id="params-insurance"></div></div>
+      <div class="sec"><div class="sec-title">Jobs, Unlocks &amp; G-Force Limits</div><div id="params-jobs"></div></div>
       <div class="sec"><div class="sec-title">Speed Limit Engine</div><div id="params-speed"></div></div>
       <div class="sec"><div class="sec-title">Speed Cameras / Radar</div><div id="params-radar"></div></div>
+    </div>
+  </div>
+
+  <!-- Sub-tab: Sponsors & Perks -->
+  <div class="subpane" id="sub-sponsors">
+    <div class="toolbar-row">
+      <input type="text" id="sp-q" placeholder="Filter sponsors..." style="width:240px;" />
+      <span id="sp-cnt" class="hint"></span>
+      <span class="spacer"></span>
+      <button class="btn sm ok" id="btn-add-sponsor">+ Add Sponsor</button>
+      <button class="btn sm" id="btn-reset-sponsors">Reset Sponsors</button>
+    </div>
+    <div id="sponsors-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+  </div>
+
+  <!-- Sub-tab: Jobs, Licenses & Achievements -->
+  <div class="subpane" id="sub-progression">
+    <div class="toolbar-row">
+      <span class="hint">Edit Job Payout Rates, Racing License Fees/Requirements, and Achievement Rewards — saved to <code>eifel_progression.json</code> and hot-reloaded live in EVO-RP.</span>
+      <span class="spacer"></span>
+      <button class="btn sm" id="btn-reset-prog">Reset Progression Defaults</button>
+    </div>
+    <div class="grid2">
+      <div class="sec">
+        <div class="sec-title">Job Payout Rates (Base € + €/km)</div>
+        <table class="data-tbl">
+          <thead><tr><th>Job Type</th><th class="num-col">Base (€)</th><th class="num-col">Per km (€)</th></tr></thead>
+          <tbody id="jobrates-tbody"></tbody>
+        </table>
+      </div>
+      <div class="sec">
+        <div class="sec-title">Racing Licenses (DMSB / FIA)</div>
+        <table class="data-tbl">
+          <thead><tr><th>License</th><th class="num-col">Fee (€)</th><th class="sm-col">Min Lvl</th><th class="sm-col">Min ★</th><th>Unlocks</th></tr></thead>
+          <tbody id="licenses-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sec-title">Achievements &amp; Milestones</div>
+      <table class="data-tbl">
+        <thead><tr><th>Name</th><th class="num-col">Category</th><th>Description</th><th class="num-col">Reward (€)</th><th class="sm-col">XP</th></tr></thead>
+        <tbody id="ach-tbody"></tbody>
+      </table>
     </div>
   </div>
 
@@ -608,8 +666,38 @@
     { key: "fatigue_drain_per_min",     group: "economy", label: "Sleep / Energy Drain",     unit: "%/min", step: 0.1,  min: 0, desc: "Energy depletion rate while actively driving (0.5 ≈ 3.3 hrs)." },
     { key: "test_drive_free_sec",       group: "economy", label: "Free Test Drive Duration", unit: "sec",   step: 60,   min: 0, desc: "Free trial before unowned car rental billing begins (600 = 10 min)." },
     { key: "flashbacks_per_month",      group: "economy", label: "Monthly Dream Tokens",     unit: "/mo",   step: 1,    min: 0, desc: "'It Was All a Dream' session reverts (resets on the 1st of every month)." },
-    { key: "comfort_drop_mult",         group: "economy", label: "Comfort Drop Multiplier",  unit: "x",     step: 0.1,  min: 0.5, desc: "How fast passenger comfort & fragile cargo integrity drops on harsh driving." },
-    { key: "default_country_limit",     group: "speed",   label: "Default Country Limit",    unit: "km/h",  step: 10,   min: 30, desc: "Fallback speed limit outside town/speed zones & signs." },
+    { key: "comfort_drop_mult",         group: "jobs",      label: "Comfort Drop Multiplier",  unit: "x",     step: 0.1,  min: 0.5, desc: "How fast passenger comfort & fragile cargo integrity drops on harsh driving." },
+    { key: "ins_policy_km",             group: "insurance", label: "Insurance Term Distance",  unit: "km",    step: 50,   min: 50,  desc: "Kilometers covered per insurance policy term (default 300 km)." },
+    { key: "vollkasko_deductible",      group: "insurance", label: "Full Cover Deductible",    unit: "EUR",   step: 25,   min: 0,   desc: "Maximum out-of-pocket repair cap with Full Cover insurance." },
+    { key: "service_interval_km",       group: "insurance", label: "Oil & Brake Service Int.", unit: "km",    step: 50,   min: 50,  desc: "Kilometers before oil & brake wear reaches 100%." },
+    { key: "repair_cost_mult",          group: "insurance", label: "Repair Cost Multiplier",   unit: "x",     step: 0.05, min: 0.1, desc: "Global multiplier on workshop damage repair bills." },
+    { key: "oil_service_cost_mult",     group: "insurance", label: "Oil Service Cost Mult",    unit: "x",     step: 0.05, min: 0.1, desc: "Global multiplier on periodic oil & brake service costs." },
+    { key: "owned_garage_repair_disc",  group: "insurance", label: "Owned Garage Repair Disc", unit: "0..0.9",step: 0.05, min: 0,   desc: "Repair discount fraction when parked at an owned garage (0.25 = -25%)." },
+    { key: "loan_auto_repay_pct",       group: "insurance", label: "Loan Auto-Repay Share",    unit: "%",     step: 5,    min: 5,   desc: "Percentage of job earnings automatically applied to active loans." },
+    { key: "price_espresso",            group: "insurance", label: "Espresso Price",           unit: "EUR",   step: 1,    min: 0,   desc: "Restaurant Espresso (+18% Energy)." },
+    { key: "price_energy_drink",        group: "insurance", label: "Energy Drink Price",       unit: "EUR",   step: 1,    min: 0,   desc: "Gas Station Energy Drink (+22% Energy)." },
+    { key: "price_snack",               group: "insurance", label: "Road Snacks Price",        unit: "EUR",   step: 1,    min: 0,   desc: "Quick pit stop snack (+25% Nutrition)." },
+    { key: "price_meal",                group: "insurance", label: "Hot Meal Price",           unit: "EUR",   step: 5,    min: 0,   desc: "Hot Eifel Meal (+80% Nutrition + 15m Boost)." },
+    { key: "price_hotel_nap",           group: "insurance", label: "Hotel Power Nap Price",    unit: "EUR",   step: 5,    min: 0,   desc: "Hotel Power Nap (+45% Energy)." },
+    { key: "price_hotel_room",          group: "insurance", label: "Hotel Standard Room",      unit: "EUR",   step: 10,   min: 0,   desc: "Hotel Room (100% Energy, +30% Food)." },
+    { key: "price_hotel_suite",         group: "insurance", label: "Hotel Suite Price",        unit: "EUR",   step: 20,   min: 0,   desc: "Hotel Suite (100% Energy, +30% Food, +15m Boost)." },
+    { key: "g_limit_strict_taxi",       group: "jobs",      label: "Strict Taxi G-Limit",      unit: "G",     step: 0.05, min: 0.1, desc: "G-force comfort threshold for Strict Taxi jobs (default 0.50 G)." },
+    { key: "g_limit_fragile_cargo",     group: "jobs",      label: "Fragile Cargo G-Limit",    unit: "G",     step: 0.05, min: 0.1, desc: "G-force integrity threshold for Fragile Cargo jobs (default 0.60 G)." },
+    { key: "g_limit_regular_taxi",      group: "jobs",      label: "Regular Taxi G-Limit",     unit: "G",     step: 0.05, min: 0.1, desc: "G-force comfort threshold for Regular Taxi jobs (default 0.70 G)." },
+    { key: "g_target_daredevil_street", group: "jobs",      label: "Daredevil Street Target",  unit: "G",     step: 0.05, min: 0.2, desc: "G-force threshold to build adrenaline on street Daredevil jobs." },
+    { key: "g_target_daredevil_ring",   group: "jobs",      label: "Daredevil Ring Target",    unit: "G",     step: 0.05, min: 0.2, desc: "G-force threshold to build adrenaline on Nordschleife Daredevil jobs." },
+    { key: "job_payout_mult",           group: "jobs",      label: "Job Payout Multiplier",    unit: "x",     step: 0.05, min: 0.1, desc: "Global multiplier applied to Dispatch job payouts." },
+    { key: "xp_gain_mult",              group: "jobs",      label: "XP Gain Multiplier",       unit: "x",     step: 0.05, min: 0.1, desc: "Global multiplier applied to career XP rewards." },
+    { key: "urgent_min_level",          group: "jobs",      label: "Urgent Jobs Min Level",    unit: "lvl",   step: 1,    min: 1,   desc: "Minimum driver level required to unlock Urgent jobs." },
+    { key: "urgent_min_rating",         group: "jobs",      label: "Urgent Jobs Min Rating",   unit: "★",     step: 0.1,  min: 1.0, desc: "Minimum star rating required to unlock Urgent jobs." },
+    { key: "taxi_min_level",            group: "jobs",      label: "Taxi Shift Min Level",     unit: "lvl",   step: 1,    min: 1,   desc: "Minimum level to unlock Taxi shifts." },
+    { key: "taxi_min_cargo",            group: "jobs",      label: "Taxi Shift Min Cargo",     unit: "jobs",  step: 1,    min: 0,   desc: "Completed cargo jobs needed to unlock Taxi shifts." },
+    { key: "vip_min_car_price",         group: "jobs",      label: "VIP Taxi Min Car Value",   unit: "EUR",   step: 5000, min: 0,   desc: "Minimum vehicle value for VIP Shuttle / VIP Strict fares." },
+    { key: "premium_min_rating",        group: "jobs",      label: "Premium Jobs Min Rating",  unit: "★",     step: 0.1,  min: 1.0, desc: "Minimum rating for Ring Taxi / Ring Coach / VIP / Heavy Freight." },
+    { key: "stop_hold_seconds",         group: "jobs",      label: "Stop Hold Duration",       unit: "sec",   step: 0.5,  min: 1,   desc: "Seconds stationary to board/load/unload at pickup & drop-off." },
+    { key: "shift_streak_step_pct",     group: "jobs",      label: "Shift Streak Step",        unit: "%",     step: 1,    min: 0,   desc: "Bonus % added per consecutive job in a shift." },
+    { key: "shift_streak_max_pct",      group: "jobs",      label: "Shift Streak Max Cap",     unit: "%",     step: 5,    min: 0,   desc: "Maximum shift streak payout bonus %." },
+    { key: "default_country_limit",     group: "speed",     label: "Default Country Limit",    unit: "km/h",  step: 10,   min: 30, desc: "Fallback speed limit outside town/speed zones & signs." },
     { key: "use_road_graph_speed_limits", group: "speed", label: "Use Road-Graph Limits",    unit: "0/1",   step: 1,    min: 0,  desc: "0 = Town zones (polygons/circles) + signs (recommended). 1 = Legacy OSM road-edge snapping." },
     { key: "offroad_snap_max_m",        group: "speed",   label: "Off-Road Hide Distance",   unit: "m",     step: 1,    min: 5, desc: "Hide speed sign when farther than this from any road edge." },
     { key: "speed_limit_grace_sec",     group: "speed",   label: "Limit Drop Grace",         unit: "sec",   step: 0.5,  min: 0, desc: "Braking grace window before speeding triggers on a lower limit." },
@@ -624,9 +712,10 @@
     view: "map", tool: "inspect", brush: PALETTE[1],
     graph: null, locations: null, speeds: null, balance: null, defaultBalance: null,
     cars: [], carOverrides: {}, carVariants: {}, rpData: { people_names: [], cargo_items: [] },
+    sponsors: [], defaultSponsors: [], progression: null, defaultProgression: null,
     tf: null, nodesLL: [], adj: [], edgeGrid: new Map(), nodeGrid: new Map(),
     edgeLayers: [], lockedSet: new Set(),
-    dirty: { graph: false, locations: false, speeds: false, balance: false, cars_override: false, car_variants: false, rp_data: false },
+    dirty: { graph: false, locations: false, speeds: false, balance: false, cars_override: false, car_variants: false, rp_data: false, sponsors: false, progression: false },
     dirtyCount: 0, undoStack: [], redoStack: [],
     selected: null, selectedEdgeLayer: null,
     stretchStart: null, stretchPreview: null, stretchStartMarker: null,
@@ -641,7 +730,7 @@
   const map = L.map("map", { center: [50.352, 6.942], zoom: 13, minZoom: 11, maxZoom: 19, preferCanvas: true });
   const canvasRenderer = L.canvas({ padding: 0.6, tolerance: 10 });
   const baseMaps = {
-    dark: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { attribution: "&copy; OSM &copy; CARTO", maxZoom: 19 }),
+    dark: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap (Dark)", maxZoom: 19, className: "dark-osm-layer" }),
     osm:  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }),
     sat:  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "&copy; Esri", maxZoom: 19 }),
   };
@@ -695,6 +784,8 @@
     b.onclick = () => {
       document.querySelectorAll(".subtab").forEach(x => x.classList.toggle("active", x === b));
       document.querySelectorAll(".subpane").forEach(p => p.classList.toggle("active", p.id === "sub-" + b.dataset.sub));
+      if (b.dataset.sub === "sponsors") renderSponsors();
+      if (b.dataset.sub === "progression") renderProgression();
       if (b.dataset.sub === "pois") renderPoiTable();
       if (b.dataset.sub === "cars") renderCarTable();
       if (b.dataset.sub === "names") renderNames();
@@ -1160,13 +1251,15 @@
 
   // ---- FULL-WIDTH PARAMETERS ----
   function renderParams() {
-    const b = { economy: [], speed: [], radar: [] };
+    const b = { economy: [], insurance: [], jobs: [], speed: [], radar: [] };
     for (const p of PARAM_SCHEMA) {
-      b[p.group].push(`<div class="param-item"><div class="param-head"><span class="param-name">${p.label}</span><span class="param-unit">${p.unit}</span></div><div class="param-desc">${p.desc}</div><input type="number" data-pk="${p.key}" step="${p.step}" min="${p.min}" value="${state.balance[p.key]}"/></div>`);
+      if (!b[p.group]) b[p.group] = [];
+      b[p.group].push(`<div class="param-item"><div class="param-head"><span class="param-name">${p.label}</span><span class="param-unit">${p.unit}</span></div><div class="param-desc">${p.desc}</div><input type="number" data-pk="${p.key}" step="${p.step}" min="${p.min}" value="${state.balance[p.key] ?? state.defaultBalance[p.key] ?? 0}"/></div>`);
     }
-    document.getElementById("params-economy").innerHTML = b.economy.join("");
-    document.getElementById("params-speed").innerHTML = b.speed.join("");
-    document.getElementById("params-radar").innerHTML = b.radar.join("");
+    ["economy", "insurance", "jobs", "speed", "radar"].forEach(g => {
+      const el = document.getElementById("params-" + g);
+      if (el) el.innerHTML = (b[g] || []).join("");
+    });
     document.querySelectorAll("[data-pk]").forEach(inp => inp.onchange = () => {
       const v = parseFloat(inp.value); if (!Number.isFinite(v)) return;
       state.balance[inp.dataset.pk] = v; markDirty("balance", 1);
@@ -1175,6 +1268,167 @@
   document.getElementById("btn-reset-params").onclick = () => {
     if (!confirm("Reset all balance.json parameters to defaults?")) return;
     state.balance = { ...state.defaultBalance }; renderParams(); markDirty("balance", 1); showToast("Reset to defaults (click Save)");
+  };
+
+  // ---- SPONSORS & PERKS EDITOR ----
+  function renderSponsors() {
+    const q = (document.getElementById("sp-q").value || "").trim().toLowerCase();
+    const list = state.sponsors || [];
+    const filtered = list.map((sp, idx) => ({ sp, idx })).filter(({ sp }) =>
+      !q || (sp.name||"").toLowerCase().includes(q) || (sp.archetype||"").toLowerCase().includes(q) || (sp.pitch||"").toLowerCase().includes(q)
+    );
+    document.getElementById("sp-cnt").textContent = `${filtered.length} / ${list.length} sponsors`;
+    const wrap = document.getElementById("sponsors-list");
+    wrap.innerHTML = filtered.map(({ sp, idx }) => {
+      const pk = sp.perks || {};
+      const rq = sp.req || {};
+      const cl = sp.clause || {};
+      return `<div class="sp-card-ed" data-spi="${idx}">
+        <div class="toolbar-row">
+          <input type="text" data-sf="name" value="${esc(sp.name)}" style="width:240px;font-weight:700;"/>
+          <select data-sf="archetype" style="width:130px;">${["parts","club","works","factory"].map(a=>`<option value="${a}" ${a===sp.archetype?"selected":""}>${a.toUpperCase()}</option>`).join("")}</select>
+          <span class="hint">Tier</span><input type="number" data-sf="tier" min="1" max="5" value="${sp.tier||1}" style="width:60px;"/>
+          <span class="hint">Events</span><input type="number" data-sf="duration" min="1" max="30" value="${sp.duration||6}" style="width:66px;"/>
+          <span class="hint">Bonus €</span><input type="number" data-sf="completion_bonus" step="100" value="${sp.completion_bonus||0}" style="width:92px;"/>
+          <span class="hint">Min ★</span><input type="number" data-sreq="min_rating" step="0.1" min="1" max="5" value="${rq.min_rating||4.5}" style="width:64px;"/>
+          <span class="spacer"></span>
+          <button class="btn sm danger" data-spdel="${idx}">Delete</button>
+        </div>
+        <div class="sp-grid">
+          <div class="field"><label>Repair Disc (0-1)</label><input type="number" step="0.05" min="0" max="1" data-spk="repair_disc" value="${pk.repair_disc??0}"/></div>
+          <div class="field"><label>TA/Ring Bonus (0-1)</label><input type="number" step="0.05" min="0" max="2" data-spk="ta_ring_bonus" value="${pk.ta_ring_bonus??0}"/></div>
+          <div class="field"><label>License Disc (0-1)</label><input type="number" step="0.05" min="0" max="1" data-spk="license_disc" value="${pk.license_disc??0}"/></div>
+          <div class="field"><label>Race Dmg Disc (0-1)</label><input type="number" step="0.05" min="0" max="1" data-spk="race_dmg_disc" value="${pk.race_dmg_disc??0}"/></div>
+          <div class="field"><label>Podium Bonus (€)</label><input type="number" step="100" min="0" data-spk="podium_bonus" value="${pk.podium_bonus??0}"/></div>
+          <div class="field"><label>Win Bonus (€)</label><input type="number" step="100" min="0" data-spk="win_bonus" value="${pk.win_bonus??0}"/></div>
+          <div class="field"><label>Retainer (€/race)</label><input type="number" step="50" min="0" data-spk="retainer" value="${pk.retainer??0}"/></div>
+          <div class="field"><label>Driver Split (0-1)</label><input type="number" step="0.05" min="0.1" max="1" data-spk="driver_split" value="${pk.driver_split??1}"/></div>
+          <div class="field"><label>Free TF Laps</label><label class="check-row"><input type="checkbox" data-spk="free_tf" ${pk.free_tf?"checked":""}/> Free TF</label></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Pitch / Description</label><input type="text" data-sf="pitch" value="${esc(sp.pitch||"")}"/></div>
+          <div class="field"><label>Loaner Car IDs (comma-separated)</label><input type="text" data-sf="loaner_cars" value="${esc((sp.loaner_cars||[]).join(", "))}"/></div>
+        </div>
+        <div class="field"><label>Contract Clause Label</label><input type="text" data-scl="label" value="${esc(cl.label||"")}"/></div>
+      </div>`;
+    }).join("");
+    wrap.querySelectorAll(".sp-card-ed").forEach(card => {
+      const idx = parseInt(card.dataset.spi, 10), sp = state.sponsors[idx];
+      card.querySelectorAll("[data-sf]").forEach(inp => inp.onchange = () => {
+        const f = inp.dataset.sf;
+        if (f === "loaner_cars") sp.loaner_cars = inp.value.split(",").map(s=>s.trim()).filter(Boolean);
+        else if (inp.type === "number") sp[f] = parseFloat(inp.value) || 0;
+        else {
+          sp[f] = inp.value;
+          if (f === "archetype") sp.archetype_label = { parts:"EIFEL PARTS", club:"MOTORSPORT CLUB", works:"WORKS SEAT", factory:"FACTORY WORKS" }[inp.value] || inp.value.toUpperCase();
+        }
+        markDirty("sponsors", 1);
+      });
+      card.querySelectorAll("[data-spk]").forEach(inp => inp.onchange = () => {
+        sp.perks = sp.perks || {};
+        sp.perks[inp.dataset.spk] = inp.type === "checkbox" ? inp.checked : (parseFloat(inp.value) || 0);
+        markDirty("sponsors", 1);
+      });
+      card.querySelectorAll("[data-sreq]").forEach(inp => inp.onchange = () => {
+        sp.req = sp.req || {};
+        sp.req[inp.dataset.sreq] = parseFloat(inp.value) || 0;
+        markDirty("sponsors", 1);
+      });
+      card.querySelectorAll("[data-scl]").forEach(inp => inp.onchange = () => {
+        sp.clause = sp.clause || { type: "max_dmg", max_at_fault_dmg: 15.0 };
+        sp.clause[inp.dataset.scl] = inp.value;
+        markDirty("sponsors", 1);
+      });
+      card.querySelector("[data-spdel]").onclick = () => {
+        if (!confirm(`Delete sponsor "${sp.name}"?`)) return;
+        state.sponsors.splice(idx, 1); markDirty("sponsors", 1); renderSponsors();
+      };
+    });
+  }
+  document.getElementById("sp-q").oninput = renderSponsors;
+  document.getElementById("btn-add-sponsor").onclick = () => {
+    const uid = Date.now().toString(36).slice(-4);
+    state.sponsors.push({
+      id: `sp_custom_${uid}`, name: "New Eifel Sponsor", archetype: "parts", archetype_label: "EIFEL PARTS",
+      tier: 1, duration: 6, req: { min_rating: 4.5, any_of: { clean_ta: 2 } },
+      perks: { repair_disc: 0.4, ta_ring_bonus: 0.15, license_disc: 0.0, free_tf: false, race_dmg_disc: 0.25, podium_bonus: 300, win_bonus: 500, retainer: 0, driver_split: 1.0 },
+      loaner_cars: [], clause: { type: "max_dmg", max_at_fault_dmg: 15.0, label: "Keep single at-fault crash under 15% damage" },
+      completion_bonus: 1000, pitch: "Custom sponsor deal created in Admin Panel.",
+    });
+    markDirty("sponsors", 1); renderSponsors(); showToast("Added sponsor (click Save)");
+  };
+  document.getElementById("btn-reset-sponsors").onclick = () => {
+    if (!confirm("Reset all sponsors to built-in defaults?")) return;
+    state.sponsors = JSON.parse(JSON.stringify(state.defaultSponsors || []));
+    markDirty("sponsors", 1); renderSponsors(); showToast("Sponsors reset (click Save)");
+  };
+
+  // ---- JOBS, LICENSES & ACHIEVEMENTS ----
+  const JOB_RATE_LABELS = {
+    taxi: "Taxi (Regular / Strict)", vip_taxi: "VIP Taxi Shuttle",
+    freight_1: "Small Cargo", freight_2: "Medium Cargo", freight_3: "Large Cargo",
+    car_delivery: "Car Delivery (Base)", tf_taxi: "Ring Taxi (Nordschleife)", tf_client_car: "Ring Coach (Client Car)"
+  };
+  function renderProgression() {
+    if (!state.progression) return;
+    const jr = state.progression.job_rates || {};
+    const jtb = document.getElementById("jobrates-tbody");
+    jtb.innerHTML = Object.entries(jr).map(([k, v]) => `<tr data-jrk="${esc(k)}">
+      <td style="font-weight:700;color:#fff;">${esc(JOB_RATE_LABELS[k] || k)}</td>
+      <td><input type="number" step="5" min="0" data-jri="0" value="${v[0]}"/></td>
+      <td><input type="number" step="1" min="0" data-jri="1" value="${v[1]}"/></td>
+    </tr>`).join("");
+    jtb.querySelectorAll("tr").forEach(tr => {
+      const k = tr.dataset.jrk;
+      tr.querySelectorAll("[data-jri]").forEach(inp => inp.onchange = () => {
+        jr[k][parseInt(inp.dataset.jri, 10)] = parseFloat(inp.value) || 0;
+        markDirty("progression", 1);
+      });
+    });
+
+    const lics = state.progression.licenses || [];
+    const ltb = document.getElementById("licenses-tbody");
+    ltb.innerHTML = lics.map((l, i) => `<tr data-li="${i}">
+      <td style="font-weight:700;color:#fff;">${esc(l.name)}</td>
+      <td><input type="number" step="500" min="0" data-lf="fee" value="${l.fee||0}"/></td>
+      <td><input type="number" step="1" min="1" max="20" data-lreq="min_level" value="${(l.reqs&&l.reqs.min_level)||1}"/></td>
+      <td><input type="number" step="0.1" min="0" max="5" data-lreq="min_rating" value="${(l.reqs&&l.reqs.min_rating)||0}"/></td>
+      <td><input type="text" data-lf="unlocks" value="${esc(l.unlocks||"")}"/></td>
+    </tr>`).join("");
+    ltb.querySelectorAll("tr").forEach(tr => {
+      const l = lics[parseInt(tr.dataset.li, 10)];
+      tr.querySelectorAll("[data-lf]").forEach(inp => inp.onchange = () => {
+        l[inp.dataset.lf] = inp.type === "number" ? (parseFloat(inp.value)||0) : inp.value;
+        markDirty("progression", 1);
+      });
+      tr.querySelectorAll("[data-lreq]").forEach(inp => inp.onchange = () => {
+        l.reqs = l.reqs || {};
+        l.reqs[inp.dataset.lreq] = parseFloat(inp.value) || 0;
+        markDirty("progression", 1);
+      });
+    });
+
+    const achs = state.progression.achievements || [];
+    const atb = document.getElementById("ach-tbody");
+    atb.innerHTML = achs.map((a, i) => `<tr data-ai="${i}">
+      <td><input type="text" data-af="name" value="${esc(a.name)}"/></td>
+      <td style="color:var(--muted);">${esc(a.cat||"")}</td>
+      <td><input type="text" data-af="desc" value="${esc(a.desc||"")}"/></td>
+      <td><input type="number" step="50" min="0" data-af="reward" value="${a.reward||0}"/></td>
+      <td><input type="number" step="10" min="0" data-af="xp" value="${a.xp||0}"/></td>
+    </tr>`).join("");
+    atb.querySelectorAll("tr").forEach(tr => {
+      const a = achs[parseInt(tr.dataset.ai, 10)];
+      tr.querySelectorAll("[data-af]").forEach(inp => inp.onchange = () => {
+        a[inp.dataset.af] = inp.type === "number" ? (parseFloat(inp.value)||0) : inp.value;
+        markDirty("progression", 1);
+      });
+    });
+  }
+  document.getElementById("btn-reset-prog").onclick = () => {
+    if (!confirm("Reset Job Rates, Licenses & Achievements to defaults?")) return;
+    state.progression = JSON.parse(JSON.stringify(state.defaultProgression));
+    markDirty("progression", 1); renderProgression(); showToast("Progression reset (click Save)");
   };
 
   // ---- POIs TABLE ----
@@ -1605,6 +1859,8 @@
     if (state.dirty.cars_override) payload.cars_override = state.carOverrides;
     if (state.dirty.car_variants) payload.car_variants = state.carVariants;
     if (state.dirty.rp_data) payload.rp_data = state.rpData;
+    if (state.dirty.sponsors) payload.sponsors = state.sponsors;
+    if (state.dirty.progression) payload.progression = state.progression;
     if (!Object.keys(payload).length) return;
     const btn = document.getElementById("btn-save"); btn.disabled = true; btn.textContent = "Saving...";
     try {
@@ -1615,6 +1871,10 @@
     } catch (err) { updateDirtyUI(); showToast(`Save failed: ${err.message}`, true); }
   }
   document.getElementById("btn-save").onclick = saveAll;
+  document.getElementById("btn-shutdown").onclick = async () => {
+    if (!confirm("Stop the local EVO-RP Admin Panel server? (You can close this tab afterward.)")) return;
+    try { await fetch("/api/shutdown", { method: "POST" }); showToast("Admin server stopped — you may close this tab."); } catch (e) {}
+  };
   document.getElementById("btn-undo").onclick = undo;
   document.getElementById("btn-redo").onclick = redo;
 
@@ -1637,8 +1897,10 @@
       state.balance = data.balance; state.defaultBalance = data.default_balance;
       state.cars = data.cars || []; state.carVariants = data.car_variants || {};
       state.rpData = data.rp_data || { people_names: [], cargo_items: [] };
+      state.sponsors = data.sponsors || []; state.defaultSponsors = data.default_sponsors || [];
+      state.progression = data.progression || null; state.defaultProgression = data.default_progression || null;
       state.tf = state.graph.meta.transform; state.lockedSet = new Set(state.graph.locked || []);
-      buildIndices(); renderRoads(); renderMarkers(); renderParams(); renderCarTable(); renderNames(); renderCargoTable(); refreshStats(); updateDirtyUI();
+      buildIndices(); renderRoads(); renderMarkers(); renderParams(); renderSponsors(); renderProgression(); renderCarTable(); renderNames(); renderCargoTable(); refreshStats(); updateDirtyUI();
       showToast(`Loaded ${state.graph.edges.length} roads · ${state.cars.length} cars · ${state.markerRefs.length} markers`);
     } catch (err) { showToast(`Load failed: ${err.message}`, true); }
   }

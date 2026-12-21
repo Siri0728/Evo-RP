@@ -1,30 +1,1005 @@
 {
   "people_names": [
-    "Lukas M.", "Jonas K.", "Leon W.", "Maximilian B.", "Felix S.", "Paul H.", "Tim R.", "Julian F.",
-    "Niklas D.", "Moritz P.", "Jan T.", "Tobias N.", "Philipp G.", "Stefan L.", "Markus V.", "Andreas Z.",
-    "Hannah M.", "Emma K.", "Mia S.", "Sofia B.", "Lina W.", "Lea H.", "Marie R.", "Clara F.",
-    "Laura D.", "Anna P.", "Julia N.", "Sarah G.", "Katharina L.", "Lisa T.", "Nina V.", "Elena Z.",
-    "Marco R.", "Matteo B.", "Luca F.", "Claire D.", "Julien M.", "Bram V.", "Sven J.", "Liam O.",
-    "Oliver T.", "Chloe W.", "Kenji T.", "Yuki S.", "Tomasz K.", "Andrei P.", "Carlos G.", "Sofia A."
+    "Lukas M.",
+    "Jonas K.",
+    "Leon W.",
+    "Maximilian B.",
+    "Felix S.",
+    "Paul H.",
+    "Tim R.",
+    "Julian F.",
+    "Niklas D.",
+    "Moritz P.",
+    "Jan T.",
+    "Tobias N.",
+    "Philipp G.",
+    "Stefan L.",
+    "Markus V.",
+    "Andreas Z.",
+    "Hannah M.",
+    "Emma K.",
+    "Mia S.",
+    "Sofia B.",
+    "Lina W.",
+    "Lea H.",
+    "Marie R.",
+    "Clara F.",
+    "Laura D.",
+    "Anna P.",
+    "Julia N.",
+    "Sarah G.",
+    "Katharina L.",
+    "Lisa T.",
+    "Nina V.",
+    "Elena Z.",
+    "Marco R.",
+    "Matteo B.",
+    "Luca F.",
+    "Claire D.",
+    "Julien M.",
+    "Bram V.",
+    "Sven J.",
+    "Liam O.",
+    "Oliver T.",
+    "Chloe W.",
+    "Kenji T.",
+    "Yuki S.",
+    "Tomasz K.",
+    "Andrei P.",
+    "Carlos G.",
+    "Sofia A.",
+    "Sebastian H.",
+    "Florian K.",
+    "Matthias B.",
+    "Christian W.",
+    "Daniel S.",
+    "Fabian R.",
+    "Kevin N.",
+    "Dominik L.",
+    "Hendrik M.",
+    "Bastian G.",
+    "Patrick V.",
+    "Simon F.",
+    "Marcel D.",
+    "Dennis P.",
+    "Timo E.",
+    "Nico A.",
+    "Lennart C.",
+    "Jannik O.",
+    "Alexander J.",
+    "Benedikt U.",
+    "Christoph I.",
+    "Martin Q.",
+    "Henrik Z.",
+    "David K.",
+    "Johanna S.",
+    "Miriam B.",
+    "Theresa W.",
+    "Franziska H.",
+    "Carolin M.",
+    "Vanessa R.",
+    "Melanie P.",
+    "Nadine F.",
+    "Sophie L.",
+    "Amelie G.",
+    "Charlotte D.",
+    "Paula N.",
+    "Alina T.",
+    "Viktoria K.",
+    "Annika V.",
+    "Sabrina E.",
+    "Lorenzo C.",
+    "Federico M.",
+    "Giulia R.",
+    "Chiara B.",
+    "Antoine L.",
+    "Camille P.",
+    "Hugo D.",
+    "Manon V.",
+    "Daan B.",
+    "Niels K.",
+    "Lotte H.",
+    "Marek S."
   ],
   "cargo_items": [
-    {"name": "Fresh Espresso Beans", "size": "small", "fragile": false, "venues": ["Restaurant", "Hotel", "Gas Station"]},
-    {"name": "Hot Tomato Soup Crates", "size": "small", "fragile": true, "venues": ["Restaurant", "Hotel"]},
-    {"name": "Artisan Craft Beer Cases", "size": "medium", "fragile": true, "venues": ["Restaurant", "Hotel", "Gas Station"]},
-    {"name": "Bakery Pastry Trays", "size": "small", "fragile": true, "venues": ["Restaurant", "Hotel", "Gas Station"]},
-    {"name": "Gourmet Wine Bottles", "size": "small", "fragile": true, "venues": ["Restaurant", "Hotel"]},
-    {"name": "Chilled Soft Drink Crates", "size": "medium", "fragile": false, "venues": ["Gas Station", "Restaurant"]},
-    {"name": "Clean Hotel Linens", "size": "large", "fragile": false, "venues": ["Hotel"]},
-    {"name": "Ceramic Brake Rotors", "size": "medium", "fragile": true, "venues": ["Garage", "POI"]},
-    {"name": "Synthetic Race Oil Drums", "size": "medium", "fragile": true, "venues": ["Garage", "Gas Station"]},
-    {"name": "Telemetry Laptop Kit", "size": "small", "fragile": true, "venues": ["Garage", "POI", "Meeting Point"]},
-    {"name": "Spare Spark Plug Box", "size": "small", "fragile": false, "venues": ["Garage"]},
-    {"name": "Semi-Slick Tyre Set", "size": "large", "fragile": false, "venues": ["Garage"]},
-    {"name": "Carbon Splitter Crate", "size": "large", "fragile": true, "venues": ["Garage"]},
-    {"name": "Motorsport Merch Boxes", "size": "medium", "fragile": false, "venues": ["POI", "Meeting Point"]},
-    {"name": "Glass Trophy Cases", "size": "small", "fragile": true, "venues": ["POI", "Hotel", "Garage"]},
-    {"name": "Signed Race Documents", "size": "small", "fragile": false, "venues": ["Meeting Point", "Garage", "POI"]},
-    {"name": "First-Aid Refill Kits", "size": "small", "fragile": false, "venues": ["Gas Station", "Meeting Point", "POI"]},
-    {"name": "Camera Lens Pelican Case", "size": "small", "fragile": true, "venues": ["POI", "Meeting Point"]}
+    {
+      "name": "Fresh Espresso Beans",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Restaurant",
+        "Hotel",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Hot Tomato Soup Crates",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Artisan Craft Beer Cases",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Bakery Pastry Trays",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Gourmet Wine Bottles",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Chilled Soft Drink Crates",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Restaurant"
+      ]
+    },
+    {
+      "name": "Clean Hotel Linens",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Ceramic Brake Rotors",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "Synthetic Race Oil Drums",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Telemetry Laptop Kit",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Spare Spark Plug Box",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Semi-Slick Tyre Set",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Carbon Splitter Crate",
+      "size": "large",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Motorsport Merch Boxes",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Glass Trophy Cases",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Hotel",
+        "Garage"
+      ]
+    },
+    {
+      "name": "Signed Race Documents",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Meeting Point",
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "First-Aid Refill Kits",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Meeting Point",
+        "POI"
+      ]
+    },
+    {
+      "name": "Camera Lens Pelican Case",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Mosel Riesling Vintage Case",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Fresh Eifel Trout Cooler",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Wood-Fired Sourdough Loaves",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Restaurant",
+        "Hotel",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Black Forest Cake Boxes",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Sparkling Mineral Water Packs",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Organic Dairy & Cheese Crate",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Espresso Machine Spare Parts",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Fine Porcelain Dinnerware",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Crystal Champagne Flutes",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Hotel",
+        "Restaurant"
+      ]
+    },
+    {
+      "name": "VIP Welcome Gift Baskets",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Hotel",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Pressed Suit Garment Bags",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Hotel",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Spa Aromatherapy Oils",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Fresh Cut Floral Bouquets",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Hotel",
+        "Restaurant"
+      ]
+    },
+    {
+      "name": "Luxury Bathrobe Bundles",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Hotel Keycard Terminal Kit",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Cold Brew Coffee Kegs",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Restaurant",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Artisan Pretzel Trays",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Restaurant"
+      ]
+    },
+    {
+      "name": "Energy Drink Display Cases",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "POI"
+      ]
+    },
+    {
+      "name": "Windshield Washer Jugs",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Garage"
+      ]
+    },
+    {
+      "name": "Fuel Additive Canisters",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Gas Station",
+        "Garage"
+      ]
+    },
+    {
+      "name": "High-Octane Fuel Samples",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Gas Station",
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "Wiper Blade Assortment",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Garage"
+      ]
+    },
+    {
+      "name": "Roadside Emergency Triangles",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Car Wash Detailing Supplies",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Garage"
+      ]
+    },
+    {
+      "name": "POS Receipt Paper Cartons",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Gas Station",
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Forged Monoblock Wheel Set",
+      "size": "large",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Carbon Rear Wing Assembly",
+      "size": "large",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Titanium Exhaust System",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Coilover Damper Kit",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Racing Brake Pad Boxes",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "High-Temp Brake Fluid Cases",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Calibrated Torque Wrench Set",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "FIA Carbon Helmet Boxes",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "POI",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Fireproof Race Suit Bags",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Garage",
+        "Hotel",
+        "POI"
+      ]
+    },
+    {
+      "name": "HANS Neck Restraint Kits",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "Pit Crew Radio Headsets",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "ECU Tuning Interface Box",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Digital Corner-Weight Scales",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Billet Aluminium Calipers",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Wet-Weather Rain Tyres",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Pneumatic Air Jack Kit",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Turbocharger Core Rebuild",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Intercooler Piping Bundle",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Clutch & Flywheel Crate",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Carbon Bucket Seat Shell",
+      "size": "large",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Alcantara Steering Wheels",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "Polycarbonate Windscreen",
+      "size": "large",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Quick-Release Hub Kits",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Wheel Spacer & Lug Nut Box",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Differential Cooler Core",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Dry-Sump Oil Tank Assembly",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Custom Livery Vinyl Rolls",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "Trackside Timing Transponders",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Garage",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Marshal Signal Flag Bundles",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Drone Gimbal Flight Case",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Press Accreditation Badges",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "POI",
+        "Hotel",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Live Broadcast Audio Mixer",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Paddock Pass Lanyard Boxes",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "POI",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Limited Edition Diecast Models",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Nordschleife Event Programs",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "POI",
+        "Gas Station",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "VIP Paddock Catering Trays",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Sponsor Banner & Stand Kit",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "POI",
+        "Meeting Point",
+        "Garage"
+      ]
+    },
+    {
+      "name": "Portable PA Speaker Pair",
+      "size": "large",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Sim Rig Direct-Drive Wheelbase",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Load-Cell Pedal Set Box",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "POI",
+        "Restaurant"
+      ]
+    },
+    {
+      "name": "Framed Vintage Race Posters",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "POI",
+        "Hotel",
+        "Restaurant"
+      ]
+    },
+    {
+      "name": "Eifel Honey & Jam Gift Jars",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel",
+        "Gas Station"
+      ]
+    },
+    {
+      "name": "Smoked Eifel Ham Platters",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Fresh Herb & Produce Crates",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Artisan Gelato Insulated Tubs",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Restaurant",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Specialty Tea & Infusion Tins",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Hotel",
+        "Restaurant"
+      ]
+    },
+    {
+      "name": "Barista Milk & Oat Cartons",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Restaurant",
+        "Gas Station",
+        "Hotel"
+      ]
+    },
+    {
+      "name": "Paddock Folding Canopy Tent",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Meeting Point",
+        "POI",
+        "Garage"
+      ]
+    },
+    {
+      "name": "Portable EV Jump-Starter Packs",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Gas Station",
+        "Garage",
+        "Meeting Point"
+      ]
+    },
+    {
+      "name": "Tire Pressure Gauge Cases",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "Meeting Point",
+        "POI"
+      ]
+    },
+    {
+      "name": "Infrared Track Pyrometers",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage",
+        "POI"
+      ]
+    },
+    {
+      "name": "Driver Hydration Bottle Packs",
+      "size": "medium",
+      "fragile": false,
+      "venues": [
+        "Garage",
+        "Meeting Point",
+        "POI"
+      ]
+    },
+    {
+      "name": "Carbon Mirror Cap Pair",
+      "size": "small",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "LED Headlight Module Box",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Racing Harness 6-Point Sets",
+      "size": "small",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "Paddock Tool Chest Drawer Kit",
+      "size": "large",
+      "fragile": false,
+      "venues": [
+        "Garage"
+      ]
+    },
+    {
+      "name": "VIP Champagne Ice Buckets",
+      "size": "medium",
+      "fragile": true,
+      "venues": [
+        "Hotel",
+        "Restaurant",
+        "POI"
+      ]
+    }
   ]
 }

@@ -178,7 +178,7 @@ function renderDreamSlots(s) {
             <span class="dream-slot-name">${esc(sl.name)}</span>
             <span class="dream-slot-cash">${Number(sl.balance || 0).toLocaleString()} €</span>
           </div>
-          <div class="dream-slot-meta">${sl.cars} cars · ${sl.garages} garages · ${hrs} · ${Number(sl.km || 0).toLocaleString()} km</div>
+          <div class="dream-slot-meta">${sl.cars} cars · ${sl.garages} garages · ${hrs} · ${fmtDistInt(sl.km || 0)}</div>
           <div class="dream-slot-btns">
             <button class="green xs" onclick="wakeSlot(${sl.slot})">Load</button>
             <button class="xs" onclick="renameSlotUI(${sl.slot}, '${esc(sl.name).replace(/'/g, "\\'")}')">Rename</button>
@@ -433,7 +433,7 @@ function renderTagPills(tags) {
     else if (u.includes('VIP')) cls += ' vip';
     else if (u.includes('SIGHTSEEING')) cls += ' sightseeing';
     else if (u.includes('RARE')) cls += ' rare';
-    return `<span class="${cls}">${esc(k)}</span>`;
+    return `<span class="${cls}">${esc(tr(k))}</span>`;
   }).join('') + `</div>`;
 }
 
@@ -463,8 +463,10 @@ function syncPopupSize(isShown) {
 
 function renderParkPopups(pp) {
   if (!IS_POPUP) return;
+  setCompactMode(IS_PILLS);
   const pillEl = document.getElementById('park-popup');
   const hostEl = document.getElementById('popup-hud');
+  if (!pillEl) return;
   if (!pp) {
     if (pillEl.classList.contains('show')) {
       pillEl.classList.remove('show');
@@ -477,18 +479,19 @@ function renderParkPopups(pp) {
   }
   const zid = (pp.zone_id || '').replace(/'/g, "\\'");
   const tagsHtml = renderTagPills(pp.tags);
-  const itemHtml = pp.item_line ? `<div class="offer-item-line">${esc(pp.item_line)}</div>` : '';
-  const routeHtml = pp.route_line ? `<div class="offer-route-line">${esc(pp.route_line)}</div>` : '';
+  const itemHtml = pp.item_line ? `<div class="offer-item-line no-i18n">${esc(convertUnitsText(pp.item_line))}</div>` : '';
+  const routeHtml = pp.route_line ? `<div class="offer-route-line no-i18n">${esc(tr(pp.route_line))}</div>` : '';
   const linesHtml = (pp.lines && pp.lines.length)
     ? `<div class="receipt-pop-list">`
-      + pp.lines.map(ln => `<div class="receipt-pop-row"><span>${esc(ln.label)}</span>${ln.amount ? `<span class="receipt-pop-amt">${esc(ln.amount)}</span>` : ''}</div>`).join('')
-      + (pp.total_line ? `<div class="receipt-pop-total"><span>${esc(pp.total_line.label)}</span><span class="receipt-pop-amt">${esc(pp.total_line.amount)}</span></div>` : '')
+      + pp.lines.map(ln => `<div class="receipt-pop-row"><span>${esc(tr(ln.label))}</span>${ln.amount ? `<span class="receipt-pop-amt">${esc(tr(ln.amount))}</span>` : ''}</div>`).join('')
+      + (pp.total_line ? `<div class="receipt-pop-total"><span>${esc(tr(pp.total_line.label))}</span><span class="receipt-pop-amt">${esc(tr(pp.total_line.amount))}</span></div>` : '')
       + `</div>`
     : '';
-  const infoHtml = pp.info ? `<div class="park-popup-info">${pp.info}</div>` : '';
+  const infoHtml = pp.info ? `<div class="park-popup-info">${tr(pp.info)}</div>` : '';
+  const actions = Array.isArray(pp.actions) ? pp.actions : [];
   const html = `
     <div class="park-popup-hdr">
-      <span>${pp.title}</span>
+      <span>${tr(pp.title)}</span>
       <button class="xs" onclick="pywebview.api.dismiss_park_prompt('${zid}').then(refreshState)">✕</button>
     </div>
     ${tagsHtml}
@@ -497,7 +500,7 @@ function renderParkPopups(pp) {
     ${linesHtml}
     ${infoHtml}
     <div class="park-popup-btns">
-      ${pp.actions.map(a => `<button class="${a.cls}" onclick="pywebview.api.park_action('${a.cmd}','${zid}').then(refreshState)">${a.label}</button>`).join('')}
+      ${actions.map(a => `<button class="${a.cls || ''}" onclick="pywebview.api.park_action('${a.cmd}','${zid}').then(refreshState)">${tr(a.label)}</button>`).join('')}
     </div>
   `;
   const kindCls = (pp.kind === 'fine') ? ' fine'
@@ -505,8 +508,7 @@ function renderParkPopups(pp) {
     : (pp.kind === 'tutorial' ? ' tutorial'
     : (pp.kind === 'shift' ? ' shift'
     : (pp.kind === 'repair' ? ' repair' : ''))));
-  const bgMap = { fine: '#180C0F', payment: '#12141A', tutorial: '#0D1520', shift: '#0C1510', repair: '#16120B' };
-  if (hostEl) hostEl.style.background = bgMap[pp.kind] || '#17161B';
+  if (hostEl) hostEl.style.background = 'transparent';
   const clsTarget = 'park-popup show' + kindCls;
   const changed = (html !== LAST_POPUP_HTML) || !POPUP_SHOWN || (pillEl.className !== clsTarget);
   LAST_POPUP_HTML = html;
@@ -575,7 +577,7 @@ function renderProfileDrawer(s) {
       <div class="prof-grid">
         <div class="prof-stat"><span class="prof-stat-k">Net Worth</span><span class="prof-stat-v green">${p.net_worth.toLocaleString()} €</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Active Debt</span><span class="prof-stat-v ${p.debt > 0 ? 'red' : ''}">${p.debt > 0 ? '-' + p.debt.toLocaleString() + ' €' : '0 €'}</span></div>
-        <div class="prof-stat"><span class="prof-stat-k">Sponsor</span><span class="prof-stat-v">${p.sponsor}</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Sponsor</span><span class="prof-stat-v no-i18n">${esc(p.sponsor)}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">License</span><span class="prof-stat-v cyan">${p.license}</span></div>
       </div>
     </div>
@@ -590,12 +592,12 @@ function renderProfileDrawer(s) {
         <div class="progress-wrap"><div class="progress-fill" style="width:${v.fuel_pct}%;background:${fuelCol};"></div></div>
       </div>
       <div class="prof-grid">
-        <div class="prof-stat"><span class="prof-stat-k">Variant</span><span class="prof-stat-v">${v.variant}</span></div>
-        <div class="prof-stat"><span class="prof-stat-k">Trim</span><span class="prof-stat-v">${v.trim}</span></div>
-        <div class="prof-stat"><span class="prof-stat-k">Insurance</span><span class="prof-stat-v cyan">${v.insurance || p.ins_summary}</span></div>
-        <div class="prof-stat"><span class="prof-stat-k">Cargo / Seats</span><span class="prof-stat-v">${v.cargo} · ${v.seats_txt}</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Variant</span><span class="prof-stat-v no-i18n">${esc(v.variant)}</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Trim</span><span class="prof-stat-v no-i18n">${esc(v.trim)}</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Insurance</span><span class="prof-stat-v cyan">${esc(tr(v.insurance || p.ins_summary))}</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Cargo / Seats</span><span class="prof-stat-v">${esc(tr(v.cargo))} · ${esc(tr(v.seats_txt))}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Damage</span><span class="prof-stat-v ${dmgCls}">${Math.round(v.damage_pct)}%</span></div>
-        <div class="prof-stat"><span class="prof-stat-k">Car Odometer</span><span class="prof-stat-v">${v.odometer_km.toFixed(1)} km</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Car Odometer</span><span class="prof-stat-v">${fmtDist(v.odometer_km, 1)}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Oil &amp; Brakes</span><span class="prof-stat-v ${wearCls}">${Math.max(0, Math.round(100 - v.wear_pct))}%</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Resale Value</span><span class="prof-stat-v green">${v.resale > 0 ? v.resale.toLocaleString() + ' €' : '—'}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Workshop Spend</span><span class="prof-stat-v">${v.workshop_spend > 0 ? v.workshop_spend.toLocaleString() + ' €' : '0 €'}</span></div>
@@ -610,7 +612,7 @@ function renderProfileDrawer(s) {
       const netStr = (net >= 0 ? '+' : '-') + Math.abs(net).toLocaleString() + ' €';
       return `
       <div class="prof-sec accent-gold">
-        <div class="prof-sec-title"><span>THIS SESSION · EARNED VS SPENT</span><span class="num" style="color:var(--dim);">${ps.session_min} min · ${ps.session_km} km</span></div>
+        <div class="prof-sec-title"><span>THIS SESSION · EARNED VS SPENT</span><span class="num" style="color:var(--dim);">${ps.session_min} min · ${fmtDist(ps.session_km, 1)}</span></div>
         <div class="prof-grid">
           <div class="prof-stat"><span class="prof-stat-k">Earned</span><span class="prof-stat-v green">+${(ps.session_earned || 0).toLocaleString()} €</span></div>
           <div class="prof-stat"><span class="prof-stat-k">Spent</span><span class="prof-stat-v red">-${(ps.session_spent || 0).toLocaleString()} €</span></div>
@@ -632,7 +634,7 @@ function renderProfileDrawer(s) {
       <div class="prof-grid">
         <div class="prof-stat"><span class="prof-stat-k">Garage Fleet</span><span class="prof-stat-v">${p.cars_owned} / ${p.total_slots} cars</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Owned Garages</span><span class="prof-stat-v">${p.garages_owned} / ${p.total_garages}</span></div>
-        <div class="prof-stat"><span class="prof-stat-k">Total Distance</span><span class="prof-stat-v cyan">${p.km_driven.toLocaleString()} km</span></div>
+        <div class="prof-stat"><span class="prof-stat-k">Total Distance</span><span class="prof-stat-v cyan">${fmtDistInt(p.km_driven)}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Time Driven</span><span class="prof-stat-v cyan">${p.drive_time_str || '0m'}</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Lifetime Earned</span><span class="prof-stat-v green">${p.total_earned.toLocaleString()} €</span></div>
         <div class="prof-stat"><span class="prof-stat-k">Contracts Done</span><span class="prof-stat-v">${p.jobs_completed}</span></div>
@@ -719,10 +721,10 @@ function buildMissionCardHtml(m) {
   const arrowHtml = hasArrow
     ? `<span class="mc-nav-arrow" title="Direction to waypoint"><span style="display:inline-flex;transform:rotate(${Number(m.nav_angle).toFixed(1)}deg);">${SVG_ARROW}</span></span>`
     : SVG_PIN;
-  const navDistHtml = m.nav_dist ? `<span class="mc-nav-dist num">${esc(m.nav_dist)}</span>` : '';
+  const navDistHtml = m.nav_dist ? `<span class="mc-nav-dist num">${esc(convertUnitsText(m.nav_dist))}</span>` : '';
 
-  const subjSubHtml = m.subject_sub ? `<div class="mc-subj-sub">${esc(m.subject_sub)}</div>` : '';
-  const destSubHtml = m.dest_preview ? `<div class="mc-dest-sub">${SVG_FLAG}<span>${esc(m.dest_preview)}</span></div>` : '';
+  const subjSubHtml = m.subject_sub ? `<div class="mc-subj-sub no-i18n">${esc(m.subject_sub)}</div>` : '';
+  const destSubHtml = m.dest_preview ? `<div class="mc-dest-sub no-i18n">${SVG_FLAG}<span>${esc(convertUnitsText(m.dest_preview))}</span></div>` : '';
   const streakTag = m.shift_streak_pct > 0 ? ` · +${m.shift_streak_pct}%` : '';
 
   // Clean Loading Bar ONLY (no % or seconds!)
@@ -731,7 +733,7 @@ function buildMissionCardHtml(m) {
     const hp = Math.max(0, Math.min(100, Number(m.hold_pct)));
     holdHtml = `
       <div class="mc-hold-row">
-        <div class="mc-hold-hdr"><span>${esc(m.hold_label)}</span></div>
+        <div class="mc-hold-hdr"><span>${esc(tr(m.hold_label))}</span></div>
         <div class="mc-bar-track"><div class="mc-bar-fill" style="width:${hp.toFixed(1)}%;background:#4ADE80;"></div></div>
       </div>`;
   }
@@ -753,7 +755,7 @@ function buildMissionCardHtml(m) {
       ? `<div class="mc-dist-marker" style="left:${distPct.toFixed(1)}%;background:${mCol};color:${mCol};"></div>`
       : '';
     const distHdrHtml = m.dist_label
-      ? `<span class="mc-bar-ico" style="color:${hasPace ? mCol : '#C5CCD8'};">${SVG_PIN}<span>${esc(m.dist_label)}</span></span>`
+      ? `<span class="mc-bar-ico" style="color:${hasPace ? mCol : '#C5CCD8'};">${SVG_PIN}<span>${esc(tr(m.dist_label))}</span></span>`
       : '';
 
     let condHtml = '';
@@ -768,7 +770,7 @@ function buildMissionCardHtml(m) {
       const valTxt = (m.cond_label === 'CAR') ? `${cp}%` : `${cp}%`;
       condHtml = `
         <div class="mc-bar-row">
-          <div class="mc-bar-hdr"><span class="mc-bar-ico" title="${m.cond_label}">${cIco}<span>${m.cond_label}</span>${regTag}</span><span style="color:${cCol};">${valTxt}</span></div>
+          <div class="mc-bar-hdr"><span class="mc-bar-ico" title="${tr(m.cond_label)}">${cIco}<span>${tr(m.cond_label)}</span>${regTag}</span><span style="color:${cCol};">${valTxt}</span></div>
           <div class="mc-bar-track"><div class="mc-bar-fill" style="width:${cp}%;background:${cCol};"></div></div>
         </div>`;
     }
@@ -801,14 +803,14 @@ function buildMissionCardHtml(m) {
   const mcTagsHtml = renderTagPills((m.tags && m.tags.length) ? m.tags : (m.tier ? [m.tier + streakTag] : []));
   return `
     <div class="mc-top">
-      <span class="mc-cat">${catIcon}<span>${esc(m.title)}</span></span>
+      <span class="mc-cat">${catIcon}<span>${esc(tr(m.title))}</span></span>
       ${streakTag ? `<span class="mc-tier">${esc(streakTag.trim())}</span>` : ''}
     </div>
     ${mcTagsHtml}
-    <div class="mc-subj">${esc(m.subject)}</div>
+    <div class="mc-subj no-i18n">${esc(m.subject)}</div>
     ${subjSubHtml}
     <div class="mc-nav-row">
-      <span class="mc-nav-left">${arrowHtml}<span>${esc(m.route)}</span></span>
+      <span class="mc-nav-left">${arrowHtml}<span class="no-i18n">${esc(tr(m.route))}</span></span>
       ${navDistHtml}
     </div>
     ${destSubHtml}
@@ -860,7 +862,13 @@ function showNotifications(msg, kind) {
 function setHtmlCached(id, html) {
   if (CACHE[id] !== html) {
     CACHE[id] = html;
-    document.getElementById(id).innerHTML = html;
+    const el = document.getElementById(id);
+    if (el) {
+      el.innerHTML = html;
+      if (typeof applyI18nToContainer === 'function' && (window.UI_LANG !== 'en' || window.UI_UNIT !== 'km')) {
+        applyI18nToContainer(el);
+      }
+    }
   }
 }
 
@@ -1040,11 +1048,11 @@ function renderActiveApp(s) {
           if (sh.pending_offer) {
             const po = sh.pending_offer;
             const poTags = renderTagPills((po.tags && po.tags.length) ? po.tags : (po.tier ? [po.tier] : []));
-            const pkTxt = (po.pickup_km && Number(po.pickup_km) > 0) ? `Pickup ${Number(po.pickup_km).toFixed(1)} km · ` : '';
+            const pkTxt = (po.pickup_km && Number(po.pickup_km) > 0) ? `${tr('Pickup')} ${fmtDist(po.pickup_km, 1)} · ` : '';
             bodyHtml = `
               ${poTags}
-              <div class="offer-item-line">${esc(po.title)} · <span class="num" style="color:#4ADE80;">${Math.round(po.payout).toLocaleString()} €</span></div>
-              <div class="offer-route-line">${pkTxt}${esc(po.route)}${po.dist_km ? ` (${po.dist_km} km)` : ''}</div>`;
+              <div class="offer-item-line no-i18n">${esc(po.title)} · <span class="num" style="color:#4ADE80;">${Math.round(po.payout).toLocaleString()} €</span></div>
+              <div class="offer-route-line no-i18n">${esc(pkTxt)}${esc(po.route)}${po.dist_km ? ` (${fmtDist(po.dist_km, 1)})` : ''}</div>`;
             btnsHtml = `
               <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
               <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>
@@ -1454,7 +1462,7 @@ function renderActiveApp(s) {
     setHtmlCached('tbody-dealer', filteredCars.map(c => {
       const cShort = CARGO_SHORT[(c.cargo || 'none').toLowerCase()] || '-';
       return `<tr class="${SEL.dealer === c.id ? 'selected' : ''}" onclick="SEL.dealer='${c.id}';VAR_IDX=0;TRIM_IDX=0;renderActiveApp(STATE)">
-        <td>${c.name}</td><td class="num td-nowrap">${c.price.toLocaleString()} €</td><td class="num td-nowrap" style="color:var(--gold);">${c.rent}€</td><td class="td-center td-nowrap">${cShort}</td><td class="num td-center td-nowrap">${c.seats}</td>
+        <td class="no-i18n">${c.name}</td><td class="num td-nowrap">${c.price.toLocaleString()} €</td><td class="num td-nowrap" style="color:var(--gold);">${c.rent}€</td><td class="td-center td-nowrap">${cShort}</td><td class="num td-center td-nowrap">${c.seats}</td>
       </tr>`;
     }).join(''));
     const selDeal = s.dealer_cars.find(c => c.id === SEL.dealer);
@@ -1472,7 +1480,7 @@ function renderActiveApp(s) {
         setHtmlCached('variant-bar',
           `<span class="variant-lbl">VARIANT:</span>` +
           selDeal.variants.map(v =>
-            `<button class="variant-btn ${VAR_IDX === v.idx ? 'active' : ''}" onclick="VAR_IDX=${v.idx};TRIM_IDX=0;renderActiveApp(STATE)">${v.name}</button>`
+            `<button class="variant-btn no-i18n ${VAR_IDX === v.idx ? 'active' : ''}" onclick="VAR_IDX=${v.idx};TRIM_IDX=0;renderActiveApp(STATE)">${v.name}</button>`
           ).join('')
         );
       }
@@ -1483,7 +1491,7 @@ function renderActiveApp(s) {
         setHtmlCached('trim-cards', curTrims.map(t => {
           const tsLbl = `${t.seats} ${t.seats === 1 ? 'seat' : 'seats'}`;
           return `<button class="trim-card ${TRIM_IDX === t.idx ? 'active' : ''}" onclick="TRIM_IDX=${t.idx};renderActiveApp(STATE)" title="${curVar.name} / ${t.name} — Cash: ${t.price.toLocaleString()} EUR | Finance 25%: ${Math.round(t.price*0.25).toLocaleString()} EUR">
-            <span class="trim-card-name">${t.name}</span>
+            <span class="trim-card-name no-i18n">${t.name}</span>
             <span class="trim-card-meta"><span>${t.price.toLocaleString()} €</span><span style="color:var(--cyan);">${tsLbl}</span></span>
           </button>`;
         }).join(''));
@@ -1514,7 +1522,7 @@ function renderActiveApp(s) {
         const isAct = (oc.state === 'ACT');
         const rowCls = (SEL.owned === oc.uid ? 'selected' : '') + (isAct ? ' active-car' : '');
         return `<tr class="${rowCls.trim()}" onclick="SEL.owned='${oc.uid}';renderActiveApp(STATE)">
-          <td>${esc(oc.name)}</td><td class="num td-nowrap">${oc.odometer_km}k</td><td class="num td-nowrap" style="color:${oilCol};">${Math.round(oil)}%</td><td class="num td-nowrap" style="color:${dmgCol};">${oc.damage_pct}%</td>
+          <td class="no-i18n">${esc(oc.name)}</td><td class="num td-nowrap">${fmtDist(oc.odometer_km, 0)}</td><td class="num td-nowrap" style="color:${oilCol};">${Math.round(oil)}%</td><td class="num td-nowrap" style="color:${dmgCol};">${oc.damage_pct}%</td>
         </tr>`;
       }).join(''));
       const srvBtn = document.getElementById('btn-service-car');
@@ -1528,8 +1536,8 @@ function renderActiveApp(s) {
             : (selCar.trim_name || 'Standard'))
         : '';
       setHtmlCached('fleet-detail', selCar
-        ? `<div class="fleet-spec-name">${esc(selCar.name)}</div>
-           <div class="fleet-spec-trim">${esc(specBadge)}</div>
+        ? `<div class="fleet-spec-name no-i18n">${esc(selCar.name)}</div>
+           <div class="fleet-spec-trim no-i18n">${esc(specBadge)}</div>
            <div class="fleet-spec-row num">
              <span class="fleet-spec-pair"><span>Paint:</span><strong>${esc(selCar.paint_color)}</strong></span>
              <span class="fleet-spec-pair"><span>Invested:</span><strong style="color:var(--amber);">${(selCar.workshop_spend || 0).toLocaleString()} €</strong></span>
@@ -1542,7 +1550,7 @@ function renderActiveApp(s) {
       const gRows = sortList(s.garages, 'garages');
       setHtmlCached('tbody-garages', gRows.map(g =>
         `<tr class="${SEL.garage === g.id ? 'selected' : ''}" onclick="SEL.garage='${g.id}';renderActiveApp(STATE)">
-          <td>${g.name}</td><td>${g.slots}</td><td>${Math.round(g.price/1000)}k</td><td>${g.state}</td>
+          <td class="no-i18n">${g.name}</td><td>${g.slots}</td><td>${Math.round(g.price/1000)}k</td><td>${g.state}</td>
         </tr>`
       ).join(''));
     } else if (GARAGE_TAB === 'collection') {
@@ -1572,7 +1580,7 @@ function renderActiveApp(s) {
             <span class="coll-badges">${bOwn}${bDrv}</span>
           </div>
           <div class="coll-meta num">
-            <span>KM: <strong>${c.km.toFixed(1)}</strong></span>
+            <span>${window.UI_UNIT === 'mi' ? 'MI' : 'KM'}: <strong>${(window.UI_UNIT === 'mi' ? c.km * KM_TO_MI : c.km).toFixed(1)}</strong></span>
             <span>BTG: <strong>${c.best_btg}</strong></span>
             <span>TA: <strong>${c.ta_medals}</strong></span>
             <span>Races: <strong>${c.races}</strong></span>
@@ -1619,8 +1627,8 @@ function renderActiveApp(s) {
         if (c.track_exempt) {
           return `<div class="ins-car-card track_exempt">
             <div class="ins-car-top">
-              <span class="ins-car-name">${esc(c.name)}${actTag}</span>
-              <span class="ins-badge track_exempt">Track Exempt</span>
+              <span class="ins-car-name no-i18n">${esc(c.name)}${actTag}</span>
+              <span class="ins-badge track_exempt">${esc(tr('Track Exempt'))}</span>
             </div>
             <div class="ins-renew-row"><span>Track-only race car — no road insurance needed (Sponsors cover track repairs).</span></div>
           </div>`;
@@ -1631,34 +1639,35 @@ function renderActiveApp(s) {
         const barCol = usedPct >= 90 ? 'var(--red)' : (usedPct >= 75 ? 'var(--gold)' : '#F4F5F7');
         const kmHtml = c.active
           ? `<div class="ins-renew-row num">
-               <span>Driven: <strong style="color:${barCol};">${usedKm.toFixed(0)} / ${Math.round(c.total_km)} km</strong></span>
-               <span style="color:var(--dim);">${remKm.toFixed(0)} km left</span>
+               <span>Driven: <strong style="color:${barCol};">${fmtDist(usedKm, 0)} / ${fmtDist(c.total_km, 0)}</strong></span>
+               <span style="color:var(--dim);">${fmtDist(remKm, 0)} left</span>
              </div>
              <div class="progress-wrap"><div class="progress-fill" style="width:${usedPct.toFixed(1)}%;background:${barCol};"></div></div>`
           : `<div class="ins-renew-row">
-               <span style="color:#FCA5A5;font-weight:600;">Uninsured — Buy Liability or Full Cover for road jobs</span>
+               <span style="color:#FCA5A5;font-weight:600;">${esc(tr('Expired'))} — ${esc(tr('Liability'))} / ${esc(tr('Full Cover'))}</span>
              </div>`;
         let btnsHtml = '';
+        const termTxt = fmtDist(c.total_km || 300, 0);
         if (!c.active) {
           btnsHtml = `<div class="ins-car-btns">
-            <button class="cyan xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'liability').then(refreshState)">Liability · ${c.liab_price}€</button>
-            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">Full Cover · ${c.vk_price}€</button>
+            <button class="cyan xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'liability').then(refreshState)">${esc(tr('Liability'))} · ${c.liab_price}€</button>
+            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">${esc(tr('Full Cover'))} · ${c.vk_price}€</button>
           </div>`;
         } else if (c.tier === 'liability') {
           const upgCost = c.upg_vk_price ?? c.vk_price;
           btnsHtml = `<div class="ins-car-btns">
-            <button class="cyan xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'liability').then(refreshState)">+300 km · ${c.liab_price}€</button>
-            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">Upgrade Full · +${upgCost}€</button>
+            <button class="cyan xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'liability').then(refreshState)">+${termTxt} · ${c.liab_price}€</button>
+            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">${esc(tr('Full Cover'))} · +${upgCost}€</button>
           </div>`;
         } else {
           btnsHtml = `<div class="ins-car-btns single">
-            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">+300 km Full Cover · ${c.vk_price}€</button>
+            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">+${termTxt} ${esc(tr('Full Cover'))} · ${c.vk_price}€</button>
           </div>`;
         }
-        const badgeLbl = c.active ? (c.short_label || c.label) : 'Uninsured';
+        const badgeLbl = c.active ? tr(c.short_label || c.label) : tr('Expired');
         return `<div class="ins-car-card ${c.tier}">
           <div class="ins-car-top">
-            <span class="ins-car-name">${esc(c.name)}${actTag}</span>
+            <span class="ins-car-name no-i18n">${esc(c.name)}${actTag}</span>
             <span class="ins-badge ${c.tier}">${esc(badgeLbl)}</span>
           </div>
           ${kmHtml}
@@ -1705,7 +1714,7 @@ function renderActiveApp(s) {
             <span class="ms-badge pending">ACTIVE · ${actSp.archetype_label}</span>
             <span class="num" style="font-size:11px;color:var(--green);font-weight:600;">+${(actSp.completion_bonus || 0).toLocaleString()} € Bonus</span>
           </div>
-          <div class="ms-title">${actSp.name}</div>
+          <div class="ms-title no-i18n">${actSp.name}</div>
           <div class="sp-chips">${chipsHtml}</div>
           <div class="sp-clause">Clause: ${actSp.clause_label}</div>
           <div class="sp-foot">
@@ -1727,7 +1736,7 @@ function renderActiveApp(s) {
             <span class="ms-badge">${sp.archetype_label}</span>
             <span class="num" style="font-size:11px;color:var(--gold);font-weight:600;">${sp.duration} Events · +${(sp.completion_bonus || 0).toLocaleString()} €</span>
           </div>
-          <div class="ms-title">${sp.name}</div>
+          <div class="ms-title no-i18n">${sp.name}</div>
           <div class="ms-sub">${sp.pitch}</div>
           <div class="sp-chips">${chipsHtml}</div>
           <div class="sp-clause">Clause: ${sp.clause_label}</div>
@@ -1902,7 +1911,7 @@ function renderActiveApp(s) {
     const poiRows = sortList(filteredPois, 'pois');
     setHtmlCached('tbody-pois', poiRows.map(p =>
       `<tr>
-        <td>${p.visited ? '<span style="color:#4ADE80;margin-right:4px;">✓</span>' : ''}${p.name}</td><td>${p.type}</td><td style="color:var(--dim);">${p.town || '—'}</td><td class="num td-nowrap" style="color:var(--cyan);">${p.from_me}k</td>
+        <td class="no-i18n">${p.visited ? '<span style="color:#4ADE80;margin-right:4px;">✓</span>' : ''}${p.name}</td><td>${esc(tr(p.type))}</td><td class="no-i18n" style="color:var(--dim);">${p.town || '—'}</td><td class="num td-nowrap" style="color:var(--cyan);">${fmtDist(p.from_me, 1)}</td>
       </tr>`
     ).join(''));
     return;
@@ -1933,6 +1942,16 @@ function renderActiveApp(s) {
     [85, 100, 115, 130].forEach(v => {
       const b = document.getElementById('btn-scale-' + v);
       if (b) b.classList.toggle('active', v === curScale);
+    });
+    const curUnit = (s.distance_unit || 'km').toLowerCase();
+    ['km', 'mi'].forEach(u => {
+      const b = document.getElementById('btn-unit-' + u);
+      if (b) b.classList.toggle('active', u === curUnit);
+    });
+    const curLang = (s.language || 'en').toLowerCase();
+    ['en', 'de', 'fr', 'es', 'it'].forEach(lg => {
+      const b = document.getElementById('btn-lang-' + lg);
+      if (b) b.classList.toggle('active', lg === curLang);
     });
     const tutChk = document.getElementById('chk-tutorials');
     if (tutChk) tutChk.checked = (s.show_tutorials !== false);
@@ -1993,6 +2012,9 @@ function renderState(s) {
   STATE = s;
   setCompactMode(IS_PILLS);
   applyTextScale(s.text_scale || 100);
+  if (typeof setLanguageAndUnit === 'function') {
+    setLanguageAndUnit(s.language || 'en', s.distance_unit || 'km');
+  }
 
   if (IS_POPUP) {
     renderParkPopups(s.is_awake ? s.park_prompt : null);
@@ -2015,12 +2037,13 @@ function renderState(s) {
         return;
       }
       signEl.style.display = 'flex';
+      const dispLim = fmtLimit(sl.limit);
       let cls = 'speed-sign-wrap';
-      if (sl.limit < 100) cls += ' d2';
+      if (dispLim < 100) cls += ' d2';
       // Flash GREEN when speed limit increases, YELLOW when speed limit decreases; solid red when speeding!
       if (sl.changed) cls += (sl.change_dir === 'up' ? ' changed-up' : ' changed-down');
       else if (sl.speeding) cls += ' speeding';
-      txtEl.textContent = String(sl.limit);
+      txtEl.textContent = String(dispLim);
       signEl.className = cls;
     }
     return;
@@ -2034,13 +2057,49 @@ function renderState(s) {
     const cf = document.getElementById('center-flash');
     const rh = document.getElementById('radar-hud');
     const rrEl = document.getElementById('radar-result');
+    const gfEl = document.getElementById('gforce-hud');
     const fa = s.flash_alert;
     const ra = s.radar_alert;
     const rr = s.radar_result;
+    const gf = s.gforce_hud;
     const hasFlash = Boolean(fa && fa.icon);
     const hasRes = Boolean(rr && rr.ts);
     const hasRadar = Boolean(!hasRes && ra && ra.dist_m !== undefined);
-    if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(hasFlash || hasRadar || hasRes);
+    const hasGforce = Boolean(gf && gf.visible);
+    if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(hasFlash || hasRadar || hasRes || hasGforce);
+
+    if (gfEl) {
+      if (hasGforce) {
+        const thr = Math.max(0.1, Number(gf.threshold_g || 0.6));
+        const lat = Number(gf.lat_g || 0);
+        const lon = Number(gf.lon_g || 0);
+        const peak = Number(gf.peak_g || Math.max(Math.abs(lat), Math.abs(lon)));
+        // 1 G = 25 SVG units, 2 G = 50 SVG units, clamp vector inside 52 units
+        let gx = lat * 25;
+        let gy = -lon * 25;
+        const mag = Math.hypot(gx, gy);
+        if (mag > 52) { gx = (gx / mag) * 52; gy = (gy / mag) * 52; }
+        const cx = (60 + gx).toFixed(1);
+        const cy = (60 + gy).toFixed(1);
+        const thrR = Math.max(5, Math.min(50, thr * 25)).toFixed(1);
+        const thrEl = document.getElementById('gf-thr-ring');
+        const dotEl = document.getElementById('gf-dot');
+        const vecEl = document.getElementById('gf-vec');
+        if (thrEl) thrEl.setAttribute('r', thrR);
+        if (dotEl) { dotEl.setAttribute('cx', cx); dotEl.setAttribute('cy', cy); }
+        if (vecEl) { vecEl.setAttribute('x2', cx); vecEl.setAttribute('y2', cy); }
+        let gCls = 'gforce-hud show';
+        if (gf.mode === 'target') {
+          gCls += ' target' + (peak >= thr ? ' hit' : '');
+        } else {
+          if (peak > thr) gCls += ' over';
+          else if (peak >= thr - 0.06) gCls += ' warn';
+        }
+        if (gfEl.className !== gCls) gfEl.className = gCls;
+      } else if (gfEl.classList.contains('show')) {
+        gfEl.className = 'gforce-hud';
+      }
+    }
 
     // Master lockstep blink clock for all lit radar LEDs (zero phase drift across distance levels!)
     if (!window._radarBlinkTimer) {
@@ -2063,7 +2122,7 @@ function renderState(s) {
         const cls = `radar-hud show lvl-${lvl}` + (ra.speeding ? ' over' : '') + dimCls;
         if (rh.className !== cls) rh.className = cls;
         const limEl = document.getElementById('radar-lim');
-        if (limEl) limEl.textContent = String(ra.limit || 50);
+        if (limEl) limEl.textContent = String(fmtLimit(ra.limit || 50));
         const arrEl = document.getElementById('radar-arrow');
         if (arrEl) {
           const deg = Math.max(-75, Math.min(75, Number(ra.rel_deg || 0)));
@@ -2334,8 +2393,8 @@ function renderState(s) {
       const SVG_PIN_G = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
       gpsEl.style.display = 'flex';
       setHtmlCached('hud-gps-card', `
-        <span class="gps-hud-main">${SVG_PIN_G}<span class="gps-hud-name">${gNav.name}</span></span>
-        <span class="gps-hud-dist num">${gNav.dist_label || ''}</span>
+        <span class="gps-hud-main">${SVG_PIN_G}<span class="gps-hud-name no-i18n">${gNav.name}</span></span>
+        <span class="gps-hud-dist num">${convertUnitsText(gNav.dist_label || '')}</span>
       `);
     } else if (gpsEl) {
       gpsEl.style.display = 'none';
@@ -2367,7 +2426,7 @@ function renderState(s) {
   }
   const shmEl = document.getElementById('lbl-shm');
   shmEl.className = (s.is_awake && s.shm_connected) ? "shm-pill live" : "shm-pill";
-  document.getElementById('shm-txt').textContent = s.status_label || (s.is_awake ? "AWAKE" : "DREAMING");
+  document.getElementById('shm-txt').textContent = tr(s.status_label || (s.is_awake ? "AWAKE" : "DREAMING"));
 
   // Dreaming / WAKE UP 3-slot overlay
   const dreamEl = document.getElementById('dream-overlay');
@@ -2443,18 +2502,18 @@ function renderState(s) {
       : (vi.has_car ? '#fff' : 'var(--dim)');
   }
   const cCargo = document.getElementById('v-car-cargo');
-  if (cCargo) cCargo.textContent = `Cargo: ${vi.cargo}`;
+  if (cCargo) cCargo.textContent = `${tr('Cargo')}: ${tr(vi.cargo)}`;
   const cSeats = document.getElementById('v-car-seats');
-  if (cSeats) cSeats.textContent = `${vi.seats} ${vi.seats === 1 ? 'seat' : 'seats'}`;
+  if (cSeats) cSeats.textContent = `${vi.seats} ${tr(vi.seats === 1 ? 'seat' : 'seats')}`;
   const cDmg = document.getElementById('v-car-dmg');
   if (cDmg) {
     const dVal = Math.round(vi.dmg_pct || 0);
-    cDmg.textContent = `Damage: ${dVal}%`;
+    cDmg.textContent = `${tr('Damage')}: ${dVal}%`;
     cDmg.className = 'car-footer-dmg' + (dVal >= 25 ? ' crit' : (dVal > 0 ? ' warn' : ''));
   }
   const pBtn = document.getElementById('btn-pills-toggle');
   if (pBtn) {
-    pBtn.textContent = s.pills_visible ? "HUD" : "HUD Off";
+    pBtn.textContent = tr(s.pills_visible ? "HUD" : "HUD Off");
     pBtn.className = s.pills_visible ? "xs top-hud-btn" : "amber xs top-hud-btn";
   }
 
@@ -2497,8 +2556,9 @@ if (IS_PILLS) {
   }
 }
 
+setCompactMode(IS_PILLS);
 window.addEventListener('pywebviewready', () => {
   setCompactMode(IS_PILLS);
   refreshState();
-  setInterval(refreshState, IS_ALERT ? 250 : (IS_SIGN ? 450 : 600));
+  setInterval(refreshState, IS_ALERT ? 110 : (IS_SIGN ? 450 : 600));
 });

@@ -100,6 +100,8 @@ except Exception:
     pass
 
 CAR_BY_ID = {c["id"]: c for c in CAR_CATALOG}
+import copy as _copy
+DEFAULT_CAR_CATALOG = _copy.deepcopy(CAR_CATALOG)
 
 TRIM_LEVELS = [
     {"idx": 0, "default_name": "Standard Factory Spec", "mult": 1.00, "seat_mod": 0, "tire": "eco"},
@@ -514,3 +516,83 @@ ACHIEVEMENTS_CATALOG = [
     {"id": "ach_supercar",      "cat": "Fleet",      "name": "Dream Machine",      "desc": "Own a vehicle worth 200,000 EUR or more.",          "reward": 2500, "xp": 300},
     {"id": "ach_garages_3",     "cat": "Fleet",      "name": "Eifel Real Estate",  "desc": "Own 3 or more official Eifel garages.",             "reward": 2000, "xp": 250},
 ]
+
+DEFAULT_SPONSOR_CATALOG = _copy.deepcopy(SPONSOR_CATALOG)
+DEFAULT_LICENSE_CATALOG = _copy.deepcopy(LICENSE_CATALOG)
+DEFAULT_ACHIEVEMENTS_CATALOG = _copy.deepcopy(ACHIEVEMENTS_CATALOG)
+DEFAULT_JOB_RATES = {
+    "taxi":          [45.0,  28.0],
+    "vip_taxi":      [90.0,  52.0],
+    "freight_1":     [40.0,  26.0],
+    "freight_2":     [65.0,  38.0],
+    "freight_3":     [110.0, 58.0],
+    "car_delivery":  [75.0,  36.0],
+    "tf_taxi":       [140.0, 48.0],
+    "tf_client_car": [160.0, 52.0],
+}
+JOB_RATES_LIVE = {k: tuple(v) for k, v in DEFAULT_JOB_RATES.items()}
+
+
+def reload_catalog_overrides():
+    """Reloads cars, sponsors, licenses, achievements, and job rates in-place from Admin JSON overrides."""
+    import json as _j, os as _o
+    from paths import bundle_path as _bp
+    # 1. Cars override
+    fresh_cars = _copy.deepcopy(DEFAULT_CAR_CATALOG)
+    try:
+        p = _bp("eifel_cars_override.json")
+        if _o.path.exists(p):
+            with open(p, "r", encoding="utf-8") as f:
+                ovr = _j.load(f)
+            if isinstance(ovr, dict):
+                for c in fresh_cars:
+                    if c["id"] in ovr and isinstance(ovr[c["id"]], dict):
+                        c.update(ovr[c["id"]])
+    except Exception:
+        pass
+    CAR_CATALOG[:] = fresh_cars
+    CAR_BY_ID.clear()
+    CAR_BY_ID.update({c["id"]: c for c in CAR_CATALOG})
+
+    # 2. Sponsors override
+    fresh_sp = _copy.deepcopy(DEFAULT_SPONSOR_CATALOG)
+    try:
+        p = _bp("eifel_sponsors.json")
+        if _o.path.exists(p):
+            with open(p, "r", encoding="utf-8") as f:
+                sp_in = _j.load(f)
+            if isinstance(sp_in, list) and len(sp_in) > 0:
+                fresh_sp = sp_in
+    except Exception:
+        pass
+    SPONSOR_CATALOG[:] = fresh_sp
+    SPONSOR_BY_ID.clear()
+    SPONSOR_BY_ID.update({sp["id"]: sp for sp in SPONSOR_CATALOG if isinstance(sp, dict) and sp.get("id")})
+
+    # 3. Progression override (licenses, achievements, job_rates)
+    fresh_lic = _copy.deepcopy(DEFAULT_LICENSE_CATALOG)
+    fresh_ach = _copy.deepcopy(DEFAULT_ACHIEVEMENTS_CATALOG)
+    fresh_jr = {k: tuple(v) for k, v in DEFAULT_JOB_RATES.items()}
+    try:
+        p = _bp("eifel_progression.json")
+        if _o.path.exists(p):
+            with open(p, "r", encoding="utf-8") as f:
+                prog = _j.load(f)
+            if isinstance(prog, dict):
+                if isinstance(prog.get("licenses"), list) and prog["licenses"]:
+                    fresh_lic = prog["licenses"]
+                if isinstance(prog.get("achievements"), list) and prog["achievements"]:
+                    fresh_ach = prog["achievements"]
+                if isinstance(prog.get("job_rates"), dict):
+                    for k, v in prog["job_rates"].items():
+                        if k in fresh_jr and isinstance(v, (list, tuple)) and len(v) == 2:
+                            fresh_jr[k] = (float(v[0]), float(v[1]))
+    except Exception:
+        pass
+    LICENSE_CATALOG[:] = fresh_lic
+    ACHIEVEMENTS_CATALOG[:] = fresh_ach
+    JOB_RATES_LIVE.clear()
+    JOB_RATES_LIVE.update(fresh_jr)
+
+
+reload_catalog_overrides()

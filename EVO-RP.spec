@@ -15,6 +15,7 @@ ROOT = os.path.abspath(SPECPATH)
 datas = [
     (os.path.join(ROOT, "ui.html"), "."),
     (os.path.join(ROOT, "styles.css"), "."),
+    (os.path.join(ROOT, "i18n.js"), "."),
     (os.path.join(ROOT, "app.js"), "."),
     (os.path.join(ROOT, "evo_rp.ico"), "."),
     (os.path.join(ROOT, "eifel_locations.json"), "."),
@@ -26,8 +27,9 @@ datas = [
     (os.path.join(ROOT, "launch_with_game.vbs"), "."),
     (os.path.join(ROOT, "fonts"), "fonts"),
 ]
-if os.path.exists(os.path.join(ROOT, "eifel_cars_override.json")):
-    datas.append((os.path.join(ROOT, "eifel_cars_override.json"), "."))
+for _opt_f in ("eifel_cars_override.json", "eifel_sponsors.json", "eifel_progression.json"):
+    if os.path.exists(os.path.join(ROOT, _opt_f)):
+        datas.append((os.path.join(ROOT, _opt_f), "."))
 binaries = []
 hiddenimports = [
     "webview",

@@ -249,7 +249,7 @@ def _copy_to_clipboard_win32(text: str) -> bool:
         return False
 
 
-def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = False, keep_hidden: bool = False, alpha: int = 255, show_in_taskbar: bool = False, rounded: bool = False) -> int:
+def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = False, keep_hidden: bool = False, alpha: int = 255, show_in_taskbar: bool = False, rounded: bool = False, allow_taskbar_toggle: bool = False) -> int:
     """Applies Win32 topmost, chroma-key/alpha translucency, corner rounding, and taskbar/Alt+Tab visibility. Returns the live HWND."""
     result_hwnd = [int(hwnd or 0)]
 
@@ -310,9 +310,11 @@ def apply_window_style(window, hwnd: int, compact: bool, interactive: bool = Fal
             form = window.native
             def _update_form():
                 key = Color.FromArgb(1, 2, 3)  # #010203 -> COLORREF 0x00030201
-                # Only flip ShowInTaskbar when it actually differs (avoids needless WinForms HWND recreation!)
+                # Only flip ShowInTaskbar on the Phone window — flipping it on hidden HUD/popup forms
+                # destroys & recreates WinForms' HWND mid-WebView2 init, leaving WebView2 blank/black!
+                # Win32 WS_EX_TOOLWINDOW already keeps all HUD/popup windows out of Taskbar & Alt+Tab cleanly.
                 want_tb = bool(show_in_taskbar)
-                if getattr(form, "ShowInTaskbar", True) != want_tb:
+                if allow_taskbar_toggle and getattr(form, "ShowInTaskbar", True) != want_tb:
                     form.ShowInTaskbar = want_tb
                 if rounded or want_tb:
                     _set_window_app_icon(form.Handle.ToInt32(), form)
@@ -477,7 +479,7 @@ class OverlayBridge:
         if self._alert_win and self._alert_hwnd:
             sw, sh = get_logical_screen_size(self._alert_hwnd)
             ax = max(8, int((sw - 320) // 2))
-            ay = max(36, min(sh - 230, int(sh * 0.14) + safe_y // 2))
+            ay = max(24, min(sh - 340, int(sh * 0.08) + safe_y // 2))
             self._alert_win.move(ax, ay)
         self._ensure_phone_on_top()
 
@@ -506,10 +508,14 @@ class OverlayBridge:
             self._pills_hwnd = user32.FindWindowW(None, PILLS_TITLE)
         if popup_win is not None:
             try:
+                popup_win.events.loaded.wait(timeout=3.5)
+            except Exception:
+                pass
+            try:
                 self._popup_hwnd = popup_win.native.Handle.ToInt32()
             except Exception:
                 self._popup_hwnd = user32.FindWindowW(None, POPUP_TITLE)
-            self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, False, keep_hidden=True, alpha=POPUP_ALPHA)
+            self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, True, interactive=True, keep_hidden=True, alpha=POPUP_ALPHA)
             if self._popup_hwnd:
                 user32.ShowWindow(self._popup_hwnd, SW_HIDE)
             self._popup_visible = False
@@ -537,7 +543,7 @@ class OverlayBridge:
             pass
         try:
             show_tb = bool(self._eco.config.get("show_taskbar_icon", False))
-            self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=show_tb, rounded=True)
+            self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=show_tb, rounded=True, allow_taskbar_toggle=True)
             _set_window_app_icon(self._hwnd)
             self._compact_interactive = False
             keep_pills_hidden = not getattr(self._eco, "is_awake", False)
@@ -555,7 +561,7 @@ class OverlayBridge:
             try:
                 tb_now = bool(self._eco.config.get("show_taskbar_icon", False))
                 awake_now = bool(getattr(self._eco, "is_awake", False))
-                self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=not self._phone_visible, alpha=PHONE_ALPHA, show_in_taskbar=tb_now, rounded=True)
+                self._hwnd = apply_window_style(self._window, self._hwnd, False, keep_hidden=not self._phone_visible, alpha=PHONE_ALPHA, show_in_taskbar=tb_now, rounded=True, allow_taskbar_toggle=True)
                 _set_window_app_icon(self._hwnd)
                 self._pills_hwnd = apply_window_style(self._pills_win, self._pills_hwnd, True, interactive=False, keep_hidden=not (self._visible and self._pills_visible and awake_now), alpha=HUD_ALPHA)
                 if self._sign_win:
@@ -563,7 +569,7 @@ class OverlayBridge:
                 if self._alert_win:
                     self._alert_hwnd = apply_window_style(self._alert_win, self._alert_hwnd, True, interactive=False, keep_hidden=not self._alert_shown)
                 if self._popup_win:
-                    self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, False, keep_hidden=not self._popup_visible, alpha=POPUP_ALPHA)
+                    self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, True, interactive=True, keep_hidden=not self._popup_visible, alpha=POPUP_ALPHA)
                 self._ensure_phone_on_top()
             except Exception:
                 pass
@@ -669,13 +675,17 @@ class OverlayBridge:
                 pass
         self._popup_visible = False
         self._last_popup_sig = ""
+        self._popup_ack_sig = ""
+        self._popup_push_count = 0
 
-    def fit_popup_size(self, w: int, h: int, show: bool = True):
+    def fit_popup_size(self, w: int, h: int, show: bool = True, from_js: bool = True):
         if not self._popup_win or not self._popup_hwnd:
             return
         if not show or not self._visible or not self._pills_visible or not getattr(self._eco, "is_awake", False):
             self._hide_popup()
             return
+        if from_js:
+            self._popup_ack_sig = getattr(self, "_last_popup_sig", "")
         # Always query DPI from an on-screen HWND (pills/phone) — never off-screen (-2400,-2400) _popup_hwnd!
         sw, sh = get_logical_screen_size(self._pills_hwnd or self._hwnd)
         desired_w = max(240, min(sw - 24, int(math.ceil(w))))
@@ -704,7 +714,7 @@ class OverlayBridge:
         if not self._popup_visible:
             self._popup_visible = True
             try:
-                self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, False, keep_hidden=False, alpha=POPUP_ALPHA)
+                self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, True, interactive=True, keep_hidden=False, alpha=POPUP_ALPHA)
                 user32.ShowWindow(self._popup_hwnd, SW_SHOWNOACTIVATE)
                 user32.SetWindowPos(
                     self._popup_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
@@ -847,6 +857,20 @@ class OverlayBridge:
         self._last_pill_w = 0
         self._last_pill_h = 0
 
+    def set_distance_unit(self, unit: str):
+        u = "mi" if str(unit or "").lower() in ("mi", "miles", "mph") else "km"
+        self._eco.config["distance_unit"] = u
+        save_json(CONFIG_FILE, self._eco.config)
+        self._last_popup_sig = ""
+
+    def set_language(self, lang: str):
+        lg = str(lang or "en").lower()
+        if lg not in ("en", "de", "fr", "es", "it"):
+            lg = "en"
+        self._eco.config["language"] = lg
+        save_json(CONFIG_FILE, self._eco.config)
+        self._last_popup_sig = ""
+
     def set_show_taskbar_icon(self, val: bool):
         want = bool(val)
         self._eco.config["show_taskbar_icon"] = want
@@ -858,6 +882,7 @@ class OverlayBridge:
                 alpha=PHONE_ALPHA,
                 show_in_taskbar=want,
                 rounded=True,
+                allow_taskbar_toggle=True,
             )
             _set_window_app_icon(self._hwnd)
         self._eco.notify("Taskbar icon " + ("enabled." if want else "hidden (System Tray only)."), "info", False)
@@ -1242,12 +1267,17 @@ class OverlayBridge:
             # Show & push directly from Python so hidden WebView2 timer throttling can NEVER block HUD job cards/popups!
             now_w = time.time()
             pp_sig = f"{park_prompt.get('zone_id')}|{park_prompt.get('title')}|{park_prompt.get('route_line','')}|{len(park_prompt.get('lines') or [])}"
-            need_push = (not self._popup_visible) or (pp_sig != getattr(self, "_last_popup_sig", ""))
-            if need_push and (now_w - float(getattr(self, "_last_popup_wake_ts", 0.0)) >= 0.35):
-                self._last_popup_wake_ts = now_w
+            sig_changed = (pp_sig != getattr(self, "_last_popup_sig", ""))
+            if sig_changed:
                 self._last_popup_sig = pp_sig
+                self._popup_push_count = 0
+            unacked = (getattr(self, "_popup_ack_sig", "") != pp_sig and getattr(self, "_popup_push_count", 0) < 6)
+            need_push = (not self._popup_visible) or sig_changed or unacked
+            if need_push and (now_w - float(getattr(self, "_last_popup_wake_ts", 0.0)) >= 0.40):
+                self._last_popup_wake_ts = now_w
+                self._popup_push_count = getattr(self, "_popup_push_count", 0) + 1
                 if not self._popup_visible:
-                    self.fit_popup_size(self._last_popup_w or 360, self._last_popup_h or 124, True)
+                    self.fit_popup_size(self._last_popup_w or 360, self._last_popup_h or 124, True, from_js=False)
                 pw_ref = self._popup_win
                 pp_js = json.dumps(park_prompt, ensure_ascii=False)
                 threading.Thread(
@@ -2008,6 +2038,36 @@ class OverlayBridge:
                     "dist_label": dist_txt,
                 }
 
+        # Minimalistic Circular G-Force Meter (shown ONLY while actively carrying a G-force-impacted job!)
+        gforce_hud = None
+        if driving_ok and job and job.get("stage") == "dropoff":
+            is_unloading_g = bool(job.get("hold_kind") == "dropoff" and job.get("hold_start_ts"))
+            if not is_unloading_g:
+                jk = job.get("kind", "")
+                ju = job.get("urgency", "")
+                gf_mode = None
+                gf_thr = None
+                if jk == "taxi" and ju == "chauffeur":
+                    gf_mode, gf_thr = "limit", self._disp.get_smoothness_g_limit("chauffeur")
+                elif jk == "taxi" and ju == "regular":
+                    gf_mode, gf_thr = "limit", self._disp.get_smoothness_g_limit("regular")
+                elif jk == "freight" and ju == "fragile":
+                    gf_mode, gf_thr = "limit", self._disp.get_smoothness_g_limit("fragile")
+                elif jk in ("taxi", "tf_taxi", "tf_client_car") and ju == "daredevil":
+                    gf_mode, gf_thr = "target", self._disp.get_daredevil_g_target(jk in ("tf_taxi", "tf_client_car"))
+                if gf_mode and gf_thr:
+                    lat_g = float(tel.acc_g[0]) if tel.acc_g else 0.0
+                    lon_g = float(tel.acc_g[2]) if tel.acc_g else 0.0
+                    gforce_hud = {
+                        "visible": True,
+                        "lat_g": round(lat_g, 3),
+                        "lon_g": round(lon_g, 3),
+                        "peak_g": round(max(abs(lat_g), abs(lon_g)), 3),
+                        "mag_g": round(math.hypot(lat_g, lon_g), 3),
+                        "threshold_g": round(float(gf_thr), 2),
+                        "mode": gf_mode,
+                    }
+
         radar_res = None
         rr_raw = getattr(self._eco, "radar_result", None)
         if driving_ok and rr_raw and (time.time() - float(rr_raw.get("ts", 0.0)) < 2.5):
@@ -2124,6 +2184,8 @@ class OverlayBridge:
             "show_tutorials": bool(self._eco.config.get("show_tutorials", True)),
             "show_taskbar_icon": bool(self._eco.config.get("show_taskbar_icon", False)),
             "text_scale": int(self._eco.config.get("text_scale", 100)),
+            "distance_unit": str(self._eco.config.get("distance_unit", "km")),
+            "language": str(self._eco.config.get("language", "en")),
             "sign_right": int(self._eco.config.get("sign_right", 190)),
             "sign_bottom": int(self._eco.config.get("sign_bottom", 175)),
             "hud_safe_x": int(self._eco.config.get("hud_safe_x", 0)),
@@ -2164,6 +2226,7 @@ class OverlayBridge:
             "hud_gps": hud_gps,
             "radar_alert": radar_live,
             "radar_result": radar_res,
+            "gforce_hud": gforce_hud,
             "discovery": discovery_info,
             "motorsport": motorsport_info,
             "flash_alert": self._eco.flash_alert if (
@@ -2841,6 +2904,32 @@ class OverlayBridge:
         except Exception as exc:
             self._eco.notify(f"Could not open save folder: {exc}", "error")
 
+    def open_admin_panel(self):
+        """Launches the local Admin Control Panel silently (zero CMD window) and opens it in the browser."""
+        try:
+            import urllib.request, webbrowser
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:8765/api/health", timeout=0.4) as r:
+                    if r.status == 200:
+                        webbrowser.open("http://127.0.0.1:8765")
+                        return
+            except Exception:
+                pass
+            pyw_script = os.path.join(APP_DIR, "admin_panel.pyw")
+            if os.path.exists(pyw_script) and not getattr(sys, "frozen", False):
+                pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+                exe = pyw if os.path.exists(pyw) else sys.executable
+                subprocess.Popen(
+                    [exe, pyw_script],
+                    cwd=APP_DIR,
+                    creationflags=0x08000000 | 0x00000008,
+                    close_fds=True,
+                )
+            else:
+                self._eco.notify("Admin Panel is available in source workspace (admin_panel.pyw).", "info")
+        except Exception as exc:
+            self._eco.notify(f"Could not open Admin Panel: {exc}", "error")
+
     def set_ace_logs_dir(self, path_str: str):
         p = (path_str or "").strip().strip('"')
         self._eco.config["ace_logs_dir"] = p
@@ -2947,7 +3036,7 @@ class OverlayBridge:
             self._position_sign_and_alert()
             if self._window and self._phone_visible:
                 self._window.show()
-                self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)))
+                self._hwnd = apply_window_style(self._window, self._hwnd, False, alpha=PHONE_ALPHA, show_in_taskbar=bool(self._eco.config.get("show_taskbar_icon", False)), rounded=True, allow_taskbar_toggle=True)
 
     def _get_phys_xy(self) -> tuple[int, int]:
         if os.name == "nt" and self._hwnd:

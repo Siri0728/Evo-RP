@@ -28,7 +28,11 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from catalog_data import CAR_CATALOG, SPEED_CAMERA_SPOTS
+from catalog_data import (
+    CAR_CATALOG, DEFAULT_ACHIEVEMENTS_CATALOG, DEFAULT_JOB_RATES,
+    DEFAULT_LICENSE_CATALOG, DEFAULT_SPONSOR_CATALOG, SPEED_CAMERA_SPOTS,
+)
+from economy import DEFAULT_BALANCE as ECO_DEFAULT_BALANCE
 from eifel_world import EIFEL_TRANSFORM
 from paths import APP_VERSION
 
@@ -41,27 +45,11 @@ BALANCE_PATH = os.path.join(ROOT, "balance.json")
 CARS_OVR_PATH = os.path.join(ROOT, "eifel_cars_override.json")
 CAR_VAR_PATH = os.path.join(ROOT, "eifel_car_variants.json")
 RP_DATA_PATH = os.path.join(ROOT, "eifel_rp_data.json")
+SPONSORS_PATH = os.path.join(ROOT, "eifel_sponsors.json")
+PROGRESSION_PATH = os.path.join(ROOT, "eifel_progression.json")
 
-DEFAULT_BALANCE = {
-    "starting_balance": 18000.0,
-    "fuel_price_per_liter": 1.85,
-    "tow_fee": 200.0,
-    "emergency_sleep_tow_fee": 600.0,
-    "hunger_drain_per_min": 1.5,
-    "fatigue_drain_per_min": 0.5,
-    "test_drive_free_sec": 600.0,
-    "flashbacks_per_month": 4,
-    "comfort_drop_mult": 1.6,
-    "default_country_limit": 100,
-    "offroad_snap_max_m": 22.0,
-    "speed_limit_grace_sec": 2.5,
-    "speeding_tolerance_kmh": 5.0,
-    "radar_detect_m": 100.0,
-    "radar_trigger_m": 22.0,
-    "active_cameras_per_session": 2,
-    "camera_cooldown_sec": 45.0,
-    "use_road_graph_speed_limits": 0,
-}
+DEFAULT_BALANCE = dict(ECO_DEFAULT_BALANCE)
+_SERVER_REF = {"server": None}
 
 _WRITE_LOCK = threading.Lock()
 
@@ -136,6 +124,21 @@ def _load_bundle() -> dict:
     rp_data.setdefault("people_names", [])
     rp_data.setdefault("cargo_items", [])
 
+    sponsors_raw = _read_json(SPONSORS_PATH, None)
+    sponsors = sponsors_raw if isinstance(sponsors_raw, list) and sponsors_raw else [dict(s) for s in DEFAULT_SPONSOR_CATALOG]
+
+    default_progression = {
+        "licenses": [dict(x) for x in DEFAULT_LICENSE_CATALOG],
+        "job_rates": {k: list(v) for k, v in DEFAULT_JOB_RATES.items()},
+        "achievements": [dict(x) for x in DEFAULT_ACHIEVEMENTS_CATALOG],
+    }
+    prog_raw = _read_json(PROGRESSION_PATH, None)
+    progression = {
+        "licenses": (prog_raw.get("licenses") if isinstance(prog_raw, dict) and isinstance(prog_raw.get("licenses"), list) and prog_raw["licenses"] else default_progression["licenses"]),
+        "job_rates": {**default_progression["job_rates"], **(prog_raw.get("job_rates") if isinstance(prog_raw, dict) and isinstance(prog_raw.get("job_rates"), dict) else {})},
+        "achievements": (prog_raw.get("achievements") if isinstance(prog_raw, dict) and isinstance(prog_raw.get("achievements"), list) and prog_raw["achievements"] else default_progression["achievements"]),
+    }
+
     return {
         "version": APP_VERSION,
         "root": ROOT,
@@ -147,6 +150,10 @@ def _load_bundle() -> dict:
         "cars": cars_out,
         "car_variants": car_variants,
         "rp_data": rp_data,
+        "sponsors": sponsors,
+        "default_sponsors": DEFAULT_SPONSOR_CATALOG,
+        "progression": progression,
+        "default_progression": default_progression,
     }
 
 
@@ -211,6 +218,12 @@ class AdminHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/shutdown":
+            self._send_json({"ok": True})
+            srv = _SERVER_REF.get("server")
+            if srv is not None:
+                threading.Thread(target=srv.shutdown, daemon=True).start()
+            return
         if path != "/api/save":
             self._send_json({"ok": False, "error": "Unknown endpoint"}, status=404)
             return
@@ -317,6 +330,22 @@ class AdminHandler(BaseHTTPRequestHandler):
                     saved.append("eifel_rp_data.json")
                     sizes["eifel_rp_data.json"] = os.path.getsize(RP_DATA_PATH)
 
+                if "sponsors" in payload:
+                    sp_in = payload["sponsors"]
+                    if not isinstance(sp_in, list):
+                        raise ValueError("sponsors must be a list")
+                    _write_json_atomic(SPONSORS_PATH, sp_in, compact=False)
+                    saved.append("eifel_sponsors.json")
+                    sizes["eifel_sponsors.json"] = os.path.getsize(SPONSORS_PATH)
+
+                if "progression" in payload:
+                    pr_in = payload["progression"]
+                    if not isinstance(pr_in, dict):
+                        raise ValueError("progression must be an object")
+                    _write_json_atomic(PROGRESSION_PATH, pr_in, compact=False)
+                    saved.append("eifel_progression.json")
+                    sizes["eifel_progression.json"] = os.path.getsize(PROGRESSION_PATH)
+
             self._send_json({"ok": True, "saved": saved, "sizes": sizes})
         except Exception as exc:
             self._send_json({"ok": False, "error": str(exc)}, status=400)
@@ -327,10 +356,28 @@ def main():
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open the web browser")
+    parser.add_argument("--foreground", action="store_true", help="Keep attached to console window")
     args = parser.parse_args()
 
-    server = ThreadingHTTPServer((args.host, args.port), AdminHandler)
     url = f"http://{args.host}:{args.port}"
+
+    # On Windows, when launched interactively (e.g. double-clicking admin.py) without --foreground/--no-browser,
+    # hand off to pythonw.exe + admin_panel.pyw so the CMD window closes immediately!
+    if os.name == "nt" and not args.foreground and not args.no_browser and args.host == "127.0.0.1" and args.port == 8765:
+        import subprocess
+        pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        pyw_script = os.path.join(ROOT, "admin_panel.pyw")
+        if os.path.exists(pyw) and os.path.exists(pyw_script):
+            subprocess.Popen(
+                [pyw, pyw_script],
+                cwd=ROOT,
+                creationflags=0x08000000 | 0x00000008,  # CREATE_NO_WINDOW | DETACHED_PROCESS
+                close_fds=True,
+            )
+            return
+
+    server = ThreadingHTTPServer((args.host, args.port), AdminHandler)
+    _SERVER_REF["server"] = server
     print(f"EVO-RP Admin Control Panel v{APP_VERSION} running at {url}")
     print(f"Workspace: {ROOT}")
     print("Press Ctrl+C to stop.")

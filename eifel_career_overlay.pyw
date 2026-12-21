@@ -32,6 +32,7 @@ from tray import SystemTrayIcon
 
 UI_FILE = bundle_path("ui.html")
 CSS_FILE = bundle_path("styles.css")
+I18N_FILE = bundle_path("i18n.js")
 JS_FILE = bundle_path("app.js")
 
 user32 = ctypes.windll.user32
@@ -124,6 +125,7 @@ def start_background_workers(bridge: OverlayBridge):
                 if now - last_tick >= 1.0:
                     dt = now - last_tick
                     last_tick = now
+                    bridge._eco.hot_reload_if_changed()
                     if getattr(bridge._eco, "is_awake", True):
                         bridge._eco.tick_economy_and_survival(tel, dt, bridge._disp)
                     if bridge._eco.config.get("auto_close_with_game"):
@@ -162,6 +164,10 @@ if __name__ == "__main__":
         html_src = f.read()
     with open(CSS_FILE, "r", encoding="utf-8") as f:
         css_src = f.read()
+    i18n_src = ""
+    if os.path.exists(I18N_FILE):
+        with open(I18N_FILE, "r", encoding="utf-8") as f:
+            i18n_src = f.read()
     with open(JS_FILE, "r", encoding="utf-8") as f:
         js_src = f.read()
 
@@ -185,7 +191,7 @@ if __name__ == "__main__":
     if font_rules:
         css_src = "\n".join(font_rules) + "\n" + css_src
 
-    html_base = html_src.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_src}\n</style>")
+    html_base = html_src.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css_src}\n</style>").replace('<script src="i18n.js"></script>', f"<script>\n{i18n_src}\n</script>")
     pills_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("compact");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='pills';</script>\n<script>\n{js_src}\n</script>")
     popup_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("popup-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='popup';</script>\n<script>\n{js_src}\n</script>")
     sign_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("sign-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='sign';</script>\n<script>\n{js_src}\n</script>")
@@ -220,7 +226,7 @@ if __name__ == "__main__":
         background_color="#010203"
     )
 
-    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (starts on primary monitor & hidden)
+    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (transparent chroma-key outside card, zero black box!)
     popup_win = webview.create_window(
         POPUP_TITLE,
         html=popup_html,
@@ -232,10 +238,10 @@ if __name__ == "__main__":
         min_size=(200, 54),
         frameless=True,
         shadow=False,
-        transparent=False,
+        transparent=True,
         on_top=True,
         easy_drag=False,
-        background_color="#17161B"
+        background_color="#010203"
     )
 
     # Window 3: German Speed Limit Sign above AC EVO speedometer (184x184 DPI-proof uncropped canvas, transparent, click-through)
@@ -256,16 +262,16 @@ if __name__ == "__main__":
         background_color="#010203"
     )
 
-    # Window 4: Center-Screen Icon Alert & Anti-Radar Speed Camera HUD (320x250 DPI-safe, transparent, click-through)
+    # Window 4: Center-Screen G-Force Meter, Anti-Radar Speed Camera & Feedback Circles (320x340 DPI-safe, transparent, click-through)
     alert_win = webview.create_window(
         ALERT_TITLE,
         html=alert_html,
         js_api=bridge,
         x=max(8, int((sw - 320) // 2)),
-        y=max(32, int(sh * 0.12) + safe_y // 2),
+        y=max(24, int(sh * 0.08) + safe_y // 2),
         width=320,
-        height=250,
-        min_size=(200, 180),
+        height=340,
+        min_size=(200, 220),
         frameless=True,
         shadow=False,
         transparent=True,
