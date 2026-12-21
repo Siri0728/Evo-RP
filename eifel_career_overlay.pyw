@@ -108,6 +108,9 @@ def start_background_workers(bridge: OverlayBridge):
                     prev_hud_down = sh_tab
 
                 bridge._process_pending_commands()
+                if int(time.time() * 4) != getattr(hotkey_worker, "_last_fg_tick", -1):
+                    hotkey_worker._last_fg_tick = int(time.time() * 4)
+                    bridge._sync_foreground_visibility()
             except Exception:
                 pass
             time.sleep(0.04)
@@ -226,7 +229,7 @@ if __name__ == "__main__":
         background_color="#010203"
     )
 
-    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (transparent chroma-key outside card, zero black box!)
+    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (non-colorkey LWA_ALPHA so DirectComposition clicks work 100% natively!)
     popup_win = webview.create_window(
         POPUP_TITLE,
         html=popup_html,
@@ -238,10 +241,10 @@ if __name__ == "__main__":
         min_size=(200, 54),
         frameless=True,
         shadow=False,
-        transparent=True,
+        transparent=False,
         on_top=True,
         easy_drag=False,
-        background_color="#010203"
+        background_color="#17161B"
     )
 
     # Window 3: German Speed Limit Sign above AC EVO speedometer (184x184 DPI-proof uncropped canvas, transparent, click-through)

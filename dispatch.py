@@ -535,10 +535,13 @@ class DispatchManager:
             ins_ok, ins_reason = self.eco.is_active_car_road_insured()
             if not ins_ok:
                 missing.append("RENEW INSURANCE")
-        # Oil & Brakes Service check on high-pay / VIP / Ring jobs (0% oil health blocks premium work)
-        if (offer.get("high_pay") or offer.get("kind") in ("tf_taxi", "tf_client_car") or reqs.get("require_undamaged")) and veh:
+        # Nutrition 0% blocks taking ANY new job until the driver eats
+        if float(self.eco.save.get("hunger", 0.0)) >= 100.0:
+            missing.append("NUTRITION 0% (EAT FIRST)")
+        # Oil & Brakes 0% blocks taking ANY own-car job until serviced
+        if veh and offer.get("kind") in ("taxi", "freight", "tf_taxi"):
             if float(veh.get("wear_pct", 0.0)) >= 100.0:
-                missing.append("OIL SERVICE DUE")
+                missing.append("OIL SERVICE DUE (0%)")
         if missing:
             return False, "NEEDS: " + " · ".join(missing)
         return True, ""
@@ -934,6 +937,7 @@ class DispatchManager:
         veh, lvl, c_rank, seats, car_price, is_f1 = self._car_spec_ctx()
         car_damaged = bool(veh and float(veh.get("damage_pct", 0.0)) >= 1.0)
         oil_overdue = bool(veh and float(veh.get("wear_pct", 0.0)) >= 100.0)
+        starving = bool(float(self.eco.save.get("hunger", 0.0)) >= 100.0)
         rating = self.eco.get_driver_rating()
         rating_ok = rating > PREMIUM_MIN_RATING
         ins_ok, ins_reason = self.eco.is_active_car_road_insured()
@@ -949,6 +953,10 @@ class DispatchManager:
             taxi_locks.append("Need Car")
         elif seats < 2:
             taxi_locks.append("Need 2+ Seats")
+        if oil_overdue:
+            taxi_locks.append("Oil Service Due")
+        if starving:
+            taxi_locks.append("Eat First (0%)")
         if not ins_ok:
             taxi_locks.append("Insurance Expired")
         taxi_elig = len(taxi_locks) == 0
@@ -971,6 +979,10 @@ class DispatchManager:
             del_locks.append("Need Car")
         elif c_rank < 1:
             del_locks.append("No Cargo Space")
+        if oil_overdue:
+            del_locks.append("Oil Service Due")
+        if starving:
+            del_locks.append("Eat First (0%)")
         if not ins_ok:
             del_locks.append("Insurance Expired")
         del_elig = len(del_locks) == 0
@@ -1003,6 +1015,8 @@ class DispatchManager:
             ring_locks.append("Repair Car (0%)")
         if oil_overdue:
             ring_locks.append("Oil Service Due")
+        if starving:
+            ring_locks.append("Eat First (0%)")
         if not ins_ok:
             ring_locks.append("Insurance Expired")
         ring_elig = len(ring_locks) == 0
@@ -1105,9 +1119,8 @@ class DispatchManager:
         offer = self._build_shift_offer(kind, player_coords)
         self.eco.save["active_shift"]["pending_offer"] = offer
         self.eco.maybe_show_tutorial("dispatch_first")
-        self.eco.notify(f"NEW {opt['name'].upper()} DISPATCH: {offer['route']} ({offer['payout']:,} EUR)!", "ok", False)
         self.eco.persist(immediate=True)
-        return True, f"{opt['name'].upper()} SHIFT STARTED ({opt['tier']}) — First offer ready: {offer['route']}"
+        return True, ""
 
     def accept_shift_offer(self, player_coords: list) -> tuple[bool, str]:
         sh = self.eco.save.get("active_shift")
@@ -1118,6 +1131,11 @@ class DispatchManager:
         offer = sh.get("pending_offer")
         if not offer:
             return False, "No pending shift dispatch."
+        if float(self.eco.save.get("hunger", 0.0)) >= 100.0:
+            return False, "Nutrition is 0% — eat at a Restaurant, Gas Station, or Owned Garage first!"
+        veh_chk = self.eco.get_active_vehicle_info()
+        if veh_chk and float(veh_chk.get("wear_pct", 0.0)) >= 100.0:
+            return False, "Oil health is 0% — service your vehicle in Garage first!"
         ins_ok, ins_reason = self.eco.is_active_car_road_insured()
         if not ins_ok:
             sh["pending_offer"] = None
@@ -1379,7 +1397,6 @@ class DispatchManager:
                     sh["no_jobs_msg"] = False
                     coords = tel.coords if (tel and tel.connected) else [4041.4, 0.0, 4816.3]
                     sh["pending_offer"] = self._build_shift_offer(sh["kind"], coords)
-                    self.eco.notify(f"NEW {sh.get('name', 'SHIFT').upper()} DISPATCH: {sh['pending_offer']['route']} ({sh['pending_offer']['payout']:,} EUR)!", "ok", False)
                 self.eco.persist()
 
     def tick_comfort_and_arrivals(self, tel: TelemetryState, dt: float, in_circuit_race: bool):
@@ -1488,16 +1505,17 @@ class DispatchManager:
             jerky_warning = peak_g > (g_lim - 0.05)
             excess_g = max(0.0, peak_g - g_lim)
             c_mult = max(0.5, float(self.eco.bal("comfort_drop_mult") or 1.6))
-            raw_smooth_drain = min(excess_g * 5.0 * c_mult * dt, 2.0 * c_mult * dt)
+            # Accelerating quadratic G-force penalty: gentle near limit, sharply punishing on high-G slams!
+            raw_smooth_drain = min((excess_g * 6.5 + (excess_g ** 2) * 18.0) * c_mult * dt, 14.0 * c_mult * dt)
 
-            # Brief 0.8s pre-penalty warning window on jerky inputs so brief taps warn BEFORE penalizing
+            # Brief 0.4s grace only on mild bumps (< +0.25 G over limit); high-G spikes penalize immediately
             jerky_sec = float(job.get("jerky_sec", 0.0))
             if raw_smooth_drain > 0.05:
                 jerky_sec += dt
                 job["jerky_sec"] = jerky_sec
-                smooth_drain = raw_smooth_drain if jerky_sec >= 0.8 else 0.0
+                smooth_drain = raw_smooth_drain if (excess_g >= 0.25 or jerky_sec >= 0.4) else 0.0
             else:
-                job["jerky_sec"] = max(0.0, jerky_sec - dt * 2.0)
+                job["jerky_sec"] = max(0.0, jerky_sec - dt * 2.5)
                 smooth_drain = 0.0
 
             # Speed-limit compliance with 5-second adjustment grace window BEFORE comfort drops:
@@ -1897,8 +1915,6 @@ class DispatchManager:
             sh["no_jobs_msg"] = False
             coords_now = player_coords if (player_coords and math.hypot(player_coords[0], player_coords[2]) > 10.0) else [float(job.get("dest_x", 4041.4)), 0.0, float(job.get("dest_z", 4816.3))]
             sh["pending_offer"] = self._build_shift_offer(sh["kind"], coords_now)
-            po_next = sh["pending_offer"]
-            self.eco.notify(f"NEW {sh.get('name', 'SHIFT').upper()} DISPATCH: {po_next['route']} ({po_next['payout']:,} EUR)!", "ok", False)
         self.eco.persist(immediate=True)
 
     def get_race_base_purse(self, car_id: str = "", kind: str = "circuit_race") -> tuple[int, str]:

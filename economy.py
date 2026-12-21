@@ -38,6 +38,7 @@ DEFAULT_BALANCE = {
     "test_drive_free_sec": 600.0,
     "flashbacks_per_month": 4,
     "default_country_limit": 100,
+    "speed_sign_hold_m": 650.0,
     "offroad_snap_max_m": 22.0,
     "speed_limit_grace_sec": 2.5,
     "speeding_tolerance_kmh": 5.0,
@@ -46,7 +47,7 @@ DEFAULT_BALANCE = {
     "active_cameras_per_session": 2,
     "camera_cooldown_sec": 45.0,
     "comfort_drop_mult": 1.6,
-    "use_road_graph_speed_limits": 0,
+    "dispute_cooldown_min": 60.0,
     # Insurance & Repairs
     "ins_policy_km": 300.0,
     "vollkasko_deductible": 300.0,
@@ -157,6 +158,8 @@ DEFAULT_CONFIG = {
     "hud_safe_y": 0,
     "sign_right": 190,
     "sign_bottom": 175,
+    "alert_offset_x": 0,
+    "alert_offset_y": 0,
     "show_hud_stats": False,
     "show_tutorials": True,
     "show_taskbar_icon": False,
@@ -384,6 +387,7 @@ class CareerEconomy:
 
         self.last_damage = None
         self.last_damage_vec = [0.0, 0.0, 0.0, 0.0, 0.0]
+        self._uninsured_notified_uid = ""
         self.last_fuel = None
         self._parked_entry_fuel = None
         self.last_shm_car = ""
@@ -443,7 +447,6 @@ class CareerEconomy:
         self._cam_approached = {}
         self.radar_alert = None
         self.radar_result = None      # {"caught": bool, "limit": int, "ts": float}
-        self.pending_fine = None
         self.pending_payment_ack = None  # {"ts", "title", "items": [{"label", "amount"}], "total", "balance"}
         self.pending_tutorial = None
         self.pending_repair_choice = None  # {"ts", "uid", "car_name", "cash_cost", "deductible", "sp_saved", "sp_name"}
@@ -618,6 +621,16 @@ class CareerEconomy:
             return
         now = time.time()
         self.balance_delta = {"amount": delta, "reason": (reason or "Transaction")[:24], "ts": now}
+        tx_hist = self.save.setdefault("tx_history", [])
+        tx_hist.insert(0, {
+            "ts": now,
+            "time_str": time.strftime("%H:%M", time.localtime(now)),
+            "amount": delta,
+            "reason": str(reason or "Transaction")[:42],
+            "category": str(category or "other"),
+        })
+        if len(tx_hist) > 40:
+            del tx_hist[40:]
         if delta < 0:
             cat = category if category in self.session_costs else "other"
             self.session_costs[cat] = round(self.session_costs[cat] + abs(delta), 2)
@@ -852,7 +865,7 @@ class CareerEconomy:
         if at_owned_garage:
             tags.append("Owned Garage -25%")
         if self.save.get("free_repair_credit"):
-            tags.append("Not-At-Fault (Free)")
+            tags.append("Disputed Claim (Free)")
             final_cost = 0.0
         else:
             sp = self.get_active_sponsor_spec()
@@ -1029,6 +1042,7 @@ class CareerEconomy:
         sf_lbl = self.get_sf_info()["sf_label"]
         verb = "UPGRADED TO" if is_upgrade else ("EXTENDED" if (cur["active"] and cur["tier"] == tier_norm) else "INSURANCE")
         self.notify(f"{verb} {lbl.upper()}: {car_name} ({new_rem:,.0f} km left · -{cost:,.0f} EUR · {sf_lbl})!", "ok", True)
+        self._uninsured_notified_uid = ""
         self.persist(immediate=True)
         return True, f"{lbl} active on {car_name} ({new_rem:,.0f} km)."
 
@@ -1188,6 +1202,7 @@ class CareerEconomy:
     def _reset_runtime_session_state(self):
         self.last_damage = None
         self.last_damage_vec = [0.0, 0.0, 0.0, 0.0, 0.0]
+        self._uninsured_notified_uid = ""
         self.last_fuel = None
         self._parked_entry_fuel = None
         self.last_shm_car = ""
@@ -1198,7 +1213,6 @@ class CareerEconomy:
         self._connected_since = 0.0
         self.radar_alert = None
         self.radar_result = None
-        self.pending_fine = None
         self.pending_payment_ack = None
         self.pending_repair_choice = None
         self.pending_tutorial = None
@@ -2856,16 +2870,28 @@ class CareerEconomy:
         if now < self.energy_boost_until:
             self.energy_boost_until += dt
 
+    def get_dispute_cooldown_sec(self) -> int:
+        """Returns remaining seconds on the 1-per-hour Dispute Claim cooldown (0 if available)."""
+        now = time.time()
+        cd_sec = max(300.0, float(self.bal("dispute_cooldown_min") or 60.0) * 60.0)
+        hist_ts = [float(t) for t in self.save.get("manual_dispute_ts", []) if now - float(t) < cd_sec]
+        if not hist_ts:
+            return 0
+        latest = max(hist_ts)
+        return max(0, int(math.ceil(cd_sec - (now - latest))))
+
     def claim_crash_not_at_fault(self) -> tuple[bool, str]:
-        """Waives the most recent crash penalty/comfort loss and grants a free garage repair (with anti-abuse rate limit)."""
+        """Waives the most recent crash penalty/comfort loss and grants a free garage repair (once per hour)."""
         disp = self.last_crash_dispute
         if not disp:
             return False, "No recent crash penalty to dispute."
         now = time.time()
-        hist_ts = [float(t) for t in self.save.get("manual_dispute_ts", []) if now - float(t) < 3600.0]
-        if len(hist_ts) >= 2:
+        cd_sec = max(300.0, float(self.bal("dispute_cooldown_min") or 60.0) * 60.0)
+        hist_ts = [float(t) for t in self.save.get("manual_dispute_ts", []) if now - float(t) < cd_sec]
+        if len(hist_ts) >= 1:
+            rem_m = max(1, int(math.ceil((cd_sec - (now - max(hist_ts))) / 60.0)))
             self.last_crash_dispute = None
-            msg = "INSURANCE AUDIT LIMIT: Max 2 manual not-at-fault claims per hour reached."
+            msg = f"DISPUTE COOLDOWN: Only 1 claim dispute per hour allowed ({rem_m}m remaining)."
             self.notify(msg, "error", True)
             return False, msg
         hist_ts.append(now)
@@ -2894,9 +2920,9 @@ class CareerEconomy:
         self.save["free_repair_credit"] = True
         self.persist(immediate=True)
         if waived_pen > 0:
-            msg = f"NOT-AT-FAULT CLAIMED: -{waived_pen:.0f} EUR job penalty waived & free repair authorized!"
+            msg = f"CLAIM DISPUTED: -{waived_pen:.0f} EUR job penalty waived & free repair authorized!"
         else:
-            msg = "NOT-AT-FAULT CLAIMED: Free repair authorized at next garage!"
+            msg = "CLAIM DISPUTED: Free repair authorized at next garage!"
         self.notify(msg, "ok", True)
         return True, msg
 
@@ -3050,7 +3076,6 @@ class CareerEconomy:
                         self.save["stats"]["speed_fines"] = int(self.save["stats"].get("speed_fines", 0)) + 1
                         self.radar_result = {"caught": True, "limit": lim, "ts": now}
                         self.radar_alert = None
-                        self.pending_fine = None
                         self.add_log(
                             f"BLITZER! {counted} km/h in {lim} zone (+{over} km/h) at {nearest_cam['name']} -> -{fine} € fine!"
                         )
@@ -3209,14 +3234,8 @@ class CareerEconomy:
             t = max(0.0, min(1.0, ((tx - x1) * vx + (tz - z1) * vz) / l2))
             return math.hypot(tx - (x1 + t * vx), tz - (z1 + t * vz))
 
-        if bool(self.bal("use_road_graph_speed_limits")) and ROAD_ROUTER.has_segment_limits():
-            # Optional v2 per-road-segment speed limits replace legacy physical sign/gate proximity triggers;
-            # still run high-frequency Speed Camera Radar check after updating heading above.
-            self.poll_speed_cameras_fast(tel)
-            return
-
-        # Hybrid Mode: Town limits (50/70) come strictly from editable town_zones polygons.
-        # Physical sign proximity ONLY applies short-range 60/70/80 junction overrides (plus limit==0 end-of-limit signs).
+        # Town limits (50/70) come strictly from editable town_zones polygons.
+        # Physical sign proximity applies 60/70/80 junction overrides (plus limit==0 end-of-limit signs).
         best_sign = None
         best_sd = 22.0
         for sg in self.speed_signs:
@@ -3286,30 +3305,28 @@ class CareerEconomy:
 
         grace_sec = float(self.bal("speed_limit_grace_sec"))
 
-        if bool(self.bal("use_road_graph_speed_limits")) and ROAD_ROUTER.has_segment_limits():
-            # Optional per-road-segment speed limit lookup on eifel_road_graph.json (v2).
-            # Hides sign automatically when off-road (> offroad_snap_max_m), on unpaved roads, or on tracks/circuits.
-            max_snap = float(self.bal("offroad_snap_max_m"))
-            snap = ROAD_ROUTER.snap_to_edge(cx, cz)
-            if snap is None or snap[5] > max_snap:
-                new_limit = 0
-                self.speed_limit_source = "Off-Road"
-            else:
-                edge_lim, edge_surf = ROAD_ROUTER.get_edge_speed(snap[0])
-                if edge_surf == "track":
-                    new_limit = 0
-                    self.speed_limit_source = "Track / Circuit"
-                elif edge_surf == "unpaved":
-                    new_limit = 0
-                    self.speed_limit_source = "Unpaved / Off-Road"
-                else:
-                    new_limit = max(0, int(edge_lim))
-                    self.speed_limit_source = "Unlimited" if new_limit == 0 else f"Road {new_limit}"
+        # Hide speed limit automatically when off-road, on unpaved trails, or on circuit track surfaces
+        max_snap = float(self.bal("offroad_snap_max_m") or 22.0)
+        snap = ROAD_ROUTER.snap_to_edge(cx, cz)
+        off_paved_reason = ""
+        if snap is None or snap[5] > max_snap:
+            off_paved_reason = "Off-Road"
         else:
-            # Hybrid Polygons + Short-Range 60/70/80 Sign Overrides (380 m auto-expiry)
+            _, edge_surf = ROAD_ROUTER.get_edge_speed(snap[0])
+            if edge_surf == "unpaved":
+                off_paved_reason = "Unpaved / Off-Road"
+            elif edge_surf == "track":
+                off_paved_reason = "Track / Circuit"
+
+        if off_paved_reason:
+            new_limit = 0
+            self.speed_limit_source = off_paved_reason
+        else:
+            # Editable Town Speed Zones (polygons/circles) + Physical 60/70/80 Sign Overrides (configurable hold distance)
+            hold_m = max(100.0, float(self.bal("speed_sign_hold_m") or 650.0))
             if self._active_sign_limit is not None and tel.speed_kmh > 1.0:
                 self._sign_driven_m += (tel.speed_kmh / 3.6) * dt
-                if self._sign_driven_m >= 380.0:
+                if self._sign_driven_m >= hold_m:
                     self._active_sign_limit = None
                     self._sign_driven_m = 0.0
 
@@ -3772,10 +3789,24 @@ class CareerEconomy:
                                 raw_ins["remaining_km"] = 0.0
                                 raw_ins["claims_this_term"] = 0
                                 self.notify(
-                                    f"INSURANCE EXPIRED: {car_nm} {c_ins['short_label']} ended{sf_bonus_note} — renew in Club & Finance to accept road jobs!",
+                                    f"INSURANCE EXPIRED: {car_nm} {c_ins['short_label']} ended{sf_bonus_note} — renew in Finances to accept road jobs!",
                                     "amber", True
                                 )
             self.persist()
+
+        # Notify once when driving an owned road-legal car whose insurance has expired
+        if tel.connected and not self.save.get("active_rental"):
+            act_uid_ins = self.save.get("active_car_uid")
+            act_oc_ins = next((c for c in self.save.get("owned_cars", []) if c["uid"] == act_uid_ins), None)
+            if act_oc_ins:
+                ci_now = self.get_car_insurance(act_oc_ins)
+                if not ci_now["track_exempt"] and not ci_now["road_valid"]:
+                    if self._uninsured_notified_uid != act_uid_ins:
+                        self._uninsured_notified_uid = act_uid_ins
+                        cn_i = CAR_BY_ID.get(act_oc_ins["car_id"], {}).get("name", act_oc_ins["car_id"])
+                        self.notify(f"NO INSURANCE: {cn_i} has expired road cover — renew in Finances!", "amber", True)
+                elif self._uninsured_notified_uid == act_uid_ins:
+                    self._uninsured_notified_uid = ""
 
         # Sensitive Non-Recovering Comfort Check (Relaxed & Regular Taxi Only)
         prev_speed = self.last_speed
@@ -3783,20 +3814,26 @@ class CareerEconomy:
         self.last_speed = tel.speed_kmh
 
         # Nutrition (100 - hunger) & Energy (100 - fatigue) ONLY deplete while actively driving in Eifel!
+        # Low nutrition penalty: <=15% drains Energy 2x faster; 0% drains Energy 3x faster & blocks new jobs!
         recovering_now = home_recovering or paid_recovering
         driving = tel.connected and tel.speed_kmh > 3.0 and not tel.is_paused and not in_circuit_race
         if driving and not recovering_now:
             self.save["hunger"] = min(100.0, self.save["hunger"] + (float(self.bal("hunger_drain_per_min")) / 60.0) * dt)
-            fatigue_rate = (float(self.bal("fatigue_drain_per_min")) / 60.0) * (0.65 if now < self.energy_boost_until else 1.0)
+            food_now = max(0.0, 100.0 - self.save["hunger"])
+            hunger_ftg_mult = 3.0 if food_now <= 0.0 else (2.0 if food_now <= 15.0 else 1.0)
+            fatigue_rate = (float(self.bal("fatigue_drain_per_min")) / 60.0) * (0.65 if now < self.energy_boost_until else 1.0) * hunger_ftg_mult
             self.save["fatigue"] = min(100.0, self.save["fatigue"] + fatigue_rate * dt)
 
         food_pct = max(0.0, 100.0 - self.save["hunger"])
         if food_pct > 25.0:
             self._hng_warn_tier = 0
-        elif food_pct <= 10.0 and self._hng_warn_tier < 2:
+        elif food_pct <= 0.0 and self._hng_warn_tier < 3:
+            self._hng_warn_tier = 3
+            self.notify("STARVING (0% NUTRITION): New jobs locked & Energy drains 3x faster! Eat at a Restaurant, Fuel Station, or Owned Garage.", "error", True)
+        elif food_pct <= 15.0 and self._hng_warn_tier < 2:
             self._hng_warn_tier = 2
-            self.notify(f"NUTRITION CRITICAL ({food_pct:.0f}%): Job tips disabled & -20% penalty! Eat at a Restaurant or Fuel Station.", "error", True)
-        elif food_pct < 20.0 and self._hng_warn_tier < 1:
+            self.notify(f"NUTRITION CRITICAL ({food_pct:.0f}%): Energy drains 2x faster & -20% job pay! Eat soon.", "error", True)
+        elif food_pct < 25.0 and self._hng_warn_tier < 1:
             self._hng_warn_tier = 1
             self.notify(f"NUTRITION LOW ({food_pct:.0f}%): Stop at an Eifel Restaurant or Gas Station soon!", "amber", False)
 

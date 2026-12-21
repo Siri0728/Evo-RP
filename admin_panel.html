@@ -346,14 +346,10 @@
   <div id="map-toolbar">
     <div class="sep"></div>
     <div class="tool-group">
-      <button class="btn tool active" data-tool="inspect" title="Inspect & pan (drag markers)">Inspect <span class="kbd">1</span></button>
-      <button class="btn tool" data-tool="brush" title="Paint road edges">Brush <span class="kbd">2</span></button>
-      <button class="btn tool" data-tool="stretch" title="2-click Dijkstra stretch paint (Shift chains)">Stretch <span class="kbd">3</span></button>
-      <button class="btn tool" data-tool="add" title="Place new marker">Add <span class="kbd">4</span></button>
-      <button class="btn tool" data-tool="zone" title="Draw polygon speed zone (click corners, Enter/Finish)">Zone <span class="kbd">5</span></button>
+      <button class="btn tool active" data-tool="inspect" title="Inspect & pan (drag markers & zone corners)">Inspect <span class="kbd">1</span></button>
+      <button class="btn tool" data-tool="add" title="Place new marker (sign, camera, garage, POI)">Add <span class="kbd">2</span></button>
+      <button class="btn tool" data-tool="zone" title="Draw polygon speed zone (click corners, Enter/Finish)">Zone <span class="kbd">3</span></button>
     </div>
-    <button class="btn sm" id="btn-undo" disabled>Undo</button>
-    <button class="btn sm" id="btn-redo" disabled>Redo</button>
     <div id="search-wrap">
       <input type="text" id="search-box" placeholder="Jump to POI, village, cam..." autocomplete="off" />
       <div id="search-results"></div>
@@ -371,26 +367,8 @@
 <div class="view active" id="view-map">
   <aside id="sidebar">
     <div class="sec">
-      <div class="sec-title">Speed / Surface Brush <span id="active-brush-lbl" style="color:#fff">50 km/h</span></div>
-      <div class="palette" id="palette"></div>
-      <div class="row">
-        <label for="brush-radius">Brush radius</label>
-        <select id="brush-radius">
-          <option value="0">Exact edge</option>
-          <option value="15">15 m</option>
-          <option value="30" selected>30 m</option>
-          <option value="60">60 m</option>
-          <option value="120">120 m</option>
-        </select>
-      </div>
-      <div class="row">
-        <label for="brush-filter">Brush target</label>
-        <select id="brush-filter">
-          <option value="all" selected>All surfaces</option>
-          <option value="paved">Paved edges only</option>
-          <option value="unpaved">Unpaved / track only</option>
-        </select>
-      </div>
+      <div class="sec-title">Map Tools <span id="active-brush-lbl" style="color:#fff">Zones &amp; Signs</span></div>
+      <div class="hint">Speed limits use editable <b>Speed Zones (Polygons)</b> + physical <b>60/70/80 Signs</b> + default country limit. Click any zone to drag corners or edit its limit.</div>
       <div class="row" id="add-type-row" style="display:none;">
         <label for="add-type">New marker type</label>
         <select id="add-type">
@@ -414,7 +392,7 @@
     <div class="sec">
       <div class="sec-title">Inspector <span id="insp-kind" style="color:var(--red-hi)"></span></div>
       <div id="inspector-body" class="hint">
-        Click any road edge or marker to inspect. Drag markers in <b>Inspect</b> mode. In <b>Stretch</b> mode, click start &amp; end nodes to paint the shortest path (hold <b>Shift</b> to chain, <b>Esc</b> to cancel).
+        Click any speed zone polygon, sign, camera, or POI marker to inspect and edit. Drag markers or polygon vertices in <b>Inspect</b> mode.
       </div>
     </div>
 
@@ -599,7 +577,7 @@
 <div class="view full-scroll" id="view-stats">
   <div class="kpi-grid" id="stats-kpis"></div>
   <div class="grid2">
-    <div class="sec"><div class="sec-title">Road Network by Speed Limit &amp; Surface</div><div id="stats-roads"></div></div>
+    <div class="sec"><div class="sec-title">Speed Zones &amp; Sign Breakdown</div><div id="stats-roads"></div></div>
     <div class="sec"><div class="sec-title">World Markers &amp; Content</div><div id="stats-markers"></div></div>
   </div>
   <div class="grid2">
@@ -631,30 +609,6 @@
   if (typeof L === "undefined") {
     document.getElementById("map").innerHTML = '<div style="padding:40px;color:#fca5a5;">Leaflet failed to load. Check your internet connection.</div>';
     return;
-  }
-
-  const PALETTE = [
-    { id: "30",      label: "30",      limit: 30,  surface: "paved",   color: "#22d3ee" },
-    { id: "50",      label: "50",      limit: 50,  surface: "paved",   color: "#3b82f6" },
-    { id: "60",      label: "60",      limit: 60,  surface: "paved",   color: "#818cf8" },
-    { id: "70",      label: "70",      limit: 70,  surface: "paved",   color: "#f59e0b" },
-    { id: "80",      label: "80",      limit: 80,  surface: "paved",   color: "#f97316" },
-    { id: "100",     label: "100",     limit: 100, surface: "paved",   color: "#22c55e" },
-    { id: "unlim",   label: "Unlim",   limit: 0,   surface: "paved",   color: "#e879f9" },
-    { id: "unpaved", label: "Unpaved", limit: 0,   surface: "unpaved", color: "#9ca3af" },
-    { id: "track",   label: "Track",   limit: 0,   surface: "track",   color: "#E52421" },
-  ];
-
-  function edgeStyle(limit, surface) {
-    if (surface === "track") return { color: "#E52421", weight: 4.5, opacity: 0.9, dashArray: null };
-    if (surface === "unpaved") return { color: "#9ca3af", weight: 1.7, opacity: 0.5, dashArray: "3,4" };
-    if (limit === 0) return { color: "#e879f9", weight: 3.4, opacity: 0.9, dashArray: "6,4" };
-    if (limit <= 30) return { color: "#22d3ee", weight: 2.6, opacity: 0.85, dashArray: null };
-    if (limit <= 50) return { color: "#3b82f6", weight: 3.0, opacity: 0.88, dashArray: null };
-    if (limit <= 60) return { color: "#818cf8", weight: 3.1, opacity: 0.9, dashArray: null };
-    if (limit <= 70) return { color: "#f59e0b", weight: 3.4, opacity: 0.92, dashArray: null };
-    if (limit <= 80) return { color: "#f97316", weight: 3.5, opacity: 0.92, dashArray: null };
-    return { color: "#22c55e", weight: 3.6, opacity: 0.92, dashArray: null };
   }
 
   const PARAM_SCHEMA = [
@@ -698,8 +652,9 @@
     { key: "shift_streak_step_pct",     group: "jobs",      label: "Shift Streak Step",        unit: "%",     step: 1,    min: 0,   desc: "Bonus % added per consecutive job in a shift." },
     { key: "shift_streak_max_pct",      group: "jobs",      label: "Shift Streak Max Cap",     unit: "%",     step: 5,    min: 0,   desc: "Maximum shift streak payout bonus %." },
     { key: "default_country_limit",     group: "speed",     label: "Default Country Limit",    unit: "km/h",  step: 10,   min: 30, desc: "Fallback speed limit outside town/speed zones & signs." },
-    { key: "use_road_graph_speed_limits", group: "speed", label: "Use Road-Graph Limits",    unit: "0/1",   step: 1,    min: 0,  desc: "0 = Town zones (polygons/circles) + signs (recommended). 1 = Legacy OSM road-edge snapping." },
-    { key: "offroad_snap_max_m",        group: "speed",   label: "Off-Road Hide Distance",   unit: "m",     step: 1,    min: 5, desc: "Hide speed sign when farther than this from any road edge." },
+    { key: "speed_sign_hold_m",         group: "speed",     label: "Speed Sign Hold Distance", unit: "m",     step: 50,   min: 100, desc: "Meters a 60/70/80 physical speed sign stays active before reverting to country limit." },
+    { key: "offroad_snap_max_m",        group: "speed",     label: "Off-Road Hide Distance",   unit: "m",     step: 1,    min: 5,  desc: "Hide speed sign when farther than this from any paved road (and always hide on unpaved/track)." },
+    { key: "dispute_cooldown_min",      group: "insurance", label: "Dispute Claim Cooldown",   unit: "min",   step: 10,   min: 5,  desc: "Minimum minutes between manual 'Dispute Claim' crash waivers (default 60 min)." },
     { key: "speed_limit_grace_sec",     group: "speed",   label: "Limit Drop Grace",         unit: "sec",   step: 0.5,  min: 0, desc: "Braking grace window before speeding triggers on a lower limit." },
     { key: "speeding_tolerance_kmh",    group: "speed",   label: "Speeding Tolerance",       unit: "km/h",  step: 1,    min: 0, desc: "Buffer above posted limit before flagging speeding." },
     { key: "radar_detect_m",            group: "radar",   label: "Radar Detect Range",       unit: "m",     step: 10,   min: 20, desc: "Distance ahead where the 5-LED anti-radar activates." },
@@ -709,18 +664,16 @@
   ];
 
   const state = {
-    view: "map", tool: "inspect", brush: PALETTE[1],
+    view: "map", tool: "inspect",
     graph: null, locations: null, speeds: null, balance: null, defaultBalance: null,
     cars: [], carOverrides: {}, carVariants: {}, rpData: { people_names: [], cargo_items: [] },
     sponsors: [], defaultSponsors: [], progression: null, defaultProgression: null,
-    tf: null, nodesLL: [], adj: [], edgeGrid: new Map(), nodeGrid: new Map(),
-    edgeLayers: [], lockedSet: new Set(),
-    dirty: { graph: false, locations: false, speeds: false, balance: false, cars_override: false, car_variants: false, rp_data: false, sponsors: false, progression: false },
-    dirtyCount: 0, undoStack: [], redoStack: [],
-    selected: null, selectedEdgeLayer: null,
-    stretchStart: null, stretchPreview: null, stretchStartMarker: null,
+    tf: null,
+    dirty: { locations: false, speeds: false, balance: false, cars_override: false, car_variants: false, rp_data: false, sponsors: false, progression: false },
+    dirtyCount: 0,
+    selected: null,
     zoneDraft: [], zoneDraftLayer: null, zoneHandles: null,
-    isBrushing: false, brushBatch: null, markerRefs: [],
+    markerRefs: [],
   };
 
   function xzToLL(x, z) { const [a,b,c]=state.tf.lat, [d,e,f]=state.tf.lon; return [a*x+b*z+c, d*x+e*z+f]; }
@@ -728,7 +681,6 @@
   function esc(v) { return String(v ?? "").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;"); }
 
   const map = L.map("map", { center: [50.352, 6.942], zoom: 13, minZoom: 11, maxZoom: 19, preferCanvas: true });
-  const canvasRenderer = L.canvas({ padding: 0.6, tolerance: 10 });
   const baseMaps = {
     dark: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap (Dark)", maxZoom: 19, className: "dark-osm-layer" }),
     osm:  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap", maxZoom: 19 }),
@@ -738,7 +690,6 @@
   baseMaps.dark.addTo(map);
 
   const groups = {
-    roads_paved: L.layerGroup().addTo(map), roads_unpaved: L.layerGroup().addTo(map), roads_track: L.layerGroup().addTo(map),
     garages: L.layerGroup().addTo(map), meeting: L.layerGroup().addTo(map), restaurants: L.layerGroup().addTo(map),
     hotels: L.layerGroup().addTo(map), gas: L.layerGroup().addTo(map), pois: L.layerGroup().addTo(map),
     signs: L.layerGroup().addTo(map), town_gates: L.layerGroup().addTo(map), cameras: L.layerGroup().addTo(map), town_zones: L.layerGroup().addTo(map),
@@ -762,8 +713,6 @@
       lbl.textContent = "All saved"; lbl.style.color = "var(--muted)";
       btn.disabled = true; btn.textContent = "Save";
     }
-    document.getElementById("btn-undo").disabled = state.undoStack.length === 0;
-    document.getElementById("btn-redo").disabled = state.redoStack.length === 0;
   }
   window.addEventListener("beforeunload", e => { if (Object.values(state.dirty).some(Boolean)) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -792,152 +741,6 @@
       if (b.dataset.sub === "cargo") renderCargoTable();
     };
   });
-
-  // Spatial indices + Dijkstra
-  const CELL = 150.0;
-  const ck = (gx, gz) => `${gx},${gz}`;
-  function buildIndices() {
-    const { nodes, edges } = state.graph;
-    state.nodesLL = nodes.map(([x,z]) => xzToLL(x,z));
-    state.adj = Array.from({ length: nodes.length }, () => []);
-    state.edgeGrid.clear(); state.nodeGrid.clear();
-    for (let i = 0; i < nodes.length; i++) {
-      const k = ck(Math.floor(nodes[i][0]/CELL), Math.floor(nodes[i][1]/CELL));
-      if (!state.nodeGrid.has(k)) state.nodeGrid.set(k, []);
-      state.nodeGrid.get(k).push(i);
-    }
-    for (let ei = 0; ei < edges.length; ei++) {
-      const [a,b,d] = edges[ei];
-      state.adj[a].push({ v:b, w:d, ei }); state.adj[b].push({ v:a, w:d, ei });
-      const [ax,az] = nodes[a], [bx,bz] = nodes[b];
-      for (let gx = Math.floor(Math.min(ax,bx)/CELL); gx <= Math.floor(Math.max(ax,bx)/CELL); gx++)
-        for (let gz = Math.floor(Math.min(az,bz)/CELL); gz <= Math.floor(Math.max(az,bz)/CELL); gz++) {
-          const k = ck(gx,gz);
-          if (!state.edgeGrid.has(k)) state.edgeGrid.set(k, []);
-          state.edgeGrid.get(k).push(ei);
-        }
-    }
-  }
-  function distToSeg(px,pz,ax,az,bx,bz) {
-    const vx=bx-ax, vz=bz-az, l2=vx*vx+vz*vz;
-    if (l2 < 1e-6) return Math.hypot(px-ax, pz-az);
-    const t = Math.max(0, Math.min(1, ((px-ax)*vx + (pz-az)*vz)/l2));
-    return Math.hypot(px-(ax+t*vx), pz-(az+t*vz));
-  }
-  function findEdgesInRadius(x, z, radiusM) {
-    const { nodes, edges } = state.graph;
-    const r = Math.max(1, Math.ceil(Math.max(radiusM, 25)/CELL));
-    const gx = Math.floor(x/CELL), gz = Math.floor(z/CELL);
-    const seen = new Set(), hits = []; let bestEi = -1, bestD = 1e18;
-    for (let dx=-r; dx<=r; dx++) for (let dz=-r; dz<=r; dz++) {
-      const list = state.edgeGrid.get(ck(gx+dx, gz+dz)); if (!list) continue;
-      for (const ei of list) {
-        if (seen.has(ei)) continue; seen.add(ei);
-        const [a,b] = edges[ei];
-        const d = distToSeg(x,z,nodes[a][0],nodes[a][1],nodes[b][0],nodes[b][1]);
-        if (d < bestD) { bestD = d; bestEi = ei; }
-        if (radiusM > 0 && d <= radiusM) hits.push(ei);
-      }
-    }
-    if (radiusM === 0) {
-      const tol = Math.max(6, Math.min(45, 36000 / Math.pow(2, map.getZoom())));
-      return bestEi >= 0 && bestD <= tol ? [bestEi] : [];
-    }
-    return hits;
-  }
-  function findNearestNode(x, z, maxM = 400) {
-    const nodes = state.graph.nodes, gx = Math.floor(x/CELL), gz = Math.floor(z/CELL), r = Math.max(1, Math.ceil(maxM/CELL));
-    let best = -1, bestD2 = maxM*maxM;
-    for (let dx=-r; dx<=r; dx++) for (let dz=-r; dz<=r; dz++) {
-      const list = state.nodeGrid.get(ck(gx+dx, gz+dz)); if (!list) continue;
-      for (const i of list) { const d2 = (x-nodes[i][0])**2 + (z-nodes[i][1])**2; if (d2 < bestD2) { bestD2 = d2; best = i; } }
-    }
-    return best;
-  }
-  function dijkstra(start, goal) {
-    if (start === goal) return { edges: [], nodes: [start], dist: 0 };
-    const n = state.graph.nodes.length, dist = new Float64Array(n).fill(Infinity);
-    const prevNode = new Int32Array(n).fill(-1), prevEdge = new Int32Array(n).fill(-1);
-    dist[start] = 0; const heap = [[0, start]];
-    const push = it => { heap.push(it); let i = heap.length-1; while (i>0) { const p=(i-1)>>1; if (heap[p][0]<=heap[i][0]) break; [heap[p],heap[i]]=[heap[i],heap[p]]; i=p; } };
-    const pop = () => { const top=heap[0], last=heap.pop(); if (heap.length) { heap[0]=last; let i=0, len=heap.length; while (true) { let s=i, l=2*i+1, r=2*i+2; if (l<len&&heap[l][0]<heap[s][0]) s=l; if (r<len&&heap[r][0]<heap[s][0]) s=r; if (s===i) break; [heap[i],heap[s]]=[heap[s],heap[i]]; i=s; } } return top; };
-    const filter = document.getElementById("brush-filter").value;
-    while (heap.length) {
-      const [d, u] = pop(); if (u === goal) break; if (d > dist[u]) continue;
-      for (const nb of state.adj[u]) {
-        const surf = state.graph.surfaces[nb.ei];
-        let w = nb.w; if (filter === "paved" && surf !== "paved") w *= 50; if (filter === "unpaved" && surf === "paved") w *= 50;
-        if (d + w < dist[nb.v]) { dist[nb.v] = d+w; prevNode[nb.v] = u; prevEdge[nb.v] = nb.ei; push([d+w, nb.v]); }
-      }
-    }
-    if (prevNode[goal] === -1) return null;
-    const edges = [], nodes = [goal]; let cur = goal, realDist = 0;
-    while (cur !== start) { const ei = prevEdge[cur]; edges.push(ei); realDist += state.graph.edges[ei][2]; cur = prevNode[cur]; nodes.push(cur); }
-    edges.reverse(); nodes.reverse(); return { edges, nodes, dist: realDist };
-  }
-
-  const surfGrp = s => s === "track" ? groups.roads_track : (s === "unpaved" ? groups.roads_unpaved : groups.roads_paved);
-  function renderRoads() {
-    groups.roads_paved.clearLayers(); groups.roads_unpaved.clearLayers(); groups.roads_track.clearLayers();
-    const { edges, limits, surfaces } = state.graph;
-    state.edgeLayers = new Array(edges.length);
-    for (let ei = 0; ei < edges.length; ei++) {
-      const [a,b] = edges[ei];
-      const line = L.polyline([state.nodesLL[a], state.nodesLL[b]], { ...edgeStyle(limits[ei], surfaces[ei]), renderer: canvasRenderer, interactive: false });
-      surfGrp(surfaces[ei]).addLayer(line); state.edgeLayers[ei] = line;
-    }
-  }
-  function updateEdgeVis(ei, oldSurf) {
-    const line = state.edgeLayers[ei]; if (!line) return;
-    line.setStyle(edgeStyle(state.graph.limits[ei], state.graph.surfaces[ei]));
-    if (oldSurf && oldSurf !== state.graph.surfaces[ei]) { surfGrp(oldSurf).removeLayer(line); surfGrp(state.graph.surfaces[ei]).addLayer(line); }
-  }
-  function applyEdgeChanges(changes, recordUndo = true, ignoreFilter = false) {
-    const filter = ignoreFilter ? "all" : document.getElementById("brush-filter").value;
-    const applied = [];
-    for (const ch of changes) {
-      const oldLim = state.graph.limits[ch.ei], oldSurf = state.graph.surfaces[ch.ei];
-      if (recordUndo && ((filter === "paved" && oldSurf !== "paved") || (filter === "unpaved" && oldSurf === "paved"))) continue;
-      if (oldLim === ch.limit && oldSurf === ch.surface) continue;
-      const oldLocked = state.lockedSet.has(ch.ei);
-      state.graph.limits[ch.ei] = ch.limit; state.graph.surfaces[ch.ei] = ch.surface;
-      if (ch.locked) state.lockedSet.add(ch.ei); else state.lockedSet.delete(ch.ei);
-      updateEdgeVis(ch.ei, oldSurf);
-      applied.push({ ei: ch.ei, oldLim, oldSurf, oldLocked, newLim: ch.limit, newSurf: ch.surface, newLocked: !!ch.locked });
-    }
-    if (applied.length && recordUndo) {
-      if (state.isBrushing && state.brushBatch) state.brushBatch.push(...applied);
-      else { state.undoStack.push({ type: "edges", items: applied }); state.redoStack.length = 0; }
-      markDirty("graph", applied.length); refreshLayerCounts();
-    }
-    return applied.length;
-  }
-  function undo() {
-    const act = state.undoStack.pop(); if (!act) return;
-    for (let i = act.items.length-1; i >= 0; i--) {
-      const it = act.items[i], cs = state.graph.surfaces[it.ei];
-      state.graph.limits[it.ei] = it.oldLim; state.graph.surfaces[it.ei] = it.oldSurf;
-      if (it.oldLocked) state.lockedSet.add(it.ei); else state.lockedSet.delete(it.ei);
-      updateEdgeVis(it.ei, cs);
-    }
-    state.redoStack.push(act); markDirty("graph", 0); refreshLayerCounts();
-  }
-  function redo() {
-    const act = state.redoStack.pop(); if (!act) return;
-    for (const it of act.items) {
-      const cs = state.graph.surfaces[it.ei];
-      state.graph.limits[it.ei] = it.newLim; state.graph.surfaces[it.ei] = it.newSurf;
-      if (it.newLocked) state.lockedSet.add(it.ei); else state.lockedSet.delete(it.ei);
-      updateEdgeVis(it.ei, cs);
-    }
-    state.undoStack.push(act); markDirty("graph", 0); refreshLayerCounts();
-  }
-  function clearStretch() {
-    state.stretchStart = null;
-    if (state.stretchPreview) { map.removeLayer(state.stretchPreview); state.stretchPreview = null; }
-    if (state.stretchStartMarker) { map.removeLayer(state.stretchStartMarker); state.stretchStartMarker = null; }
-    document.getElementById("sb-extra").textContent = "";
-  }
 
   // Markers
   const ZONE_META = {
@@ -1041,7 +844,6 @@
   }
 
   function clearSel() {
-    if (state.selectedEdgeLayer) { map.removeLayer(state.selectedEdgeLayer); state.selectedEdgeLayer = null; }
     state.selected?.marker?.getElement()?.querySelector(".selected")?.classList.remove("selected");
     if (state.zoneHandles) state.zoneHandles.clearLayers();
   }
@@ -1068,7 +870,7 @@
     const cx = Math.round((poly.reduce((s, p) => s + p[0], 0) / poly.length) * 10) / 10;
     const cz = Math.round((poly.reduce((s, p) => s + p[1], 0) / poly.length) * 10) / 10;
     const uid = Date.now().toString(36).slice(-4);
-    const lim = parseInt(state.brush.limit, 10) || 50;
+    const lim = 50;
     const tz = { name: `Zone ${uid}`, x: cx, z: cz, r: 200, limit: lim, polygon: poly };
     state.speeds.town_zones = state.speeds.town_zones || [];
     state.speeds.town_zones.push(tz);
@@ -1112,27 +914,10 @@
     });
   }
   function selectMarker(ref) { clearSel(); state.selected = ref; ref.marker.getElement()?.firstElementChild?.classList.add("selected"); renderInspector(); }
-  function selectEdge(ei) {
-    clearSel(); const [a,b,d] = state.graph.edges[ei];
-    state.selectedEdgeLayer = L.polyline([state.nodesLL[a], state.nodesLL[b]], { color:"#fff", weight:7, opacity:0.95, interactive:false }).addTo(map);
-    state.selected = { kind:"edge", ei, a, b, d }; renderInspector();
-  }
   function renderInspector() {
     const body = document.getElementById("inspector-body"), kindEl = document.getElementById("insp-kind"), sel = state.selected;
-    if (!sel) { kindEl.textContent = ""; body.className = "hint"; body.innerHTML = 'Click any road edge or marker to inspect. Drag markers in <b>Inspect</b> mode.'; return; }
+    if (!sel) { kindEl.textContent = ""; body.className = "hint"; body.innerHTML = 'Click any speed zone polygon, sign, camera, or POI marker to inspect and edit. Drag markers or polygon vertices in <b>Inspect</b> mode.'; return; }
     body.className = "";
-    if (sel.kind === "edge") {
-      const lim = state.graph.limits[sel.ei], surf = state.graph.surfaces[sel.ei], lk = state.lockedSet.has(sel.ei);
-      kindEl.textContent = `EDGE #${sel.ei}`;
-      body.innerHTML = `<div class="grid2"><div class="field"><label>Length</label><input type="text" value="${sel.d.toFixed(1)} m" readonly/></div><div class="field"><label>Nodes</label><input type="text" value="${sel.a} ↔ ${sel.b}" readonly/></div></div>
-        <div class="grid2"><div class="field"><label>Speed Limit</label><select id="ie-lim">${[0,30,50,60,70,80,100,120].map(v=>`<option value="${v}" ${v===lim?"selected":""}>${v===0?"Unlimited":v+" km/h"}</option>`).join("")}</select></div>
-        <div class="field"><label>Surface</label><select id="ie-surf">${["paved","unpaved","track"].map(s=>`<option value="${s}" ${s===surf?"selected":""}>${s}</option>`).join("")}</select></div></div>
-        <label class="check-row"><input type="checkbox" id="ie-lock" ${lk?"checked":""}/> Locked (manual edit)</label>`;
-      const ap = () => { const nl=parseInt(document.getElementById("ie-lim").value,10), ns=document.getElementById("ie-surf").value; applyEdgeChanges([{ei:sel.ei,limit:ns==="paved"?nl:0,surface:ns,locked:true}],true,true); renderInspector(); };
-      document.getElementById("ie-lim").onchange = ap; document.getElementById("ie-surf").onchange = ap;
-      document.getElementById("ie-lock").onchange = e => { if (e.target.checked) state.lockedSet.add(sel.ei); else state.lockedSet.delete(sel.ei); markDirty("graph",1); };
-      return;
-    }
     if (sel.kind === "town_zone") {
       const tz = sel.item;
       const isPoly = Array.isArray(tz.polygon) && tz.polygon.length >= 3;
@@ -1207,9 +992,6 @@
 
   // Layers
   const LAYER_DEFS = [
-    { key:"roads_paved", label:"Paved Roads", color:"#22c55e", glyph:"━", on:true },
-    { key:"roads_unpaved", label:"Unpaved / Tracks", color:"#9ca3af", glyph:"┄", on:true },
-    { key:"roads_track", label:"Race Track Edges", color:"#E52421", glyph:"━", on:true },
     { key:"garages", label:"Garages", color:"#E52421", glyph:"G", on:true },
     { key:"meeting", label:"Meeting Points", color:"#a855f7", glyph:"M", on:true },
     { key:"restaurants", label:"Restaurants", color:"#f59e0b", glyph:"R", on:true },
@@ -1228,9 +1010,7 @@
     document.querySelectorAll("[data-layer]").forEach(cb => cb.onchange = () => { if (cb.checked) map.addLayer(groups[cb.dataset.layer]); else map.removeLayer(groups[cb.dataset.layer]); });
   }
   function refreshLayerCounts() {
-    let p=0,u=0,t=0; for (const s of state.graph.surfaces) { if (s==="paved") p++; else if (s==="unpaved") u++; else t++; }
     const set = (k,v) => { const e=document.getElementById("lcnt-"+k); if (e) e.textContent=v; };
-    set("roads_paved",p); set("roads_unpaved",u); set("roads_track",t);
     set("garages",state.locations.garages.length);
     set("meeting",state.locations.zones.filter(z=>z.type==="Meeting Point").length);
     set("restaurants",state.locations.zones.filter(z=>z.type==="Restaurant").length);
@@ -1238,15 +1018,6 @@
     set("gas",state.locations.zones.filter(z=>z.type==="Gas Station").length);
     set("pois",state.locations.zones.filter(z=>!["Meeting Point","Restaurant","Hotel","Gas Station"].includes(z.type)).length);
     set("cameras",state.speeds.cameras.length); set("town_gates",(state.speeds.town_gates||[]).length); set("signs",state.speeds.signs.length); set("town_zones",(state.speeds.town_zones||[]).length);
-  }
-  function buildPaletteUI() {
-    const pal = document.getElementById("palette");
-    pal.innerHTML = PALETTE.map(p => `<div class="swatch${p.id===state.brush.id?" active":""}" data-pid="${p.id}"><span class="dot" style="background:${p.color}"></span>${p.label}</div>`).join("");
-    pal.querySelectorAll(".swatch").forEach(el => el.onclick = () => {
-      state.brush = PALETTE.find(p => p.id === el.dataset.pid);
-      pal.querySelectorAll(".swatch").forEach(x => x.classList.toggle("active", x === el));
-      document.getElementById("active-brush-lbl").textContent = state.brush.surface === "paved" ? (state.brush.limit === 0 ? "Unlimited" : `${state.brush.limit} km/h`) : state.brush.label;
-    });
   }
 
   // ---- FULL-WIDTH PARAMETERS ----
@@ -1703,25 +1474,15 @@
 
   // ---- FULL-WIDTH STATS ----
   function refreshStats() {
-    const buckets = [
-      { k:"30", l:"30 km/h", c:"#22d3ee", cnt:0, m:0 }, { k:"50", l:"50 km/h", c:"#3b82f6", cnt:0, m:0 },
-      { k:"60", l:"60 km/h", c:"#818cf8", cnt:0, m:0 }, { k:"70", l:"70 km/h", c:"#f59e0b", cnt:0, m:0 },
-      { k:"80", l:"80 km/h", c:"#f97316", cnt:0, m:0 }, { k:"100", l:"100+ km/h", c:"#22c55e", cnt:0, m:0 },
-      { k:"unlim", l:"Unlimited", c:"#e879f9", cnt:0, m:0 }, { k:"unpaved", l:"Unpaved", c:"#9ca3af", cnt:0, m:0 },
-      { k:"track", l:"Track", c:"#E52421", cnt:0, m:0 },
-    ];
-    const byK = Object.fromEntries(buckets.map(b => [b.k, b]));
-    let totM = 0, pavedM = 0;
-    for (let i = 0; i < state.graph.edges.length; i++) {
-      const d = state.graph.edges[i][2], lim = state.graph.limits[i], s = state.graph.surfaces[i];
-      totM += d; if (s === "paved") pavedM += d;
-      let k = s==="track"?"track":(s==="unpaved"?"unpaved":(lim===0?"unlim":(lim<=30?"30":(lim<=50?"50":(lim<=60?"60":(lim<=70?"70":(lim<=80?"80":"100")))))));
-      byK[k].cnt++; byK[k].m += d;
-    }
+    const zones = state.speeds.town_zones || [];
+    const signs = state.speeds.signs || [];
+    const limCnt = {};
+    zones.forEach(z => { const k = `Zone ${z.limit||50} km/h`; limCnt[k] = (limCnt[k]||0) + 1; });
+    signs.forEach(s => { const k = s.limit === 0 ? "Sign End-of-Limit" : `Sign ${s.limit} km/h`; limCnt[k] = (limCnt[k]||0) + 1; });
     document.getElementById("stats-kpis").innerHTML = [
-      [(totM/1000).toFixed(1)+" km", "Total Road Network"],
-      [(pavedM/1000).toFixed(1)+" km", "Paved Roads"],
-      [state.graph.edges.length.toLocaleString(), "Road Segments"],
+      [zones.length, "Speed Zones"],
+      [signs.length, "Speed Signs"],
+      [(state.speeds.town_gates||[]).length, "Town Gates"],
       [state.cars.length, "Cars in Catalog"],
       [state.locations.garages.length + state.locations.zones.length, "Garages & POIs"],
       [state.speeds.cameras.length, "Speed Cameras"],
@@ -1729,16 +1490,17 @@
       [state.rpData.cargo_items.length, "Cargo Items"],
     ].map(([v,l]) => `<div class="kpi"><div class="kpi-val">${v}</div><div class="kpi-lbl">${l}</div></div>`).join("");
 
-    const maxM = Math.max(1, ...buckets.map(b => b.m));
-    document.getElementById("stats-roads").innerHTML = buckets.map(b =>
-      `<div class="stat-row"><span class="dot" style="background:${b.c}"></span><span style="width:76px;font-weight:700;">${b.l}</span><div class="stat-bar-wrap"><div class="stat-bar" style="width:${(100*b.m/maxM).toFixed(1)}%;background:${b.c}"></div></div><span class="stat-val">${(b.m/1000).toFixed(1)} km (${b.cnt})</span></div>`
+    const entries = Object.entries(limCnt).sort((a,b) => b[1] - a[1]);
+    const maxC = Math.max(1, ...entries.map(e => e[1]));
+    document.getElementById("stats-roads").innerHTML = entries.map(([k, v]) =>
+      `<div class="stat-row"><span style="width:130px;font-weight:700;">${k}</span><div class="stat-bar-wrap"><div class="stat-bar" style="width:${(100*v/maxC).toFixed(1)}%;background:var(--red);"></div></div><span class="stat-val">${v}</span></div>`
     ).join("");
 
     document.getElementById("stats-markers").innerHTML = [
       ["Garages", state.locations.garages.length], ["Meeting Points", state.locations.zones.filter(z=>z.type==="Meeting Point").length],
       ["Restaurants", state.locations.zones.filter(z=>z.type==="Restaurant").length], ["Hotels", state.locations.zones.filter(z=>z.type==="Hotel").length],
       ["Fuel Stations", state.locations.zones.filter(z=>z.type==="Gas Station").length], ["POIs", state.locations.zones.filter(z=>z.type==="POI").length],
-      ["Speed Cameras", state.speeds.cameras.length], ["Speed Signs", state.speeds.signs.length], ["Manually Locked Edges", state.lockedSet.size],
+      ["Speed Cameras", state.speeds.cameras.length], ["Speed Signs", state.speeds.signs.length], ["Town Gates", (state.speeds.town_gates||[]).length], ["Speed Zones", (state.speeds.town_zones||[]).length],
     ].map(([k,v]) => `<div class="stat-row"><span style="font-weight:600;">${k}</span><span class="spacer"></span><span style="font-weight:700;color:#fff;">${v}</span></div>`).join("");
 
     const clsCnt = {}; state.cars.forEach(c => { const k = c.legal ? "Road Legal" : `Track (${(c.race_class||"other").toUpperCase()})`; clsCnt[k] = (clsCnt[k]||0)+1; });
@@ -1746,20 +1508,19 @@
       `<div class="stat-row"><span style="font-weight:600;">${k}</span><span class="spacer"></span><span style="font-weight:700;color:#fff;">${v} cars</span></div>`
     ).join("");
 
-    const mt = state.graph.meta || {};
-    document.getElementById("stats-meta").innerHTML = `<div><b>Schema:</b> v${mt.version||2}</div><div><b>Nodes:</b> ${state.graph.nodes.length} · <b>Edges:</b> ${state.graph.edges.length}</div><div><b>Seeded:</b> ${mt.seeded_at||"—"}</div><div><b>Updated:</b> ${mt.updated_at||"—"}</div><div><b>Source:</b> ${mt.source||"OSM + verified signs"}</div>`;
+    const mt = (state.graph && state.graph.meta) || {};
+    document.getElementById("stats-meta").innerHTML = `<div><b>Schema:</b> v${mt.version||2}</div><div><b>GPS Geometry:</b> ${state.graph.nodes_count||0} nodes · ${state.graph.edges_count||0} edges</div><div><b>Seeded:</b> ${mt.seeded_at||"—"}</div><div><b>Updated:</b> ${mt.updated_at||"—"}</div><div><b>Source:</b> ${mt.source||"Zones + Signs"}</div>`;
   }
 
   // Tools & Map Events
   function setTool(tool) {
-    state.tool = tool; clearStretch(); clearZoneDraft();
+    state.tool = tool; clearZoneDraft();
     document.querySelectorAll("#map-toolbar .tool").forEach(b => b.classList.toggle("active", b.dataset.tool === tool));
     document.getElementById("map-wrap").className = "mode-" + tool;
     document.getElementById("add-type-row").style.display = tool === "add" ? "flex" : "none";
     document.getElementById("zone-draft-row").style.display = tool === "zone" ? "flex" : "none";
-    document.getElementById("sb-tool").textContent = "Mode: " + { inspect:"Inspect / Pan", brush:"Speed Paint Brush", stretch:"2-Click Stretch Paint", add:"Add Marker", zone:"Draw Speed Zone Polygon" }[tool];
+    document.getElementById("sb-tool").textContent = "Mode: " + { inspect:"Inspect / Pan", add:"Add Marker", zone:"Draw Speed Zone Polygon" }[tool];
     document.getElementById("sb-extra").textContent = tool === "zone" ? "Click map corners, then Enter or Finish Zone" : "";
-    if (tool === "brush") map.dragging.disable(); else map.dragging.enable();
   }
   document.getElementById("btn-zone-finish").onclick = finishZoneDraft;
   document.getElementById("btn-zone-cancel").onclick = () => { clearZoneDraft(); setTool("inspect"); };
@@ -1770,62 +1531,23 @@
     document.querySelectorAll("#basemap-switch .btn").forEach(x => x.classList.toggle("active", x === b));
   });
 
-  function paintAt(ll) {
-    const [x,z] = llToXZ(ll.lat, ll.lng), rad = parseFloat(document.getElementById("brush-radius").value) || 0;
-    const eis = findEdgesInRadius(x, z, rad); if (!eis.length) return;
-    applyEdgeChanges(eis.map(ei => ({ ei, limit: state.brush.limit, surface: state.brush.surface, locked: true })), true);
-  }
-  map.on("mousedown", e => { if (state.tool === "brush" && e.originalEvent.button === 0) { state.isBrushing = true; state.brushBatch = []; paintAt(e.latlng); } });
-  window.addEventListener("mouseup", () => {
-    if (state.isBrushing) { state.isBrushing = false; if (state.brushBatch?.length) { state.undoStack.push({ type:"edges", items:state.brushBatch }); state.redoStack.length = 0; updateDirtyUI(); } state.brushBatch = null; }
-  });
   map.on("mousemove", e => {
     if (!state.tf) return;
     const [x,z] = llToXZ(e.latlng.lat, e.latlng.lng);
     document.getElementById("sb-coord").innerHTML = `X: ${x.toFixed(1)} &nbsp; Z: ${z.toFixed(1)}`;
     document.getElementById("sb-ll").textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
-    if (state.isBrushing && state.tool === "brush") { paintAt(e.latlng); return; }
-    if (state.tool === "stretch" && state.stretchStart !== null) {
-      const target = findNearestNode(x, z, 500);
-      if (target >= 0) {
-        const res = dijkstra(state.stretchStart, target);
-        if (state.stretchPreview) map.removeLayer(state.stretchPreview);
-        if (res && res.nodes.length >= 2) {
-          state.stretchPreview = L.polyline(res.nodes.map(i => state.nodesLL[i]), { color:"#fff", weight:6, opacity:0.9, dashArray:"8,6", interactive:false }).addTo(map);
-          document.getElementById("sb-extra").textContent = `Stretch: ${res.edges.length} edges · ${(res.dist/1000).toFixed(2)} km`;
-        } else { state.stretchPreview = null; document.getElementById("sb-extra").textContent = res ? "Same node" : "No path"; }
-      }
-    }
   });
   map.on("click", e => {
     if (!state.tf) return;
     const [x,z] = llToXZ(e.latlng.lat, e.latlng.lng);
     if (state.tool === "inspect") {
-      const eis = findEdgesInRadius(x, z, 0); if (eis.length) selectEdge(eis[0]); else { clearSel(); state.selected = null; renderInspector(); }
-    } else if (state.tool === "stretch") {
-      const node = findNearestNode(x, z, 500); if (node < 0) return;
-      if (state.stretchStart === null) {
-        state.stretchStart = node;
-        state.stretchStartMarker = L.circleMarker(state.nodesLL[node], { radius:7, color:"#fff", weight:2, fillColor:"#22c55e", fillOpacity:1, interactive:false }).addTo(map);
-        document.getElementById("sb-extra").textContent = `Start #${node} — click end node`;
-      } else {
-        const res = dijkstra(state.stretchStart, node);
-        if (res && res.edges.length) {
-          const n = applyEdgeChanges(res.edges.map(ei => ({ ei, limit:state.brush.limit, surface:state.brush.surface, locked:true })), true);
-          showToast(`Painted ${n} edges (${(res.dist/1000).toFixed(2)} km)`);
-        }
-        const chain = e.originalEvent.shiftKey; clearStretch();
-        if (chain) {
-          state.stretchStart = node;
-          state.stretchStartMarker = L.circleMarker(state.nodesLL[node], { radius:7, color:"#fff", weight:2, fillColor:"#22c55e", fillOpacity:1, interactive:false }).addTo(map);
-        }
-      }
+      clearSel(); state.selected = null; renderMarkers(); renderInspector();
     } else if (state.tool === "add") {
       const kind = document.getElementById("add-type").value, rx = Math.round(x*10)/10, rz = Math.round(z*10)/10, uid = Date.now().toString(36).slice(-5);
       let item, sec;
       if (kind === "camera") { item = { id:`cam_${uid}`, name:`New Camera ${uid}`, x:rx, z:rz, limit:50 }; state.speeds.cameras.push(item); sec="speeds"; }
-      else if (kind === "sign") { item = { x:rx, z:rz, limit:state.brush.limit||50, code:`274_${state.brush.limit||50}`, yaw:0 }; state.speeds.signs.push(item); sec="speeds"; }
-      else if (kind === "town_gate") { state.speeds.town_gates = state.speeds.town_gates || []; item = { name:`Gate ${uid}`, x:rx, z:rz, yaw:0, limit:state.brush.limit||50 }; state.speeds.town_gates.push(item); sec="speeds"; }
+      else if (kind === "sign") { item = { x:rx, z:rz, limit:70, code:"274_70", yaw:0 }; state.speeds.signs.push(item); sec="speeds"; }
+      else if (kind === "town_gate") { state.speeds.town_gates = state.speeds.town_gates || []; item = { name:`Gate ${uid}`, x:rx, z:rz, yaw:0, limit:50 }; state.speeds.town_gates.push(item); sec="speeds"; }
       else if (kind === "garage") { item = { id:`g_${uid}`, name:"New Garage", town:"Eifel", slots:2, price:30000, starter:false, trackside:false, x:rx, z:rz, radius:65 }; state.locations.garages.push(item); sec="locations"; }
       else { item = { id:`z_${uid}`, name:`New ${kind}`, type:kind, town:"Eifel", x:rx, z:rz, radius:65 }; state.locations.zones.push(item); sec="locations"; }
       markDirty(sec, 1); renderMarkers(); const ref = state.markerRefs.find(r => r.item === item); if (ref) selectMarker(ref); setTool("inspect");
@@ -1852,7 +1574,6 @@
   // Save
   async function saveAll() {
     const payload = {};
-    if (state.dirty.graph) payload.graph_patch = { limits: state.graph.limits, surfaces: state.graph.surfaces, locked: Array.from(state.lockedSet).sort((a,b)=>a-b) };
     if (state.dirty.locations) payload.locations = state.locations;
     if (state.dirty.speeds) payload.speeds = state.speeds;
     if (state.dirty.balance) payload.balance = state.balance;
@@ -1875,22 +1596,18 @@
     if (!confirm("Stop the local EVO-RP Admin Panel server? (You can close this tab afterward.)")) return;
     try { await fetch("/api/shutdown", { method: "POST" }); showToast("Admin server stopped — you may close this tab."); } catch (e) {}
   };
-  document.getElementById("btn-undo").onclick = undo;
-  document.getElementById("btn-redo").onclick = redo;
 
   document.addEventListener("keydown", e => {
     const tag = (e.target.tagName||"").toLowerCase(), typing = ["input","textarea","select"].includes(tag);
     if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="s") { e.preventDefault(); saveAll(); return; }
-    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z" && !typing) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
-    if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="y" && !typing) { e.preventDefault(); redo(); return; }
     if (typing || state.view !== "map") return;
-    if (e.key==="1") setTool("inspect"); else if (e.key==="2") setTool("brush"); else if (e.key==="3") setTool("stretch"); else if (e.key==="4") setTool("add"); else if (e.key==="5") setTool("zone");
+    if (e.key==="1") setTool("inspect"); else if (e.key==="2") setTool("add"); else if (e.key==="3") setTool("zone");
     else if (e.key==="Enter" && state.tool==="zone") { e.preventDefault(); finishZoneDraft(); }
-    else if (e.key==="Escape") { clearStretch(); clearZoneDraft(); clearSel(); state.selected=null; renderMarkers(); renderInspector(); }
+    else if (e.key==="Escape") { clearZoneDraft(); clearSel(); state.selected=null; renderMarkers(); renderInspector(); }
   });
 
   async function init() {
-    buildPaletteUI(); buildLayersUI();
+    buildLayersUI();
     try {
       const data = await (await fetch("/api/data")).json();
       state.graph = data.graph; state.locations = data.locations; state.speeds = data.speeds;
@@ -1899,9 +1616,9 @@
       state.rpData = data.rp_data || { people_names: [], cargo_items: [] };
       state.sponsors = data.sponsors || []; state.defaultSponsors = data.default_sponsors || [];
       state.progression = data.progression || null; state.defaultProgression = data.default_progression || null;
-      state.tf = state.graph.meta.transform; state.lockedSet = new Set(state.graph.locked || []);
-      buildIndices(); renderRoads(); renderMarkers(); renderParams(); renderSponsors(); renderProgression(); renderCarTable(); renderNames(); renderCargoTable(); refreshStats(); updateDirtyUI();
-      showToast(`Loaded ${state.graph.edges.length} roads · ${state.cars.length} cars · ${state.markerRefs.length} markers`);
+      state.tf = state.graph.meta.transform;
+      renderMarkers(); renderParams(); renderSponsors(); renderProgression(); renderCarTable(); renderNames(); renderCargoTable(); refreshStats(); updateDirtyUI();
+      showToast(`Loaded ${(state.speeds.town_zones||[]).length} zones · ${(state.speeds.signs||[]).length} signs · ${state.cars.length} cars`);
     } catch (err) { showToast(`Load failed: ${err.message}`, true); }
   }
   init();

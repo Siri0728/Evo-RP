@@ -73,19 +73,20 @@ def _write_json_atomic(path: str, data, compact: bool = False):
 
 
 def _load_bundle() -> dict:
-    graph = _read_json(GRAPH_PATH, {"nodes": [], "edges": []})
-    meta = graph.get("meta") if isinstance(graph.get("meta"), dict) else {}
-    if "transform" not in meta:
-        meta["transform"] = dict(EIFEL_TRANSFORM)
-    meta.setdefault("version", 2)
-    graph["meta"] = meta
-    n_edges = len(graph.get("edges", []))
-    if not isinstance(graph.get("limits"), list) or len(graph["limits"]) != n_edges:
-        graph["limits"] = [100] * n_edges
-    if not isinstance(graph.get("surfaces"), list) or len(graph["surfaces"]) != n_edges:
-        graph["surfaces"] = ["paved"] * n_edges
-    if not isinstance(graph.get("locked"), list):
-        graph["locked"] = []
+    graph_raw = _read_json(GRAPH_PATH, {})
+    meta = graph_raw.get("meta") if isinstance(graph_raw.get("meta"), dict) else {}
+    tf = meta.get("transform") if isinstance(meta.get("transform"), dict) else dict(EIFEL_TRANSFORM)
+    graph_info = {
+        "meta": {
+            "version": meta.get("version", 2),
+            "transform": tf,
+            "seeded_at": meta.get("seeded_at", "—"),
+            "updated_at": meta.get("updated_at", "—"),
+            "source": "Zones + Signs (OSM geometry for GPS/unpaved detection)",
+        },
+        "nodes_count": len(graph_raw.get("nodes", [])) if isinstance(graph_raw.get("nodes"), list) else 0,
+        "edges_count": len(graph_raw.get("edges", [])) if isinstance(graph_raw.get("edges"), list) else 0,
+    }
 
     locations = _read_json(LOC_PATH, {"garages": [], "zones": []})
     locations.setdefault("garages", [])
@@ -142,7 +143,7 @@ def _load_bundle() -> dict:
     return {
         "version": APP_VERSION,
         "root": ROOT,
-        "graph": graph,
+        "graph": graph_info,
         "locations": locations,
         "speeds": speeds,
         "balance": balance,
@@ -242,32 +243,6 @@ class AdminHandler(BaseHTTPRequestHandler):
         sizes = {}
         try:
             with _WRITE_LOCK:
-                if "graph_patch" in payload:
-                    patch = payload["graph_patch"]
-                    graph = _read_json(GRAPH_PATH, {"nodes": [], "edges": []})
-                    n_edges = len(graph.get("edges", []))
-                    new_limits = patch.get("limits")
-                    new_surfaces = patch.get("surfaces")
-                    if not isinstance(new_limits, list) or len(new_limits) != n_edges:
-                        raise ValueError(f"limits length mismatch ({len(new_limits) if isinstance(new_limits, list) else 'bad'} != {n_edges})")
-                    if not isinstance(new_surfaces, list) or len(new_surfaces) != n_edges:
-                        raise ValueError(f"surfaces length mismatch ({len(new_surfaces) if isinstance(new_surfaces, list) else 'bad'} != {n_edges})")
-                    graph["limits"] = [max(0, int(v)) for v in new_limits]
-                    graph["surfaces"] = [
-                        s if s in ("paved", "unpaved", "track") else "paved"
-                        for s in new_surfaces
-                    ]
-                    if isinstance(patch.get("locked"), list):
-                        graph["locked"] = sorted({int(i) for i in patch["locked"] if 0 <= int(i) < n_edges})
-                    meta = graph.get("meta") if isinstance(graph.get("meta"), dict) else {}
-                    meta["version"] = 2
-                    meta.setdefault("transform", dict(EIFEL_TRANSFORM))
-                    meta["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                    graph["meta"] = meta
-                    _write_json_atomic(GRAPH_PATH, graph, compact=True)
-                    saved.append("eifel_road_graph.json")
-                    sizes["eifel_road_graph.json"] = os.path.getsize(GRAPH_PATH)
-
                 if "locations" in payload:
                     locs = payload["locations"]
                     if not isinstance(locs, dict) or not isinstance(locs.get("garages"), list) or not isinstance(locs.get("zones"), list):

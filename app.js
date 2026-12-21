@@ -8,7 +8,8 @@ let STATE = null;
 let ACTIVE_APP = 'home';
 let PROFILE_OPEN = false;
 let GARAGE_TAB = 'fleet';
-let FINANCE_TAB = 'ins';
+let FINANCE_TAB = 'summary';
+let CLUB_TAB = 'spon';
 let PIT_TAB = 'food';
 let DEALER_SEARCH = '';
 let COLL_FILTER = 'all';
@@ -76,9 +77,9 @@ function openAwakeMenu(show) {
     const fb = STATE.flashback || { remaining: 0, limit: 4, available: false };
     const fbBtn = document.getElementById('btn-awake-flashback');
     const fbHint = document.getElementById('awake-fb-hint');
-    if (t) t.textContent = STATE.status_label || 'AWAKE';
-    if (sub) sub.textContent = `Balance ${Number(STATE.balance || 0).toLocaleString()} €`;
-    if (fbHint) fbHint.textContent = `${fb.remaining} / ${fb.limit} Dream Tokens left · resets on the 1st`;
+    if (t) t.textContent = tr(STATE.status_label || 'AWAKE');
+    if (sub) sub.textContent = `${tr('Balance')} ${Number(STATE.balance || 0).toLocaleString()} €`;
+    if (fbHint) fbHint.textContent = `${fb.remaining} / ${fb.limit} ${tr('Dream Tokens left')} · ${tr('resets on the 1st')}`;
     if (fbBtn) fbBtn.disabled = !fb.available;
   }
   m.style.display = show ? 'flex' : 'none';
@@ -108,17 +109,17 @@ function showPhoneDialog(opts) {
     const bCancel = document.getElementById('pd-cancel');
     const bOk = document.getElementById('pd-ok');
     if (!m) { resolve(null); return; }
-    t.textContent = opts.title || 'CONFIRM';
-    msg.textContent = opts.msg || '';
+    t.textContent = tr(opts.title || 'CONFIRM');
+    msg.textContent = tr(opts.msg || '');
     if (opts.input) {
       inp.style.display = 'block';
       inp.value = opts.defaultVal ?? '';
-      inp.placeholder = opts.placeholder || '';
+      inp.placeholder = tr(opts.placeholder || '');
     } else {
       inp.style.display = 'none';
     }
     bCancel.style.display = opts.alertOnly ? 'none' : '';
-    bOk.textContent = opts.confirmText || 'Confirm';
+    bOk.textContent = tr(opts.confirmText || 'Confirm');
     bOk.className = 'xs ' + (opts.confirmCls || 'green');
     m.style.display = 'flex';
     if (opts.input) setTimeout(() => { inp.focus(); inp.select(); }, 30);
@@ -363,13 +364,25 @@ function setGarageTab(tab) {
 }
 
 function setFinanceTab(tab) {
-  const valid = ['ins', 'loans', 'spon', 'lic'];
-  FINANCE_TAB = valid.includes(tab) ? tab : 'ins';
+  const valid = ['summary', 'ins', 'loans'];
+  FINANCE_TAB = valid.includes(tab) ? tab : 'summary';
   valid.forEach(t => {
     const b = document.getElementById('ftab-' + t);
     const p = document.getElementById('fpane-' + t);
     if (b) b.classList.toggle('active', t === FINANCE_TAB);
     if (p) p.classList.toggle('active', t === FINANCE_TAB);
+  });
+  if (STATE) renderActiveApp(STATE);
+}
+
+function setClubTab(tab) {
+  const valid = ['spon', 'lic'];
+  CLUB_TAB = valid.includes(tab) ? tab : 'spon';
+  valid.forEach(t => {
+    const b = document.getElementById('ctab-' + t);
+    const p = document.getElementById('cpane-' + t);
+    if (b) b.classList.toggle('active', t === CLUB_TAB);
+    if (p) p.classList.toggle('active', t === CLUB_TAB);
   });
   if (STATE) renderActiveApp(STATE);
 }
@@ -468,15 +481,24 @@ function renderParkPopups(pp) {
   const hostEl = document.getElementById('popup-hud');
   if (!pillEl) return;
   if (!pp) {
-    if (pillEl.classList.contains('show')) {
+    if (pillEl.classList.contains('show') && !pillEl.classList.contains('hiding')) {
       pillEl.classList.remove('show');
-      setHtmlCached('park-popup', '');
+      pillEl.classList.add('hiding');
+      LAST_POPUP_HTML = '';
+      clearTimeout(window._popHideT);
+      window._popHideT = setTimeout(() => {
+        pillEl.classList.remove('hiding');
+        setHtmlCached('park-popup', '');
+        syncPopupSize(false);
+      }, 190);
+    } else if (!pillEl.classList.contains('hiding')) {
+      LAST_POPUP_HTML = '';
+      syncPopupSize(false);
     }
-    if (hostEl) hostEl.style.background = 'transparent';
-    LAST_POPUP_HTML = '';
-    syncPopupSize(false);
     return;
   }
+  clearTimeout(window._popHideT);
+  pillEl.classList.remove('hiding');
   const zid = (pp.zone_id || '').replace(/'/g, "\\'");
   const tagsHtml = renderTagPills(pp.tags);
   const itemHtml = pp.item_line ? `<div class="offer-item-line no-i18n">${esc(convertUnitsText(pp.item_line))}</div>` : '';
@@ -508,7 +530,11 @@ function renderParkPopups(pp) {
     : (pp.kind === 'tutorial' ? ' tutorial'
     : (pp.kind === 'shift' ? ' shift'
     : (pp.kind === 'repair' ? ' repair' : ''))));
-  if (hostEl) hostEl.style.background = 'transparent';
+  const bgMap = { fine: '#180C0F', payment: '#12141A', tutorial: '#0D1520', shift: '#0C1510', repair: '#16120B' };
+  const bgCol = bgMap[pp.kind] || '#17161B';
+  if (hostEl) hostEl.style.background = bgCol;
+  document.documentElement.style.background = bgCol;
+  document.body.style.background = bgCol;
   const clsTarget = 'park-popup show' + kindCls;
   const changed = (html !== LAST_POPUP_HTML) || !POPUP_SHOWN || (pillEl.className !== clsTarget);
   LAST_POPUP_HTML = html;
@@ -721,7 +747,9 @@ function buildMissionCardHtml(m) {
   const arrowHtml = hasArrow
     ? `<span class="mc-nav-arrow" title="Direction to waypoint"><span style="display:inline-flex;transform:rotate(${Number(m.nav_angle).toFixed(1)}deg);">${SVG_ARROW}</span></span>`
     : SVG_PIN;
-  const navDistHtml = m.nav_dist ? `<span class="mc-nav-dist num">${esc(convertUnitsText(m.nav_dist))}</span>` : '';
+  // Only show distance next to route when progress bar isn't already showing destination distance!
+  const showDistOnRoute = (isPickupOnly || isLoading || !m.has_pace_bar);
+  const navDistHtml = (showDistOnRoute && m.nav_dist) ? `<span class="mc-nav-dist num">${esc(convertUnitsText(m.nav_dist))}</span>` : '';
 
   const subjSubHtml = m.subject_sub ? `<div class="mc-subj-sub no-i18n">${esc(m.subject_sub)}</div>` : '';
   const destSubHtml = m.dest_preview ? `<div class="mc-dest-sub no-i18n">${SVG_FLAG}<span>${esc(convertUnitsText(m.dest_preview))}</span></div>` : '';
@@ -801,10 +829,13 @@ function buildMissionCardHtml(m) {
   }
 
   const mcTagsHtml = renderTagPills((m.tags && m.tags.length) ? m.tags : (m.tier ? [m.tier + streakTag] : []));
+  const estPayHtml = (m.est_payout && Number(m.est_payout) > 0)
+    ? `<span class="mc-pay">~${Math.round(Number(m.est_payout)).toLocaleString()} €</span>`
+    : (streakTag ? `<span class="mc-tier">${esc(streakTag.trim())}</span>` : '');
   return `
     <div class="mc-top">
       <span class="mc-cat">${catIcon}<span>${esc(tr(m.title))}</span></span>
-      ${streakTag ? `<span class="mc-tier">${esc(streakTag.trim())}</span>` : ''}
+      ${estPayHtml}
     </div>
     ${mcTagsHtml}
     <div class="mc-subj no-i18n">${esc(m.subject)}</div>
@@ -821,15 +852,20 @@ function buildMissionCardHtml(m) {
 function goHome() { openApp('home'); }
 
 window.addEventListener('keydown', e => {
+  const tag = (e.target && e.target.tagName || '').toLowerCase();
+  const typing = ['input', 'textarea', 'select'].includes(tag);
   if (e.key === 'Tab' && !e.altKey && !e.ctrlKey) {
+    // Prevent WebView2 focus traversal; Win32 hotkey_worker handles TAB / Shift+TAB authoritatively (zero double-fire!)
     e.preventDefault();
-    if (e.repeat) return;
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
     }
-    if (window.pywebview && pywebview.api) {
-      if (e.shiftKey) pywebview.api.toggle_pills();
-      else pywebview.api.toggle_phone();
+    return;
+  }
+  if (!typing && (e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (window.pywebview && pywebview.api && pywebview.api.focus_game_key) {
+      e.preventDefault();
+      pywebview.api.focus_game_key('M');
     }
     return;
   }
@@ -848,14 +884,19 @@ function showNotifications(msg, kind) {
   }
   const ub = document.getElementById('under-banner');
   if (!ub) return;
-  ub.textContent = msg.toUpperCase();
-  ub.className = 'under-pill-banner show ' + kind;
-
   clearTimeout(window._toastT);
+  clearTimeout(window._toastOutT);
+  ub.textContent = tr(msg).toUpperCase();
+  ub.className = 'under-pill-banner show ' + (kind || 'info');
+
   window._toastT = setTimeout(() => {
     ub.classList.remove('show');
-    requestAnimationFrame(syncCompactSize);
-  }, 14000);
+    ub.classList.add('hiding');
+    window._toastOutT = setTimeout(() => {
+      ub.className = 'under-pill-banner';
+      requestAnimationFrame(syncCompactSize);
+    }, 230);
+  }, 11000);
   requestAnimationFrame(syncCompactSize);
 }
 
@@ -928,6 +969,18 @@ function onSignSlider() {
   }, 45);
 }
 
+let _alertSlideT = null;
+function onAlertSlider() {
+  const ax = parseInt(document.getElementById('rng-alert-x').value, 10) || 0;
+  const ay = parseInt(document.getElementById('rng-alert-y').value, 10) || 0;
+  const lbl = document.getElementById('lbl-alert-xy');
+  if (lbl) lbl.textContent = `X ${ax >= 0 ? '+' : ''}${ax} · Y ${ay >= 0 ? '+' : ''}${ay}`;
+  clearTimeout(_alertSlideT);
+  _alertSlideT = setTimeout(() => {
+    if (window.pywebview && pywebview.api && pywebview.api.set_alert_pos) pywebview.api.set_alert_pos(ax, ay);
+  }, 45);
+}
+
 let _safeSlideT = null;
 function onSafezoneSlider() {
   const hx = parseInt(document.getElementById('rng-safe-x').value, 10) || 0;
@@ -975,6 +1028,19 @@ function renderActiveApp(s) {
       } else {
         bwEl.style.display = 'none';
       }
+    }
+
+    const bdFin = document.getElementById('badge-finance');
+    if (bdFin) {
+      bdFin.style.display = s.active_road_uninsured ? 'inline-block' : 'none';
+      bdFin.textContent = tr('NO INS');
+    }
+    const bdClub = document.getElementById('badge-club');
+    if (bdClub) {
+      const spOffers = ((ms.sponsor_data && ms.sponsor_data.offers) || []).length;
+      const licReady = (ms.licenses || []).some(l => l.ready && !l.unlocked);
+      bdClub.style.display = (spOffers > 0 || licReady) ? 'inline-block' : 'none';
+      bdClub.textContent = tr(licReady ? 'READY' : 'NEW');
     }
 
     const lp = document.getElementById('home-log-preview');
@@ -1042,9 +1108,9 @@ function renderActiveApp(s) {
         if (shSec) shSec.style.display = 'none';
         if (shBar) {
           shBar.style.display = 'flex';
-          const strkTxt = sh.streak_pct > 0 ? `Streak +${sh.streak_pct}%` : `${sh.jobs_done} done`;
+          const strkTxt = sh.streak_pct > 0 ? `${tr('Streak')} +${sh.streak_pct}%` : `${sh.jobs_done} ${tr('done')}`;
           let bodyHtml = '';
-          let btnsHtml = `<button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">End Shift</button>`;
+          let btnsHtml = `<button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">${esc(tr('End Shift'))}</button>`;
           if (sh.pending_offer) {
             const po = sh.pending_offer;
             const poTags = renderTagPills((po.tags && po.tags.length) ? po.tags : (po.tier ? [po.tier] : []));
@@ -1054,20 +1120,20 @@ function renderActiveApp(s) {
               <div class="offer-item-line no-i18n">${esc(po.title)} · <span class="num" style="color:#4ADE80;">${Math.round(po.payout).toLocaleString()} €</span></div>
               <div class="offer-route-line no-i18n">${esc(pkTxt)}${esc(po.route)}${po.dist_km ? ` (${fmtDist(po.dist_km, 1)})` : ''}</div>`;
             btnsHtml = `
-              <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">Accept</button>
-              <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">Decline</button>
-              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">End Shift</button>`;
+              <button class="green xs" onclick="pywebview.api.accept_shift_offer().then(refreshState)">${esc(tr('Accept'))}</button>
+              <button class="amber xs" onclick="pywebview.api.decline_shift_offer().then(refreshState)">${esc(tr('Decline'))}</button>
+              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">${esc(tr('End Shift'))}</button>`;
           } else if (sh.no_jobs_msg) {
-            bodyHtml = `<div class="shift-active-sub" style="color:var(--gold);">No other jobs available at the moment.</div>`;
+            bodyHtml = `<div class="shift-active-sub" style="color:var(--gold);">${esc(tr('No other jobs available right now.'))}</div>`;
             btnsHtml = `
-              <button class="cyan xs" onclick="pywebview.api.retry_shift_search().then(refreshState)">Wait</button>
-              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">End Shift</button>`;
+              <button class="cyan xs" onclick="pywebview.api.retry_shift_search().then(refreshState)">${esc(tr('Wait'))}</button>
+              <button class="danger xs" onclick="pywebview.api.stop_shift().then(refreshState)">${esc(tr('End Shift'))}</button>`;
           } else {
-            bodyHtml = `<div class="shift-active-sub">Searching for next ${esc(sh.name)} dispatch...</div>`;
+            bodyHtml = `<div class="shift-active-sub">${esc(tr('Searching'))} (${esc(tr(sh.name))})</div>`;
           }
           setHtmlCached('shift-banner', `
             <div class="shift-active-top">
-              <span>ON DUTY · ${esc(sh.name.toUpperCase())}</span>
+              <span>${esc(tr('ON DUTY'))} · ${esc(tr(sh.name).toUpperCase())}</span>
               <span class="num">${strkTxt}</span>
             </div>
             ${bodyHtml}
@@ -1081,16 +1147,17 @@ function renderActiveApp(s) {
         setHtmlCached('shift-btn-grid', opts.map(o => {
           const cls = `shift-card kind-${o.kind}` + (o.eligible ? (o.is_max ? ' max-tier' : '') : ' locked');
           const clk = o.eligible ? `onclick="pywebview.api.start_shift('${o.kind}').then(refreshState)"` : '';
-          const tierTxt = o.eligible ? (o.is_max ? `★ ${o.tier}` : o.tier) : `🔒 ${o.tier}`;
-          return `<button class="${cls}" ${clk} title="${esc(o.eligible ? ('Start ' + o.name + ' (' + o.tier + ')') : o.lock_reason)}">
+          const tierDisp = tr(o.tier);
+          const tierTxt = o.eligible ? (o.is_max ? `★ ${tierDisp}` : tierDisp) : `🔒 ${tierDisp}`;
+          return `<button class="${cls}" ${clk} title="${esc(o.eligible ? (tr(o.name) + ' (' + tierDisp + ')') : tr(o.lock_reason))}">
             <span class="shift-ico-box">${SH_ICO[o.kind] || SVG_SH_TAXI}</span>
             <span class="shift-card-body">
               <span class="shift-card-top">
-                <span class="shift-btn-name">${esc(o.name)}</span>
+                <span class="shift-btn-name">${esc(tr(o.name))}</span>
                 <span class="shift-tier-pill">${esc(tierTxt)}</span>
               </span>
-              <span class="shift-card-desc">${esc(o.desc || '')}</span>
-              <span class="shift-card-stats num">${esc(o.eligible ? (o.stats || '') : (o.lock_reason || o.stats || ''))}</span>
+              <span class="shift-card-desc">${esc(tr(o.desc || ''))}</span>
+              <span class="shift-card-stats num">${esc(tr(o.eligible ? (o.stats || '') : (o.lock_reason || o.stats || '')))}</span>
             </span>
           </button>`;
         }).join(''));
@@ -1592,17 +1659,43 @@ function renderActiveApp(s) {
   }
 
   if (ACTIVE_APP === 'finance') {
-    const ms = s.motorsport || {};
-    const spData = ms.sponsor_data || {};
-    const licList = ms.licenses || [];
-    const offerCnt = (spData.offers || []).length;
-    const readyLicCnt = licList.filter(l => !l.owned && l.merit_met).length;
-    const bSp = document.getElementById('ftab-spon');
-    if (bSp) bSp.textContent = (!spData.active && offerCnt > 0) ? `Sponsors (${offerCnt})` : 'Sponsors';
-    const bLc = document.getElementById('ftab-lic');
-    if (bLc) bLc.textContent = readyLicCnt > 0 ? `Licenses (${readyLicCnt}!)` : 'Licenses';
-
-    if (FINANCE_TAB === 'ins') {
+    if (FINANCE_TAB === 'summary') {
+      const p = s.profile || {};
+      const ps = p.session || { session_min: 1, session_earned: 0, session_spent: 0, session_net: 0, session_km: 0, session_jobs: 0, costs: {} };
+      const c = ps.costs || { fuel: 0, repairs: 0, fines: 0, rentals: 0, other: 0 };
+      const net = Number(ps.session_net || 0);
+      const netCls = net >= 0 ? 'green' : 'red';
+      const netStr = (net >= 0 ? '+' : '-') + Math.abs(net).toLocaleString() + ' €';
+      setHtmlCached('fin-summary-card', `
+        <div class="prof-grid">
+          <div class="prof-stat"><span class="prof-stat-k">${esc(tr('Balance'))}</span><span class="prof-stat-v green">${Math.round(s.balance || 0).toLocaleString()} €</span></div>
+          <div class="prof-stat"><span class="prof-stat-k">${esc(tr('Net Worth'))}</span><span class="prof-stat-v cyan">${Math.round(p.net_worth || 0).toLocaleString()} €</span></div>
+          <div class="prof-stat"><span class="prof-stat-k">${esc(tr('Earned'))}</span><span class="prof-stat-v green">+${(ps.session_earned || 0).toLocaleString()} €</span></div>
+          <div class="prof-stat"><span class="prof-stat-k">${esc(tr('Spent'))}</span><span class="prof-stat-v red">-${(ps.session_spent || 0).toLocaleString()} €</span></div>
+          <div class="prof-stat"><span class="prof-stat-k">${esc(tr('Session Net'))}</span><span class="prof-stat-v ${netCls}">${netStr}</span></div>
+          <div class="prof-stat"><span class="prof-stat-k">${esc(tr('Active Debt'))}</span><span class="prof-stat-v ${(p.debt || 0) > 0 ? 'red' : ''}">${(p.debt || 0) > 0 ? '-' + Math.round(p.debt).toLocaleString() + ' €' : '0 €'}</span></div>
+        </div>
+        <div class="prof-cost-strip num">
+          <span>${esc(tr('Fuel'))}: <strong>-${(c.fuel || 0).toLocaleString()} €</strong></span>
+          <span>${esc(tr('Repairs'))}: <strong>-${(c.repairs || 0).toLocaleString()} €</strong></span>
+          <span>${esc(tr('Fines'))}: <strong>-${(c.fines || 0).toLocaleString()} €</strong></span>
+          <span>${esc(tr('Rentals'))}: <strong>-${(c.rentals || 0).toLocaleString()} €</strong></span>
+          ${(c.other || 0) > 0 ? `<span>${esc(tr('Other'))}: <strong>-${c.other.toLocaleString()} €</strong></span>` : ''}
+        </div>
+      `);
+      const txs = s.tx_history || [];
+      setHtmlCached('fin-tx-list', txs.length ? txs.slice(0, 15).map(t => {
+        const amt = Number(t.amount || 0);
+        const pos = amt >= 0;
+        return `<div class="disp-hist-row ${pos ? 'ok' : 'err'}">
+          <div class="disp-hist-top">
+            <span class="disp-hist-title">${esc(tr(t.reason || 'Transaction'))}</span>
+            <span class="disp-hist-pay num ${pos ? 'pos' : 'neg'}">${pos ? '+' : '-'}${Math.abs(Math.round(amt)).toLocaleString()} €</span>
+          </div>
+          <div class="disp-hist-sub">${esc(t.time_str || '')} · ${esc(tr((t.category || 'other').toUpperCase()))}</div>
+        </div>`;
+      }).join('') : `<div class="card" style="font-size:13px;color:var(--dim);text-align:center;">${esc(tr('No recent transactions yet.'))}</div>`);
+    } else if (FINANCE_TAB === 'ins') {
       const ins = s.ins_info || { sf: { sf_class: 1, sf_label: 'Standard', disc_pct: 0, policy_km: 300 }, cars: [] };
       const sf = ins.sf || { sf_class: 1, sf_label: 'Standard', disc_pct: 0, policy_km: 300 };
       const sfDiscTxt = sf.disc_pct > 0
@@ -1701,7 +1794,22 @@ function renderActiveApp(s) {
           }).join('')
         : `<div class="card" style="font-size:12.5px;color:var(--dim);text-align:center;">No active loans — you keep 100% of your earnings!</div>`
       );
-    } else if (FINANCE_TAB === 'spon') {
+    }
+    return;
+  }
+
+  if (ACTIVE_APP === 'club') {
+    const ms = s.motorsport || {};
+    const spData = ms.sponsor_data || {};
+    const licList = ms.licenses || [];
+    const offerCnt = (spData.offers || []).length;
+    const readyLicCnt = licList.filter(l => !l.owned && l.merit_met).length;
+    const bSp = document.getElementById('ctab-spon');
+    if (bSp) bSp.textContent = (!spData.active && offerCnt > 0) ? `${tr('Sponsors')} (${offerCnt})` : tr('Sponsors');
+    const bLc = document.getElementById('ctab-lic');
+    if (bLc) bLc.textContent = readyLicCnt > 0 ? `${tr('Licenses')} (${readyLicCnt}!)` : tr('Licenses');
+
+    if (CLUB_TAB === 'spon') {
       const actSp = spData.active;
       const actSpEl = document.getElementById('sponsor-active-card');
       if (actSp) {
@@ -1746,7 +1854,7 @@ function renderActiveApp(s) {
           </div>
         </div>`;
       }).join('') : `<div class="ms-card"><div class="ms-title">No Sponsor Scouts Yet</div><div class="ms-sub">Maintain a 4.5★+ driver rating and score clean Time Attack medals or Top-Half+ Sprint/Circuit Race finishes to attract Eifel Parts, Club, Works Seat &amp; Factory contracts!</div></div>`);
-    } else if (FINANCE_TAB === 'lic') {
+    } else if (CLUB_TAB === 'lic') {
       setHtmlCached('license-list', licList.map(lc => {
         const cls = lc.owned ? 'owned' : (lc.merit_met ? 'ready' : 'locked');
         const badge = lc.owned
@@ -1920,20 +2028,20 @@ function renderActiveApp(s) {
   if (ACTIVE_APP === 'settings') {
     const connEl = document.getElementById('lbl-set-conn');
     if (connEl) {
-      connEl.textContent = s.shm_connected ? `Connected · ${s.session_tag}` : 'Waiting for AC EVO...';
+      connEl.textContent = s.shm_connected ? `${tr('Connected')} · ${s.session_tag}` : tr('Waiting for AC EVO...');
       connEl.style.color = s.shm_connected ? '#4ADE80' : 'var(--dim)';
     }
     const hsChk = document.getElementById('chk-hud-stats');
     if (hsChk) hsChk.checked = !!s.show_hud_stats;
     const slotLbl = document.getElementById('lbl-active-slot');
     if (slotLbl) {
-      slotLbl.textContent = s.status_label || (s.is_awake ? 'AWAKE' : 'DREAMING');
+      slotLbl.textContent = tr(s.status_label || (s.is_awake ? 'AWAKE' : 'DREAMING'));
       slotLbl.style.color = s.is_awake ? 'var(--green-hi)' : 'var(--dim)';
     }
     const fbBtn = document.getElementById('btn-flashback');
     if (fbBtn) {
       const fb = s.flashback || { remaining: 0, limit: 4, available: false };
-      fbBtn.textContent = `Dream Token (${fb.remaining}/${fb.limit})`;
+      fbBtn.textContent = `${tr('Dream Token')} (${fb.remaining}/${fb.limit})`;
       fbBtn.disabled = !fb.available;
     }
     const tbChk = document.getElementById('chk-taskbar');
@@ -1961,6 +2069,10 @@ function renderActiveApp(s) {
     const rSb = document.getElementById('rng-sign-b');
     if (rSr && document.activeElement !== rSr) rSr.value = s.sign_right ?? 190;
     if (rSb && document.activeElement !== rSb) rSb.value = s.sign_bottom ?? 175;
+    const rAx = document.getElementById('rng-alert-x');
+    const rAy = document.getElementById('rng-alert-y');
+    if (rAx && document.activeElement !== rAx) rAx.value = s.alert_offset_x ?? 0;
+    if (rAy && document.activeElement !== rAy) rAy.value = s.alert_offset_y ?? 0;
     const rHx = document.getElementById('rng-safe-x');
     const rHy = document.getElementById('rng-safe-y');
     if (rHx && document.activeElement !== rHx) rHx.value = s.hud_safe_x ?? 0;
@@ -1975,13 +2087,13 @@ function renderActiveApp(s) {
     const ls = s.ace_logs || {};
     const lsEl = document.getElementById('lbl-logs-status');
     if (lsEl) {
-      lsEl.textContent = ls.has_logs ? 'Found (Active)' : (ls.found ? 'Folder Found' : 'Not Found');
+      lsEl.textContent = tr(ls.has_logs ? 'Found (Active)' : (ls.found ? 'Folder Found' : 'Not Found'));
       lsEl.style.color = ls.found ? '#4ADE80' : 'var(--gold)';
     }
     const liEl = document.getElementById('inp-ace-logs');
     if (liEl && document.activeElement !== liEl) {
       liEl.value = ls.custom_dir || '';
-      liEl.placeholder = ls.default_dir ? `Auto: ${ls.default_dir}` : 'Auto-detected (leave blank for default)';
+      liEl.placeholder = ls.default_dir ? `Auto: ${ls.default_dir}` : tr('Auto-detected (leave blank for default)');
     }
     const ddEl = document.getElementById('lbl-data-dir');
     if (ddEl && s.data_dir) ddEl.textContent = s.data_dir;
@@ -1989,21 +2101,21 @@ function renderActiveApp(s) {
     const usEl = document.getElementById('lbl-upd-status');
     const uiBtn = document.getElementById('btn-upd-install');
     if (usEl) {
-      if (upd.checking) usEl.textContent = 'Checking GitHub Releases...';
-      else if (upd.updating) usEl.textContent = 'Downloading & applying update...';
+      if (upd.checking) usEl.textContent = tr('Checking GitHub Releases...');
+      else if (upd.updating) usEl.textContent = tr('Downloading & applying update...');
       else if (upd.status === 'available') {
-        usEl.innerHTML = `<strong style="color:#4ADE80;">v${esc(upd.latest_version)} available!</strong> Your save data stays untouched.`;
+        usEl.innerHTML = `<strong style="color:#4ADE80;">v${esc(upd.latest_version)} ${esc(tr('available'))}!</strong> ${esc(tr('Your save data stays untouched.'))}`;
       } else if (upd.status === 'up_to_date') {
-        usEl.textContent = `Up to date (v${upd.current_version || s.app_version || '0.5.0'}).`;
+        usEl.textContent = `${tr('Up to date')} (v${upd.current_version || s.app_version || '0.5.0'}).`;
       } else if (upd.status === 'error') {
-        usEl.textContent = `Check failed: ${upd.error_msg || 'offline'}`;
+        usEl.textContent = `${tr('Check failed')}: ${upd.error_msg || 'offline'}`;
       } else {
-        usEl.textContent = upd.repo ? `Repo: ${upd.repo}` : 'Ready — configure GitHub repo in paths.py / config.json to enable auto-updates.';
+        usEl.textContent = upd.repo ? `Repo: ${upd.repo}` : tr('Check GitHub Releases for newer versions.');
       }
     }
     if (uiBtn) {
       uiBtn.style.display = (upd.status === 'available') ? 'inline-block' : 'none';
-      uiBtn.textContent = upd.can_auto_install ? 'Install' : 'Download';
+      uiBtn.textContent = tr(upd.can_auto_install ? 'Install' : 'Download');
     }
   }
 }
@@ -2040,11 +2152,21 @@ function renderState(s) {
       const dispLim = fmtLimit(sl.limit);
       let cls = 'speed-sign-wrap';
       if (dispLim < 100) cls += ' d2';
-      // Flash GREEN when speed limit increases, YELLOW when speed limit decreases; solid red when speeding!
-      if (sl.changed) cls += (sl.change_dir === 'up' ? ' changed-up' : ' changed-down');
-      else if (sl.speeding) cls += ' speeding';
+      // Flash ONCE when speed limit changes (green up / yellow down), then settle cleanly!
+      if (sl.change_ts && sl.change_ts !== window._lastSignChangeTs) {
+        window._lastSignChangeTs = sl.change_ts;
+        window._signFlashUntil = Date.now() + 720;
+        window._signFlashDir = sl.change_dir === 'up' ? 'up' : 'down';
+        signEl.className = 'speed-sign-wrap' + (dispLim < 100 ? ' d2' : '');
+        void signEl.offsetWidth;
+      }
+      if (Date.now() < (window._signFlashUntil || 0)) {
+        cls += (window._signFlashDir === 'up' ? ' changed-up' : ' changed-down');
+      } else if (sl.speeding) {
+        cls += ' speeding';
+      }
       txtEl.textContent = String(dispLim);
-      signEl.className = cls;
+      if (signEl.className !== cls) signEl.className = cls;
     }
     return;
   }
@@ -2074,14 +2196,15 @@ function renderState(s) {
         const lat = Number(gf.lat_g || 0);
         const lon = Number(gf.lon_g || 0);
         const peak = Number(gf.peak_g || Math.max(Math.abs(lat), Math.abs(lon)));
-        // 1 G = 25 SVG units, 2 G = 50 SVG units, clamp vector inside 52 units
-        let gx = lat * 25;
-        let gy = -lon * 25;
+        // 1 G = 36 SVG units (outer 1G circle r=36); dot freely moves PAST the 1G ring up to r=55 (~1.53 G)!
+        // Fixed accel/decel orientation: +lon moves dot forward (down on braking / up on accel flipped to match driver feel)
+        let gx = lat * 36;
+        let gy = lon * 36;
         const mag = Math.hypot(gx, gy);
-        if (mag > 52) { gx = (gx / mag) * 52; gy = (gy / mag) * 52; }
+        if (mag > 55) { gx = (gx / mag) * 55; gy = (gy / mag) * 55; }
         const cx = (60 + gx).toFixed(1);
         const cy = (60 + gy).toFixed(1);
-        const thrR = Math.max(5, Math.min(50, thr * 25)).toFixed(1);
+        const thrR = Math.max(6, Math.min(48, thr * 36)).toFixed(1);
         const thrEl = document.getElementById('gf-thr-ring');
         const dotEl = document.getElementById('gf-dot');
         const vecEl = document.getElementById('gf-vec');
@@ -2271,12 +2394,16 @@ function renderState(s) {
       if (statChanged) requestAnimationFrame(syncCompactSize);
     }
 
-    // Inline icon micro-badges inside #hud-row-stats (text-only style: key + time + price, amber/red/green wrench + %)
+    // Inline icon micro-badges inside #hud-row-stats (text-only style: key + time + price, wrench + %, red shield for uninsured road cars)
     const SVG_KEY = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/></svg>`;
     const SVG_DMG = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6 6 2.8 2.8 6-6a4 4 0 0 0 5.4-5.4l-2.1 2.1-2.8-2.8 2.1-2.1z"/></svg>`;
+    const SVG_NOINS = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><line x1="12" y1="8" x2="12" y2="13"/><circle cx="12" cy="16.5" r="0.8" fill="currentColor"/></svg>`;
     const micros = [];
     let hasDmgIcon = false;
     if (isDriving) {
+      if (s.active_road_uninsured) {
+        micros.push(`<span class="hud-stat-pair red" title="${esc(tr('Insurance Expired'))}">${SVG_NOINS}<span>${esc(tr('NO INS'))}</span></span>`);
+      }
       const rh = s.active_rental_hud;
       if (rh && rh.rate > 0) {
         if (rh.in_trial) {
@@ -2442,13 +2569,6 @@ function renderState(s) {
       if (ds) ds.style.display = DREAM_SLOTS_OPEN ? 'flex' : 'none';
       if (DREAM_SLOTS_OPEN) renderDreamSlots(s);
     }
-  }
-
-  // Never show new job banner on Home screen — offers show inside Dispatch app (inline) and on HUD when Phone is hidden
-  const pob = document.getElementById('phone-offer-banner');
-  if (pob && pob.classList.contains('show')) {
-    pob.classList.remove('show');
-    setHtmlCached('phone-offer-banner', '');
   }
 
   // Live Activity mini-strip on top of the bottom dock (active shift / active job / active rental)
