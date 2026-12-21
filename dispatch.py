@@ -1391,6 +1391,57 @@ class DispatchManager:
                     sh["pending_offer"] = self._build_shift_offer(sh["kind"], coords)
                 self.eco.persist()
 
+    def poll_gforce_fast(self, tel: TelemetryState, dt: float, in_circuit_race: bool = False):
+        """15 Hz radial G-force comfort / fragile-cargo tracker matching the circular G-force HUD 1:1."""
+        now = time.time()
+        self._last_gf_fast_ts = now
+        job = self.eco.save.get("active_job")
+        if not job or not tel.connected or tel.is_paused or in_circuit_race or job.get("stage") != "dropoff":
+            self._smooth_mag_g = 0.0
+            return
+        if job.get("hold_kind") == "dropoff" and job.get("hold_start_ts"):
+            return
+        is_taxi_comfort = bool(job.get("kind") == "taxi" and job.get("urgency") not in ("hurry", "daredevil"))
+        is_chauffeur = bool(job.get("kind") == "taxi" and job.get("urgency") == "chauffeur")
+        is_fragile_cargo = bool(job.get("kind") == "freight" and job.get("urgency") == "fragile")
+        if not (is_taxi_comfort or is_fragile_cargo):
+            return
+        lat_g = float(tel.acc_g[0]) if tel.acc_g else 0.0
+        lon_g = float(tel.acc_g[2]) if tel.acc_g else 0.0
+        # 2D radial G magnitude matches the circular threshold ring in the G-force meter 1:1!
+        raw_mag = math.hypot(lat_g, lon_g)
+        prev_mag = float(getattr(self, "_smooth_mag_g", 0.0))
+        mag_g = 0.72 * raw_mag + 0.28 * prev_mag
+        self._smooth_mag_g = mag_g
+
+        prof_key = "chauffeur" if is_chauffeur else ("fragile" if is_fragile_cargo else "regular")
+        # Tiny standstill-launch pad only under 18 km/h so crawling off the line doesn't falsely spike
+        bump_pad = max(0.0, (18.0 - tel.speed_kmh) / 18.0) * 0.08
+        g_lim = self.get_smoothness_g_limit(prof_key) + bump_pad
+
+        if mag_g > (g_lim - 0.05) and mag_g <= g_lim:
+            self._last_gf_warn_ts = now
+        if mag_g > g_lim:
+            excess_g = mag_g - g_lim
+            c_mult = max(0.5, float(self.eco.bal("comfort_drop_mult") or 1.6))
+            drain = min((excess_g * 7.5 + (excess_g ** 2) * 22.0) * c_mult * max(0.02, dt), 18.0 * c_mult * max(0.02, dt))
+            if drain > 0.005:
+                job["clean_drive_sec"] = 0.0
+                old_c = float(job.get("comfort", 100.0))
+                new_c = max(0.0, round(old_c - drain, 2))
+                job["comfort"] = new_c
+                self._last_gf_drain_ts = now
+                if now - float(getattr(self, "_last_gf_flash_ts", 0.0)) >= 0.45:
+                    self._last_gf_flash_ts = now
+                    self.eco.trigger_flash("cargo" if is_fragile_cargo else "comfort", "error")
+                if int(old_c // 15) > int(new_c // 15):
+                    if is_fragile_cargo:
+                        self.eco.notify_warning("fragile_cargo", f"FRAGILE CARGO DAMAGED! Integrity dropped to {new_c:.0f}% (affects payout).")
+                    elif is_chauffeur:
+                        self.eco.notify_warning("strict_discomfort", f"STRICT PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}%.")
+                    else:
+                        self.eco.notify_warning("pax_discomfort", f"PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}% (affects payout & tip).")
+
     def tick_comfort_and_arrivals(self, tel: TelemetryState, dt: float, in_circuit_race: bool):
         self.tick_background_timers(tel)
         job = self.eco.save.get("active_job")
@@ -1472,7 +1523,7 @@ class DispatchManager:
                     self.eco.trigger_flash("bored", "warn")
                 self.eco.persist()
 
-        # 2. Smoothness (bump-filtered for offroad paths), Speed-Limit Compliance, & Ultra-Slow Taxi Recovery
+        # 2. Smoothness (15 Hz fast radial G-force tracker + 1 Hz Speed-Limit Compliance & Ultra-Slow Taxi Recovery)
         is_taxi_comfort = bool(job and job.get("kind") == "taxi" and job.get("urgency") not in ("hurry", "daredevil"))
         is_chauffeur = bool(job and job.get("kind") == "taxi" and job.get("urgency") == "chauffeur")
         is_fragile_cargo = bool(job and job.get("kind") == "freight" and job.get("urgency") == "fragile")
@@ -1484,31 +1535,13 @@ class DispatchManager:
             and not in_circuit_race
         ):
             now = time.time()
-            # 2-sample smoothed G-forces (handles both cornering & braking cleanly without duplicate decel_spike axis)
-            self._smooth_lat_g = 0.55 * abs(tel.acc_g[0]) + 0.45 * self._smooth_lat_g
-            self._smooth_lon_g = 0.55 * abs(tel.acc_g[2]) + 0.45 * self._smooth_lon_g
-            peak_g = max(self._smooth_lat_g, self._smooth_lon_g)
-
-            # Low-speed offroad bump forgiveness (+0.25 G below 50 km/h)
-            bump_pad = max(0.0, (50.0 - tel.speed_kmh) / 50.0) * 0.25
+            if now - float(getattr(self, "_last_gf_fast_ts", 0.0)) > 0.6:
+                self.poll_gforce_fast(tel, dt, in_circuit_race=in_circuit_race)
             prof_key = "chauffeur" if is_chauffeur else ("fragile" if is_fragile_cargo else "regular")
-            g_lim = self.get_smoothness_g_limit(prof_key) + bump_pad
-
-            jerky_warning = peak_g > (g_lim - 0.05)
-            excess_g = max(0.0, peak_g - g_lim)
             c_mult = max(0.5, float(self.eco.bal("comfort_drop_mult") or 1.6))
-            # Accelerating quadratic G-force penalty: gentle near limit, sharply punishing on high-G slams!
-            raw_smooth_drain = min((excess_g * 6.5 + (excess_g ** 2) * 18.0) * c_mult * dt, 14.0 * c_mult * dt)
-
-            # Brief 0.4s grace only on mild bumps (< +0.25 G over limit); high-G spikes penalize immediately
-            jerky_sec = float(job.get("jerky_sec", 0.0))
-            if raw_smooth_drain > 0.05:
-                jerky_sec += dt
-                job["jerky_sec"] = jerky_sec
-                smooth_drain = raw_smooth_drain if (excess_g >= 0.25 or jerky_sec >= 0.4) else 0.0
-            else:
-                job["jerky_sec"] = max(0.0, jerky_sec - dt * 2.5)
-                smooth_drain = 0.0
+            recent_gf_hit = (now - float(getattr(self, "_last_gf_drain_ts", 0.0)) < 1.1)
+            jerky_warning = (now - float(getattr(self, "_last_gf_warn_ts", 0.0)) < 1.1)
+            smooth_drain = 0.0
 
             # Speed-limit compliance with 5-second adjustment grace window BEFORE comfort drops:
             # - Strict Taxi ('chauffeur'): +10% tolerance over posted limit
@@ -1594,10 +1627,10 @@ class DispatchManager:
             elif speeding_warn_only:
                 # Pre-penalty amber speeding warning (during 10s adjustment grace!)
                 self.eco.trigger_flash("speed", "warn")
-            elif jerky_warning:
+            elif jerky_warning and not recent_gf_hit:
                 # Pre-penalty amber jerky movement warning BEFORE comfort drops!
                 self.eco.trigger_flash("cargo" if is_fragile_cargo else "comfort", "warn")
-            elif is_taxi_comfort and tel.speed_kmh >= 10.0 and not speeding_now:
+            elif is_taxi_comfort and tel.speed_kmh >= 10.0 and not speeding_now and not recent_gf_hit:
                 # Ultra-slow comfort recovery on Taxi ONLY — scales with car class (slower on cheaper cars!)
                 clean_s = float(job.get("clean_drive_sec", 0.0)) + dt
                 job["clean_drive_sec"] = clean_s

@@ -557,6 +557,14 @@ function renderParkPopups(pp) {
   LAST_POPUP_HTML = html;
   pillEl.className = clsTarget;
   setHtmlCached('park-popup', html);
+  // Equalize all inline buy buttons in this popup to the width of the longest one
+  const buyBtns = pillEl.querySelectorAll('.inline-buy-btn');
+  if (buyBtns.length > 1) {
+    buyBtns.forEach(b => { b.style.minWidth = ''; });
+    let maxBw = 0;
+    buyBtns.forEach(b => { maxBw = Math.max(maxBw, Math.ceil(b.getBoundingClientRect().width)); });
+    if (maxBw > 0) buyBtns.forEach(b => { b.style.minWidth = maxBw + 'px'; });
+  }
   if (changed) {
     syncPopupSize(true);
     setTimeout(() => { if (POPUP_SHOWN) syncPopupSize(true); }, 60);
@@ -2205,7 +2213,8 @@ function renderState(s) {
         const thr = Math.max(0.1, Number(gf.threshold_g || 0.6));
         const lat = Number(gf.lat_g || 0);
         const lon = Number(gf.lon_g || 0);
-        const peak = Number(gf.peak_g || Math.max(Math.abs(lat), Math.abs(lon)));
+        // 2D radial G magnitude matches both the circular threshold ring AND 15 Hz dispatch comfort physics 1:1
+        const radG = Number(gf.mag_g ?? Math.hypot(lat, lon));
         let gx = lat * 36;
         let gy = lon * 36;
         const mag = Math.hypot(gx, gy);
@@ -2221,10 +2230,10 @@ function renderState(s) {
         if (vecEl) { vecEl.setAttribute('x2', cx); vecEl.setAttribute('y2', cy); }
         let gCls = 'gforce-hud show';
         if (gf.mode === 'target') {
-          gCls += ' target' + (peak >= thr ? ' hit' : '');
+          gCls += ' target' + (radG >= thr ? ' hit' : '');
         } else {
-          if (peak > thr) gCls += ' over';
-          else if (peak >= thr - 0.06) gCls += ' warn';
+          if (radG > thr) gCls += ' over';
+          else if (radG >= thr - 0.05) gCls += ' warn';
         }
         if (gfEl.className !== gCls) gfEl.className = gCls;
       } else if (gfEl.classList.contains('show')) {

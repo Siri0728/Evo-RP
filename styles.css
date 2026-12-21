@@ -876,10 +876,10 @@ select option { background: #17161B; color: #F4F5F7; }
 .receipt-pop-amt { color: #FCA5A5; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .receipt-pop-amt.pos { color: #4ADE80; }
 .inline-buy-btn {
-  display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; flex-shrink: 0;
   padding: 3px 9px !important; font-size: var(--fs-sub) !important; font-weight: 700 !important;
   border: 1px solid var(--border-hi) !important; border-radius: 3px; white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums; box-sizing: border-box;
 }
 .inline-buy-btn svg { width: 13px; height: 13px; display: block; flex-shrink: 0; }
 .park-popup-hdr-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
@@ -975,7 +975,8 @@ select option { background: #17161B; color: #F4F5F7; }
 }
 .gforce-hud.show { display: flex; animation: screenFadeIn 0.22s var(--ease-out) both; }
 .gf-svg { width: 132px; height: 132px; display: block; overflow: visible; filter: none; }
-.gf-axis { stroke: rgba(255, 255, 255, 0.24); stroke-width: 1.1; }
+.gf-bg { fill: #0E0E14; }
+.gf-axis { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1.1; }
 .gf-ring-1g { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.5; }
 .gf-tick { stroke: rgba(255, 255, 255, 0.80); stroke-width: 1.7; stroke-linecap: round; }
 .gf-thr {

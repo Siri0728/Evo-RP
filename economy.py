@@ -3445,7 +3445,6 @@ class CareerEconomy:
                         arr_r = max(85.0, float(gt.get("radius", 70.0)) + 15.0)
                         if math.hypot(tel.coords[0] - gt["x"], tel.coords[2] - gt["z"]) <= arr_r:
                             self.paintshop_watcher.nav_target = None
-                            self.notify(f"GPS ARRIVED: Reached {gt['name']}.", "ok", False)
         self.update_speed_limit(tel, dt, in_circuit_race)
 
         # Periodically check Achievements & License-Ready tutorial every 5s

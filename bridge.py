@@ -61,6 +61,7 @@ WS_EX_NOACTIVATE = 0x08000000
 LWA_COLORKEY = 0x00000001
 LWA_ALPHA = 0x00000002
 HUD_ALPHA = 196    # ~77% opacity — sleek semi-transparent acevo.gg HUD while keeping #010203 100% clear
+GFORCE_ALPHA = 152 # ~60% opacity — faded translucent dark circle background visible over white sky
 POPUP_ALPHA = 214  # ~84% opacity — sleek semi-transparent clickable service popup
 PHONE_ALPHA = 244  # ~96% opacity — subtle glass translucency on the smartphone shell
 WM_NCLBUTTONDOWN = 0x00A1
@@ -678,7 +679,7 @@ class OverlayBridge:
                 self._gforce_hwnd = gforce_win.native.Handle.ToInt32()
             except Exception:
                 self._gforce_hwnd = user32.FindWindowW(None, GFORCE_TITLE)
-            self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=True)
+            self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=True, alpha=GFORCE_ALPHA)
             if self._gforce_hwnd:
                 user32.ShowWindow(self._gforce_hwnd, SW_HIDE)
             self._gforce_shown = False
@@ -714,7 +715,7 @@ class OverlayBridge:
                 if self._alert_win:
                     self._alert_hwnd = apply_window_style(self._alert_win, self._alert_hwnd, True, interactive=False, keep_hidden=not self._alert_shown)
                 if self._gforce_win:
-                    self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=not self._gforce_shown)
+                    self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=not self._gforce_shown, alpha=GFORCE_ALPHA)
                 if self._popup_win:
                     self._popup_hwnd = apply_window_style(self._popup_win, self._popup_hwnd, False, keep_hidden=not (self._popup_visible and not self._alt_tabbed_out), alpha=POPUP_ALPHA)
                 self._ensure_phone_on_top()
@@ -769,7 +770,7 @@ class OverlayBridge:
         self._gforce_shown = want
         try:
             if want:
-                self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=True)
+                self._gforce_hwnd = apply_window_style(self._gforce_win, self._gforce_hwnd, True, interactive=False, keep_hidden=True, alpha=GFORCE_ALPHA)
                 user32.ShowWindow(self._gforce_hwnd, SW_SHOWNOACTIVATE)
                 self._ensure_phone_on_top()
             else:

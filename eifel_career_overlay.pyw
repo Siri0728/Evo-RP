@@ -117,13 +117,17 @@ def start_background_workers(bridge: OverlayBridge):
 
     def telemetry_worker():
         last_tick = time.time()
+        last_fast = last_tick
         game_seen = False
         while True:
             try:
                 tel = bridge._telemetry.poll()
                 now = time.time()
+                fast_dt = min(0.25, max(0.01, now - last_fast))
+                last_fast = now
                 if getattr(bridge._eco, "is_awake", True):
                     bridge._eco.poll_speed_signs_fast(tel)
+                    bridge._disp.poll_gforce_fast(tel, fast_dt)
 
                 if now - last_tick >= 1.0:
                     dt = now - last_tick
