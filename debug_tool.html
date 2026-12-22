@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>EVO-RP Debug Tool</title>
+<style>
+/* Exact app styles injected so UI Element Gallery matches the live overlay 1:1 */
+/*__APP_CSS__*/
+</style>
+<style>
+  html, body {
+    margin: 0 !important; padding: 0 !important;
+    width: 100vw !important; height: 100vh !important;
+    overflow: hidden !important;
+    background: #0A0B0F !important; color: #F4F5F7 !important;
+    font-family: 'Rajdhani', 'Segoe UI', sans-serif !important;
+  }
+  .dt-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+  .dt-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 8px 14px; background: #11131A; border-bottom: 1px solid #242938; flex-shrink: 0;
+  }
+  .dt-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; letter-spacing: 0.7px; }
+  .dt-badge { background: #E60012; color: #fff; font-size: 11px; padding: 2px 6px; font-weight: 700; letter-spacing: 0.6px; }
+  .dt-tabs { display: flex; gap: 6px; }
+  .dt-tab {
+    background: #1A1E29; color: #94A3B8; border: 1px solid #2A3042; padding: 5px 14px;
+    font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 0.5px; cursor: pointer;
+  }
+  .dt-tab.active { background: #38BDF8; color: #090A0D; border-color: #38BDF8; }
+  .dt-btn {
+    background: #1E2433; color: #E2E8F0; border: 1px solid #334155; padding: 4px 10px;
+    font-family: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .dt-btn:hover { background: #293247; }
+  .dt-btn.active, .dt-btn.pri { background: #38BDF8; color: #090A0D; border-color: #38BDF8; font-weight: 700; }
+  .dt-btn.ok { background: #166534; color: #DCFCE7; border-color: #22C55E; }
+  .dt-btn.warn { background: #78350F; color: #FEF3C7; border-color: #F59E0B; }
+  .dt-pane { display: none; flex: 1; min-height: 0; overflow: hidden; }
+  .dt-pane.active { display: flex; }
+
+  /* TAB 1: LIVE DIAGNOSTICS */
+  .diag-wrap {
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr;
+    gap: 10px; padding: 12px; width: 100%; height: 100%; box-sizing: border-box; overflow-y: auto;
+  }
+  .dt-card {
+    background: #12151E; border: 1px solid #232836; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 7px; min-width: 0;
+  }
+  .dt-card-hdr {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.6px; color: #38BDF8; text-transform: uppercase;
+    border-bottom: 1px solid #1E2330; padding-bottom: 5px;
+  }
+  .dt-kv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 10px; font-size: 13px; }
+  .dt-kv { display: flex; flex-direction: column; background: #0C0E14; padding: 4px 7px; }
+  .dt-k { font-size: 11px; color: #64748B; text-transform: uppercase; }
+  .dt-v { font-size: 13.5px; font-weight: 700; color: #F8FAFC; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dt-v.good { color: #4ADE80; } .dt-v.bad { color: #F87171; } .dt-v.warn { color: #FACC15; }
+  .dt-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .dt-chk {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    background: #0C0E14; padding: 4px 8px; font-size: 12.5px; font-weight: 600;
+  }
+  .dt-chk.ok { color: #86EFAC; border-left: 3px solid #22C55E; }
+  .dt-chk.fail { color: #FCA5A5; border-left: 3px solid #EF4444; }
+  .dt-log {
+    grid-column: 1 / -1; display: flex; flex-direction: column; min-height: 220px;
+  }
+  .dt-log pre {
+    margin: 0; flex: 1; background: #08090D; color: #CBD5E1; padding: 8px 10px;
+    font-family: Consolas, monospace; font-size: 11.5px; line-height: 1.45;
+    overflow: auto; white-space: pre-wrap; word-break: break-all; max-height: 300px;
+  }
+
+  /* TAB 2: UI ELEMENT GALLERY */
+  .gal-side {
+    width: 250px; background: #10121A; border-right: 1px solid #232836;
+    display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0; padding: 8px; gap: 4px;
+  }
+  .gal-cat { font-size: 11px; font-weight: 700; color: #64748B; letter-spacing: 0.7px; padding: 8px 6px 2px; text-transform: uppercase; }
+  .gal-item {
+    display: flex; flex-direction: column; gap: 1px; padding: 6px 8px;
+    background: #151822; border: 1px solid transparent; cursor: pointer; text-align: left;
+  }
+  .gal-item:hover { background: #1C2130; }
+  .gal-item.active { background: rgba(56, 189, 248, 0.14); border-color: #38BDF8; }
+  .gal-item-name { font-size: 13px; font-weight: 700; color: #F8FAFC; }
+  .gal-item-id { font-family: Consolas, monospace; font-size: 11px; color: #38BDF8; }
+  .gal-main { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  .gal-toolbar {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 12px; background: #11131A; border-bottom: 1px solid #232836; flex-shrink: 0;
+  }
+  .gal-sep { width: 1px; height: 20px; background: #2A3042; margin: 0 2px; }
+  .gal-stage {
+    flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; overflow: auto; padding: 28px;
+    transition: background 0.18s ease;
+  }
+  .gal-stage.bg-dark { background: #0B0D12; background-image: radial-gradient(#1E2433 1px, transparent 1px); background-size: 18px 18px; }
+  .gal-stage.bg-asphalt { background: #2F3238; background-image: radial-gradient(#3F434C 1px, transparent 1px); background-size: 10px 10px; }
+  .gal-stage.bg-sky { background: linear-gradient(180deg, #CBD5E1 0%, #F1F5F9 100%); }
+  .gal-meta-bar {
+    position: absolute; top: 8px; left: 10px; right: 10px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-family: Consolas, monospace; font-size: 11.5px; color: #E2E8F0;
+    background: rgba(10, 12, 18, 0.85); padding: 4px 10px; border: 1px solid #2A3042;
+  }
+  .gal-bottom {
+    background: #11131A; border-top: 1px solid #232836; padding: 9px 12px;
+    display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+  }
+  .gal-variants { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .gal-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: #CBD5E1; }
+  .gal-controls input[type=range] { vertical-align: middle; }
+  .gal-note-row { display: flex; gap: 6px; align-items: center; }
+  .gal-note-row input {
+    flex: 1; background: #0C0E14; border: 1px solid #2A3042; color: #F8FAFC;
+    padding: 5px 8px; font-family: inherit; font-size: 13px;
+  }
+  /* Neutralize live fixed full-screen sizing inside gallery preview */
+  #gal-preview-box {
+    display: flex; align-items: center; justify-content: center;
+    padding: 12px; border: 1px dashed rgba(56, 189, 248, 0.45);
+    max-width: 100%;
+  }
+  #gal-preview-box .park-popup,
+  #gal-preview-box .under-pill-banner,
+  #gal-preview-box .mission-card,
+  #gal-preview-box .gps-hud-card,
+  #gal-preview-box .map-gps-chip,
+  #gal-preview-box .hud-stats-row,
+  #gal-preview-box .hud-vital-row,
+  #gal-preview-box .radar-hud,
+  #gal-preview-box .radar-result,
+  #gal-preview-box .center-flash,
+  #gal-preview-box .speed-sign-wrap {
+    margin: 0 !important;
+  }
+  .dt-toast {
+    position: fixed; bottom: 14px; right: 14px; background: #166534; color: #fff;
+    padding: 7px 14px; font-size: 13px; font-weight: 700; display: none; z-index: 9999;
+    border: 1px solid #22C55E;
+  }
+</style>
+</head>
+<body>
+<div class="dt-shell">
+  <div class="dt-topbar">
+    <div class="dt-brand">
+      <span class="dt-badge">DEBUG</span>
+      <span>EVO-RP Debug Tool &amp; UI Element Gallery</span>
+    </div>
+    <div class="dt-tabs">
+      <button id="tab-diag" class="dt-tab active" onclick="switchTab('diag')">Live Diagnostics</button>
+      <button id="tab-gal" class="dt-tab" onclick="switchTab('gal')">UI Element Gallery</button>
+    </div>
+  </div>
+
+  <!-- TAB 1: LIVE DIAGNOSTICS -->
+  <div id="pane-diag" class="dt-pane active">
+    <div class="diag-wrap">
+      <div class="dt-card">
+        <div class="dt-card-hdr">
+          <span>Live AC EVO Shared Memory</span>
+          <span id="dg-conn" class="dt-v bad">OFFLINE</span>
+        </div>
+        <div id="dg-shm-grid" class="dt-kv-grid"></div>
+      </div>
+
+      <div class="dt-card">
+        <div class="dt-card-hdr">
+          <span>Speed Limit · Off-Road · Radar</span>
+          <span id="dg-lim-badge" class="dt-v">—</span>
+        </div>
+        <div id="dg-world-grid" class="dt-kv-grid"></div>
+      </div>
+
+      <div class="dt-card" style="grid-column: 1 / -1;">
+        <div class="dt-card-hdr">
+          <span>Active Job / Pickup / Ready Inspector</span>
+          <span id="dg-job-title" class="dt-v">—</span>
+        </div>
+        <div id="dg-job-meta" class="dt-kv-grid"></div>
+        <div id="dg-job-checks" class="dt-checks"></div>
+      </div>
+
+      <div class="dt-card dt-log">
+        <div class="dt-card-hdr">
+          <span>tab_debug.log (Last 60 Lines)</span>
+          <span style="display:flex;gap:6px;">
+            <button class="dt-btn ok" onclick="copyFullReport()">Copy Full Diagnostic Report</button>
+            <button class="dt-btn warn" onclick="clearDebugLog()">Clear Log</button>
+          </span>
+        </div>
+        <pre id="dg-log-pre">Waiting for snapshot...</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: UI ELEMENT GALLERY -->
+  <div id="pane-gal" class="dt-pane">
+    <div id="gal-side" class="gal-side"></div>
+    <div class="gal-main">
+      <div class="gal-toolbar">
+        <button class="dt-btn" onclick="stepElement(-1)">← Prev</button>
+        <button class="dt-btn pri" onclick="stepElement(1)">Next →</button>
+        <button id="btn-autocycle" class="dt-btn" onclick="toggleAutoCycle()">Auto-Cycle</button>
+        <button class="dt-btn ok" onclick="replayAnim()">Replay Anim</button>
+        <span class="gal-sep"></span>
+        <span>BG:</span>
+        <button class="dt-btn active" data-bg="dark" onclick="setStageBg('dark', this)">Dark</button>
+        <button class="dt-btn" data-bg="asphalt" onclick="setStageBg('asphalt', this)">Asphalt</button>
+        <button class="dt-btn" data-bg="sky" onclick="setStageBg('sky', this)">Sky</button>
+        <span class="gal-sep"></span>
+        <span>Scale:</span>
+        <button class="dt-btn" data-sc="85" onclick="setGalScale(85, this)">85%</button>
+        <button class="dt-btn active" data-sc="100" onclick="setGalScale(100, this)">100%</button>
+        <button class="dt-btn" data-sc="115" onclick="setGalScale(115, this)">115%</button>
+        <button class="dt-btn" data-sc="130" onclick="setGalScale(130, this)">130%</button>
+      </div>
+
+      <div id="gal-stage" class="gal-stage bg-dark">
+        <div class="gal-meta-bar">
+          <span id="gal-meta-left">#element</span>
+          <span id="gal-meta-right">0 × 0 px</span>
+        </div>
+        <div id="gal-preview-box"></div>
+      </div>
+
+      <div class="gal-bottom">
+        <div id="gal-variants" class="gal-variants"></div>
+        <div id="gal-controls" class="gal-controls" style="display:none;"></div>
+        <div class="gal-note-row">
+          <input id="gal-note-inp" type="text" placeholder="Type issue note for this element (e.g. 'bottom cut off by ~12px')...">
+          <button class="dt-btn pri" onclick="saveNote()">Save Note</button>
+          <button class="dt-btn ok" onclick="copyAllNotes()">Copy All Notes (<span id="gal-note-cnt">0</span>)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="dt-toast" class="dt-toast">Copied!</div>
+
+<script>
+let LAST_SNAP = null;
+let CUR_TAB = 'diag';
+let CUR_EL_IDX = 0;
+let CUR_VAR_IDX = 0;
+let AUTO_TIMER = null;
+let NOTES = {};
+let LIVE_GF_ON = false;
+
+const SVG_BUY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12h11.6l2-8H6.2"/></svg>`;
+const SVG_PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>`;
+const SVG_KEY = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M11 12l9-9"/><path d="M17 6l3 3"/></svg>`;
+const SVG_DMG = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6 6 2.8 2.8 6-6a4 4 0 0 0 5.4-5.4l-2.1 2.1-2.8-2.8 2.1-2.1z"/></svg>`;
+const SVG_SHIELD = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><line x1="12" y1="8" x2="12" y2="13"/><circle cx="12" cy="16.5" r="0.8" fill="currentColor"/></svg>`;
+const SVG_LVL = `<svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.2L20.2 5.2V11.8C20.2 16.9 16.6 20.4 12 21.8C7.4 20.4 3.8 16.9 3.8 11.8V5.2L12 2.2ZM12 8.2L16.3 12.5L14.5 14.3L12 11.8L9.5 14.3L7.7 12.5L12 8.2Z"/></svg>`;
+const SVG_STAR = `<svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+const SVG_FOOD = `<svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 3v7a3 3 0 0 0 6 0V3"/><path d="M7 3v18"/><path d="M16 3v18"/><path d="M16 3c3 0 4 3 4 6v4h-4"/></svg>`;
+const SVG_BOLT = `<svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+const SVG_TAXI = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="3"/><path d="M5 17H3v-5l2-6h14l2 6v5h-2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg>`;
+const SVG_CAM = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`;
+
+const FLASH_ICONS = {
+  comfort: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="6" r="3"/><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/><path d="M2 10l2-2-2-2"/><path d="M22 10l-2-2 2-2"/></svg>`,
+  speed: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M4.5 17a9 9 0 1 1 15 0"/><line x1="12" y1="13" x2="17" y2="8"/><circle cx="12" cy="13" r="1.5" fill="currentColor"/></svg>`,
+  cargo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M12 3v6l-2 3 3 2-1 7"/></svg>`,
+  camera: SVG_CAM,
+  smooth: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2.2 4 2.2 4-2.2 4-2.2"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/></svg>`,
+  thrill: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c.7 3.2-1.8 5.2-1.8 7.5 0 1.4 1 2.5 2.3 2.5 1.7 0 2.7-1.6 2.7-3.4 2.3 1.7 3.8 4.4 3.8 7.4a7 7 0 1 1-14 0c0-3.7 2.2-6.7 4.7-9.1.7-.7 1.6-1.8 2.3-4.9z"/></svg>`,
+};
+
+function popupCard(cls, title, pay, tags, item, route, lines, total, info, btns) {
+  const payH = pay ? `<span class="mc-pay">${pay}</span>` : '';
+  const tagsH = (tags || []).map(t => `<span class="m-tag ${t[1]}">${t[0]}</span>`).join('');
+  const lH = (lines || []).length
+    ? `<div class="receipt-pop-list">` + lines.map(l => l.buy
+        ? `<div class="receipt-pop-row"><span>${l.label}</span><button class="inline-buy-btn ${l.cls || ''}">${SVG_BUY}<span>${l.amt}</span></button></div>`
+        : `<div class="receipt-pop-row"><span>${l.label}</span><span class="receipt-pop-amt${l.pos ? ' pos' : ''}">${l.amt}</span></div>`
+      ).join('') + (total ? `<div class="receipt-pop-total"><span>${total.label}</span><span class="receipt-pop-amt${total.pos ? ' pos' : ''}">${total.amt}</span></div>` : '') + `</div>`
+    : '';
+  const bH = (btns || []).length ? `<div class="park-popup-btns">` + btns.map(b => `<button class="${b.cls || ''}">${b.label}</button>`).join('') + `</div>` : '';
+  const xBtn = (btns || []).length === 0 ? `<button class="xs">✕</button>` : '';
+  return `<div class="park-popup show ${cls}" style="width:380px;">
+    <div class="park-popup-hdr">
+      <span class="park-popup-hdr-left">${title}</span>
+      <span class="park-popup-hdr-right">${payH}<span class="mission-tags">${tagsH}</span>${xBtn}</span>
+    </div>
+    ${item ? `<div class="offer-item-line">${item}</div>` : ''}
+    ${route ? `<div class="offer-route-line">${route}</div>` : ''}
+    ${lH}${info ? `<div class="park-popup-info">${info}</div>` : ''}${bH}
+  </div>`;
+}
+
+const ELEMENTS = [
+  { cat: 'TOP-RIGHT HUD', name: 'Stats & Micros Row', id: '#hud-row-stats', src: 'ui.html + app.js', variants: [
+    { label: 'Core + NO INS', html: `<div class="hud-stats-row" style="display:flex;"><div class="hud-stats"><span style="display:inline-flex;align-items:center;gap:8px;"><span class="hud-stat-pair red">${SVG_SHIELD}<span>NO INS</span></span><span class="hud-sep">·</span></span><span class="hud-money">18,450 €</span><span class="hud-sep">·</span><span class="hud-stat-pair hud-lvl">${SVG_LVL}<span>4</span></span><span class="hud-sep">·</span><span class="hud-stat-pair hud-rep">${SVG_STAR}<span>4.9</span></span></div></div>` },
+    { label: 'Low Insurance (24 km)', html: `<div class="hud-stats-row" style="display:flex;"><div class="hud-stats"><span style="display:inline-flex;align-items:center;gap:8px;"><span class="hud-stat-pair amber">${SVG_SHIELD}<span>24 km</span></span><span class="hud-sep">·</span></span><span class="hud-money">18,450 €</span><span class="hud-sep">·</span><span class="hud-stat-pair hud-lvl">${SVG_LVL}<span>4</span></span><span class="hud-sep">·</span><span class="hud-stat-pair hud-rep">${SVG_STAR}<span>4.9</span></span></div></div>` },
+    { label: 'Rental + Damage Amber', html: `<div class="hud-stats-row" style="display:flex;"><div class="hud-stats"><span style="display:inline-flex;align-items:center;gap:8px;"><span class="hud-stat-pair amber">${SVG_KEY}<span>04:12 120€</span></span><span class="hud-sep">·</span><span class="hud-stat-pair amber">${SVG_DMG}<span>12%</span></span></span></div></div>` },
+    { label: 'Damage Red (28%)', html: `<div class="hud-stats-row" style="display:flex;"><div class="hud-stats"><span class="hud-stat-pair red">${SVG_DMG}<span>28%</span></span><span class="hud-sep">·</span><span class="hud-stat-pair green">${SVG_KEY}<span>08:41</span></span></div></div>` },
+  ]},
+  { cat: 'TOP-RIGHT HUD', name: 'Nutrition Bar', id: '#row-food', src: 'ui.html + styles.css', variants: [
+    { label: 'Low (22% Yellow)', html: `<div class="hud-vital-row" style="display:flex;"><span class="hud-ico">${SVG_FOOD}</span><div class="hud-bar-track"><div class="hud-bar-fill" style="width:22%;background:#FACC15;"></div></div></div>` },
+    { label: 'Critical (8% Red)', html: `<div class="hud-vital-row" style="display:flex;"><span class="hud-ico">${SVG_FOOD}</span><div class="hud-bar-track"><div class="hud-bar-fill" style="width:8%;background:#FF2A3B;"></div></div></div>` },
+  ]},
+  { cat: 'TOP-RIGHT HUD', name: 'Energy Bar', id: '#row-energy', src: 'ui.html + styles.css', variants: [
+    { label: 'Low (20% Yellow)', html: `<div class="hud-vital-row" style="display:flex;"><span class="hud-ico">${SVG_BOLT}</span><div class="hud-bar-track"><div class="hud-bar-fill" style="width:20%;background:#FACC15;"></div></div></div>` },
+    { label: 'Critical (5% Red)', html: `<div class="hud-vital-row" style="display:flex;"><span class="hud-ico">${SVG_BOLT}</span><div class="hud-bar-track"><div class="hud-bar-fill" style="width:5%;background:#FF2A3B;"></div></div></div>` },
+  ]},
+  { cat: 'TOP-RIGHT HUD', name: 'Active Mission Card', id: '#hud-mission-card', src: 'app.js:buildMissionCardHtml', variants: [
+    { label: 'Taxi Strict (Dropoff)', html: `<div class="mission-card" style="display:flex;"><div class="mc-top"><span class="mc-cat">${SVG_TAXI}<span>TAXI</span></span><span class="mc-top-right"><span class="mc-pay">+680 €</span><span class="mission-tags"><span class="m-tag strict">STRICT</span></span></span></div><div class="mc-subj">Hans Müller</div><div class="mc-route">${SVG_PIN}<span>Adenau → Nürburg Castle</span></div><div class="mc-bar-row"><div class="mc-bar-hdr"><span>03:45</span><span>4.2 km</span></div><div class="mc-pace-wrap"><div class="mc-bar-track"><div class="mc-bar-fill" style="width:48%;background:#38BDF8;"></div></div><div class="mc-dist-marker" style="left:55%;color:#4ADE80;"></div></div></div><div class="mc-bar-row"><div class="mc-bar-hdr"><span>COMFORT</span><span style="color:#4ADE80;">92%</span></div><div class="mc-bar-track"><div class="mc-bar-fill" style="width:92%;background:#4ADE80;"></div></div></div></div>` },
+    { label: 'Fragile Cargo (Loading)', html: `<div class="mission-card" style="display:flex;"><div class="mc-top"><span class="mc-cat">${SVG_TAXI}<span>FREIGHT</span></span><span class="mc-top-right"><span class="mc-pay">+1,250 €</span><span class="mission-tags"><span class="m-tag cargo">SMALL CARGO</span><span class="m-tag fragile">FRAGILE</span></span></span></div><div class="mc-subj">Precision Telemetry Sensors</div><div class="mc-route">${SVG_PIN}<span>Pickup · Breidscheid</span></div><div class="mc-hold-row"><div class="mc-hold-hdr"><span>LOADING CARGO...</span><span>65%</span></div><div class="mc-bar-track"><div class="mc-bar-fill" style="width:65%;background:#4ADE80;"></div></div></div></div>` },
+  ]},
+  { cat: 'TOP-RIGHT HUD', name: 'Free Roam GPS Card', id: '#hud-gps-card', src: 'ui.html + app.js', variants: [
+    { label: 'Short Name', html: `<div class="gps-hud-card" style="display:flex;"><span class="gps-hud-main">${SVG_PIN}<span class="gps-hud-name">Adenau Garage</span></span><span class="gps-hud-dist num">3.4 km</span></div>` },
+    { label: 'Long POI Name', html: `<div class="gps-hud-card" style="display:flex;"><span class="gps-hud-main">${SVG_PIN}<span class="gps-hud-name">Ticketverkauf Touristenfahrten Nordschleife</span></span><span class="gps-hud-dist num">12.8 km</span></div>` },
+  ]},
+  { cat: 'TOP-RIGHT HUD', name: 'Recovery Progress Card', id: '#hud-recovery-card', src: 'ui.html + app.js', variants: [
+    { label: 'Dining (Single Bar)', html: `<div class="mission-card" style="display:flex;"><div class="mc-top"><span class="mc-cat">${SVG_FOOD}<span>DINING</span></span><span class="mc-tier" style="color:#4ADE80;">STAY PARKED · 6s</span></div><div class="mc-subj">Hot Eifel Meal</div><div class="mc-route">${SVG_PIN}<span>Gasthof Nürburg</span></div><div class="mc-bar-row"><div class="mc-bar-hdr"><span class="mc-bar-ico">${SVG_FOOD}<span>NUTRITION</span> <span style="color:#4ADE80;">▲</span></span><span style="color:#4ADE80;">64%</span></div><div class="mc-bar-track"><div class="mc-bar-fill" style="width:64%;background:#4ADE80;"></div></div></div></div>` },
+    { label: 'Sleeping (Single Bar)', html: `<div class="mission-card" style="display:flex;"><div class="mc-top"><span class="mc-cat">${SVG_BOLT}<span>RESTING</span></span><span class="mc-tier" style="color:#4ADE80;">STAY PARKED · 4s</span></div><div class="mc-subj">Power Nap</div><div class="mc-route">${SVG_PIN}<span>Lindner Hotel Eifel</span></div><div class="mc-bar-row"><div class="mc-bar-hdr"><span class="mc-bar-ico">${SVG_BOLT}<span>ENERGY</span> <span style="color:#4ADE80;">▲</span></span><span style="color:#4ADE80;">72%</span></div><div class="mc-bar-track"><div class="mc-bar-fill" style="width:72%;background:#4ADE80;"></div></div></div></div>` },
+  ]},
+  { cat: 'TOP-RIGHT HUD', name: 'Map-Only GPS Chip', id: '#hud-map-gps', src: 'ui.html + app.js', variants: [
+    { label: 'PICKUP', html: `<div class="map-gps-chip" style="display:inline-flex;">${SVG_PIN}<span class="map-gps-tag">PICKUP</span><span class="map-gps-tgt">Honerath Aussichtspunkt</span></div>` },
+    { label: 'DESTINATION', html: `<div class="map-gps-chip" style="display:inline-flex;">${SVG_PIN}<span class="map-gps-tag">DESTINATION</span><span class="map-gps-tgt">Breidscheid / Ring Inn</span></div>` },
+  ]},
+  { cat: 'TOP-RIGHT HUD', name: 'Under-HUD Banner', id: '#under-banner', src: 'ui.html + styles.css', variants: [
+    { label: 'Info', html: `<div class="under-pill-banner show info">APPROACHING PICKUP ZONE · PARK TO LOAD</div>` },
+    { label: 'Success (OK)', html: `<div class="under-pill-banner show ok">DISCOVERED: BURGRUINE NÜRBURG (+250 € · +40 XP)</div>` },
+    { label: 'Amber Warning', html: `<div class="under-pill-banner show amber">INSURANCE LOW: BMW M3 E30 has 24 km left — renew in Finances!</div>` },
+    { label: 'Error / Long Text', html: `<div class="under-pill-banner show error">ROADSIDE TOW / TELEPORT (6.4 km): -450 EUR auto-billed (Not covered by Liability). Switch to Full Cover in Finances to include free ADAC roadside towing!</div>` },
+  ]},
+  { cat: 'CLICKABLE POPUPS', name: 'Service & Offer Popup', id: '#park-popup', src: 'app.js:renderParkPopups', variants: [
+    { label: 'Job Offer (Strict)', html: popupCard('shift', 'NEW TAXI JOB', '+840 €', [['STRICT','strict'],['VIP','vip']], 'Dr. Lukas Weber', 'Pickup 2.1 km · Breidscheid → Adenau (6.4 km)', [], null, '', [{label:'Accept',cls:'green'},{label:'Decline',cls:'amber'},{label:'End Shift',cls:'red'}]) },
+    { label: 'Restaurant (Inline Buy)', html: popupCard('', 'RESTAURANT: Gasthof', '', [], '', '', [{label:'Espresso (+18% Energy)',amt:'5 €',buy:true,cls:'cyan'},{label:'Road Snacks (+25% Nutrition)',amt:'14 €',buy:true,cls:'green'},{label:'Hot Eifel Meal (+55% Nutrition)',amt:'32 €',buy:true,cls:'green'}], null, '', []) },
+    { label: 'Job Complete Receipt', html: popupCard('payment', 'JOB COMPLETE', '', [], '', '', [{label:'Base Fare',amt:'+620 €',pos:true},{label:'Smoothness Bonus',amt:'+150 €',pos:true},{label:'Shift Streak (+10%)',amt:'+77 €',pos:true}], {label:'Total Credited',amt:'+847 €',pos:true}, '', [{label:'OK',cls:'green'}]) },
+    { label: 'Speed Camera Receipt', html: popupCard('fine', 'SPEED CAMERA RECEIPT', '', [], '', '', [{label:'Nurburg East Gate (50 km/h)',amt:''},{label:'Recorded 72 km/h (+22 over)',amt:'-115 €'}], {label:'Total Fine',amt:'-115 €'}, '', [{label:'OK',cls:'red'}]) },
+    { label: 'Roadside Teleport Warning', html: popupCard('fine', 'ROADSIDE TOW / TELEPORT', '', [], '', '', [{label:'Distance Teleported',amt:'6.4 km'},{label:'ADAC Roadside Tow Fee',amt:'-450 €'}], {label:'Total Charged',amt:'-450 €'}, 'Fast travel / car reset detected (6.4 km). Not covered by Liability insurance. Upgrade to Full Cover in Finances for free ADAC roadside recovery across the entire Eifel region.', [{label:'OK',cls:'amber'}]) },
+    { label: 'Tutorial Popup', html: popupCard('tutorial', 'DAMAGE ICONS', '', [], '', '', [], null, 'Amber wrench = light damage, Red = heavy (25%+), Green = free Not-At-Fault repair at any garage.', [{label:'Got It',cls:'cyan'}]) },
+  ]},
+  { cat: 'SPEED & RADAR', name: 'German Speed Sign', id: '#hud-speed-sign', src: 'ui.html + styles.css', variants: [
+    { label: '50 (2-Digit)', html: `<div class="speed-sign-wrap d2"><div class="speed-sign-halo"></div><div class="speed-sign-circle"><span class="speed-sign-num">50</span></div></div>` },
+    { label: '100 (3-Digit)', html: `<div class="speed-sign-wrap"><div class="speed-sign-halo"></div><div class="speed-sign-circle"><span class="speed-sign-num">100</span></div></div>` },
+    { label: 'Speeding (Red)', html: `<div class="speed-sign-wrap d2 speeding"><div class="speed-sign-halo"></div><div class="speed-sign-circle"><span class="speed-sign-num">50</span></div></div>` },
+    { label: 'Drop Flash (Yellow)', html: `<div class="speed-sign-wrap d2 changed-down"><div class="speed-sign-halo"></div><div class="speed-sign-circle"><span class="speed-sign-num">70</span></div></div>` },
+    { label: 'Rise Flash (Green)', html: `<div class="speed-sign-wrap changed-up"><div class="speed-sign-halo"></div><div class="speed-sign-circle"><span class="speed-sign-num">100</span></div></div>` },
+  ]},
+  { cat: 'SPEED & RADAR', name: 'Anti-Radar HUD', id: '#radar-hud', src: 'ui.html + styles.css', variants: [
+    { label: 'Legal (Lvl 3)', html: `<div class="radar-hud show lvl-3"><div class="radar-arrow" style="transform:rotate(12deg);"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 21 20 12 15 3 20 12 2"/></svg></div><div class="radar-pill"><div class="radar-dots left"><span class="rdot d0"></span><span class="rdot d1"></span><span class="rdot d2"></span><span class="rdot d3"></span><span class="rdot d4"></span></div><div class="radar-cam">${SVG_CAM}</div><div class="radar-dots right"><span class="rdot d4"></span><span class="rdot d3"></span><span class="rdot d2"></span><span class="rdot d1"></span><span class="rdot d0"></span></div></div></div>` },
+    { label: 'Speeding (Lvl 5)', html: `<div class="radar-hud show over lvl-5"><div class="radar-arrow" style="transform:rotate(-8deg);"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 21 20 12 15 3 20 12 2"/></svg></div><div class="radar-pill"><div class="radar-dots left"><span class="rdot d0"></span><span class="rdot d1"></span><span class="rdot d2"></span><span class="rdot d3"></span><span class="rdot d4"></span></div><div class="radar-cam">${SVG_CAM}</div><div class="radar-dots right"><span class="rdot d4"></span><span class="rdot d3"></span><span class="rdot d2"></span><span class="rdot d1"></span><span class="rdot d0"></span></div></div></div>` },
+    { label: 'Radar + Both Circles', html: `<div class="alert-top-slot"><div class="radar-hud show over lvl-4"><div class="radar-arrow" style="transform:rotate(6deg);"><svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 21 20 12 15 3 20 12 2"/></svg></div><div class="radar-pill"><div class="radar-dots left"><span class="rdot d0"></span><span class="rdot d1"></span><span class="rdot d2"></span><span class="rdot d3"></span><span class="rdot d4"></span></div><div class="radar-cam">${SVG_CAM}</div><div class="radar-dots right"><span class="rdot d4"></span><span class="rdot d3"></span><span class="rdot d2"></span><span class="rdot d1"></span><span class="rdot d0"></span></div></div></div><div class="alert-circles-row"><div class="radar-result show caught">${SVG_CAM}</div><div class="center-flash show error">${FLASH_ICONS.comfort}</div></div></div>` },
+  ]},
+  { cat: 'SPEED & RADAR', name: 'Radar Result Circle', id: '#radar-result', src: 'ui.html + styles.css', variants: [
+    { label: 'Cleared (Green)', html: `<div class="radar-result show">${SVG_CAM}</div>` },
+    { label: 'Caught (Red)', html: `<div class="radar-result show caught">${SVG_CAM}</div>` },
+  ]},
+  { cat: 'SPEED & RADAR', name: 'Center Feedback Flash', id: '#center-flash', src: 'ui.html + styles.css', variants: [
+    { label: 'Comfort (Error)', html: `<div class="center-flash show error">${FLASH_ICONS.comfort}</div>` },
+    { label: 'Cargo (Error)', html: `<div class="center-flash show error">${FLASH_ICONS.cargo}</div>` },
+    { label: 'Smooth (OK)', html: `<div class="center-flash show ok">${FLASH_ICONS.smooth}</div>` },
+    { label: 'Thrill (Warn)', html: `<div class="center-flash show warn">${FLASH_ICONS.thrill}</div>` },
+    { label: 'Speed (Error)', html: `<div class="center-flash show error">${FLASH_ICONS.speed}</div>` },
+  ]},
+  { cat: 'NATIVE WIN32', name: 'Native G-Force Meter', id: 'NativeGForceOverlay', src: 'gforce_hud.py', isGforce: true, variants: [
+    { label: 'Limit (Smooth)', lat: 0.25, lon: -0.20, thr: 0.55, mode: 'limit' },
+    { label: 'Limit (Over)', lat: 0.72, lon: 0.35, thr: 0.55, mode: 'limit' },
+    { label: 'Daredevil (Target)', lat: 0.80, lon: -0.40, thr: 0.75, mode: 'target' },
+  ]},
+];
+
+function toast(msg) {
+  const el = document.getElementById('dt-toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window._dtToastT);
+  window._dtToastT = setTimeout(() => { el.style.display = 'none'; }, 1800);
+}
+
+function switchTab(t) {
+  CUR_TAB = t;
+  document.getElementById('tab-diag').classList.toggle('active', t === 'diag');
+  document.getElementById('tab-gal').classList.toggle('active', t === 'gal');
+  document.getElementById('pane-diag').classList.toggle('active', t === 'diag');
+  document.getElementById('pane-gal').classList.toggle('active', t === 'gal');
+  if (t === 'gal') renderGallery();
+  else if (LIVE_GF_ON && window.pywebview) {
+    LIVE_GF_ON = false;
+    pywebview.api.set_native_gforce(false, 0, 0, 0.55, 'limit');
+  }
+}
+
+function kv(k, v, cls) {
+  return `<div class="dt-kv"><span class="dt-k">${k}</span><span class="dt-v ${cls || ''}">${v}</span></div>`;
+}
+
+function renderSnap(s) {
+  LAST_SNAP = s;
+  const t = s.tel || {};
+  const w = s.world || {};
+  const cEl = document.getElementById('dg-conn');
+  cEl.textContent = t.connected ? (t.is_paused ? 'PAUSED' : 'LIVE') : 'OFFLINE';
+  cEl.className = 'dt-v ' + (t.connected ? (t.is_paused ? 'warn' : 'good') : 'bad');
+
+  document.getElementById('dg-shm-grid').innerHTML = [
+    kv('Packet / Stale', `${t.packet_id} / ${t.stale_polls}`, t.stale_polls >= 5 ? 'bad' : ''),
+    kv('Gfx Status / Sess', `${t.graphics_status} / ${t.session_type}`, t.graphics_status === 2 ? 'good' : 'warn'),
+    kv('Speed / Gas / Gear', `${t.speed_kmh} km/h · ${Math.round((t.gas||0)*100)}% · G${t.gear}`),
+    kv('Car Model', t.car_model || '—'),
+    kv('Track', t.track || '—'),
+    kv('Coords (X, Y, Z)', (t.coords || []).join(', ')),
+    kv('Acc G (Lat, Y, Lon)', (t.acc_g || []).join(', ')),
+    kv('Tyre Dirty [4]', (t.tyre_dirty || []).join(', '), w.off_paved ? 'warn' : ''),
+    kv('Tyres Out / CarLoc', `${t.tyres_out} / ${t.car_location}`),
+  ].join('');
+
+  document.getElementById('dg-lim-badge').textContent = w.off_paved ? 'OFF-ROAD (0)' : (w.est_limit + ' km/h');
+  document.getElementById('dg-lim-badge').className = 'dt-v ' + (w.off_paved ? 'warn' : (w.est_limit > 0 ? 'good' : ''));
+  const ns = w.near_sign ? `${w.near_sign.limit} km/h (${w.near_sign.dist_m}m)` : '—';
+  const nc = w.near_cam ? `${w.near_cam.name} (${w.near_cam.dist_m}m)${w.near_cam.tf_blocked ? ' [TF SKIP]' : ''}` : '—';
+  document.getElementById('dg-world-grid').innerHTML = [
+    kv('On Eifel', w.on_eifel ? 'YES' : 'NO', w.on_eifel ? 'good' : 'bad'),
+    kv('Active Zone', `${w.town_name} (${w.town_limit || '—'})`),
+    kv('Off-Road Flag', w.off_paved ? 'UNPAVED' : 'PAVED', w.off_paved ? 'warn' : 'good'),
+    kv('Nearest Sign', ns),
+    kv('Nearest Camera', nc, w.near_cam && w.near_cam.tf_blocked ? 'warn' : ''),
+    kv('Save Slot (RO)', s.save_slot ? `Slot ${s.save_slot}` : 'None'),
+  ].join('');
+
+  const j = s.job;
+  const jTitle = document.getElementById('dg-job-title');
+  const jMeta = document.getElementById('dg-job-meta');
+  const jChk = document.getElementById('dg-job-checks');
+  if (!j) {
+    jTitle.textContent = 'No active job';
+    jMeta.innerHTML = '';
+    jChk.innerHTML = '';
+  } else {
+    jTitle.textContent = `${j.kind.toUpperCase()} · stage=${j.stage.toUpperCase()}`;
+    jMeta.innerHTML = [
+      kv('Origin Dist / Rad', `${j.origin_dist_m}m / ${j.pick_rad_m}m`, j.origin_dist_m <= j.pick_rad_m ? 'good' : 'warn'),
+      kv('Dest Dist / Rad', `${j.dest_dist_m}m / ${j.dest_rad_m}m`),
+      kv('Hold', `${j.hold_kind || 'none'} (${j.hold_sec}s)`),
+    ].join('');
+    jChk.innerHTML = (j.checks || []).map(c =>
+      `<div class="dt-chk ${c.ok ? 'ok' : 'fail'}"><span>${c.label}</span><span>${c.ok ? 'PASS' : 'FAIL'}</span></div>`
+    ).join('');
+  }
+  document.getElementById('dg-log-pre').textContent = (s.log_lines || []).join('\n') || '(log empty)';
+}
+
+function pollDiag() {
+  if (CUR_TAB !== 'diag' || !window.pywebview) return;
+  pywebview.api.get_snapshot().then(renderSnap);
+}
+
+function copyFullReport() {
+  if (!LAST_SNAP || !window.pywebview) return;
+  pywebview.api.copy_text(JSON.stringify(LAST_SNAP, null, 2)).then(() => toast('Diagnostic snapshot copied!'));
+}
+
+function clearDebugLog() {
+  if (!window.pywebview) return;
+  pywebview.api.clear_log().then(() => { toast('Log cleared'); pollDiag(); });
+}
+
+function buildSidebar() {
+  let html = '';
+  let lastCat = '';
+  ELEMENTS.forEach((el, i) => {
+    if (el.cat !== lastCat) { lastCat = el.cat; html += `<div class="gal-cat">${el.cat}</div>`; }
+    html += `<div class="gal-item${i === CUR_EL_IDX ? ' active' : ''}" onclick="selectElement(${i})">
+      <span class="gal-item-name">${el.name}</span>
+      <span class="gal-item-id">${el.id}</span>
+    </div>`;
+  });
+  document.getElementById('gal-side').innerHTML = html;
+}
+
+function selectElement(idx) {
+  CUR_EL_IDX = (idx + ELEMENTS.length) % ELEMENTS.length;
+  CUR_VAR_IDX = 0;
+  buildSidebar();
+  renderGallery();
+}
+
+function stepElement(delta) { selectElement(CUR_EL_IDX + delta); }
+
+function toggleAutoCycle() {
+  const b = document.getElementById('btn-autocycle');
+  if (AUTO_TIMER) {
+    clearInterval(AUTO_TIMER); AUTO_TIMER = null;
+    b.classList.remove('active');
+    return;
+  }
+  b.classList.add('active');
+  AUTO_TIMER = setInterval(() => {
+    const el = ELEMENTS[CUR_EL_IDX];
+    if (CUR_VAR_IDX + 1 < el.variants.length) { CUR_VAR_IDX++; renderGallery(); }
+    else stepElement(1);
+  }, 1800);
+}
+
+function setStageBg(bg, btn) {
+  const st = document.getElementById('gal-stage');
+  st.className = 'gal-stage bg-' + bg;
+  document.querySelectorAll('[data-bg]').forEach(x => x.classList.toggle('active', x === btn));
+}
+
+function setGalScale(pct, btn) {
+  document.documentElement.style.setProperty('--ui-scale', String(pct / 100));
+  document.querySelectorAll('[data-sc]').forEach(x => x.classList.toggle('active', x === btn));
+  setTimeout(updateMetrics, 40);
+}
+
+function replayAnim() {
+  const box = document.getElementById('gal-preview-box');
+  const h = box.innerHTML;
+  box.innerHTML = '';
+  void box.offsetWidth;
+  box.innerHTML = h;
+  setTimeout(updateMetrics, 40);
+}
+
+function updateMetrics() {
+  const box = document.getElementById('gal-preview-box');
+  const child = box.firstElementChild;
+  const r = child ? child.getBoundingClientRect() : box.getBoundingClientRect();
+  const el = ELEMENTS[CUR_EL_IDX];
+  const v = el.variants[CUR_VAR_IDX];
+  document.getElementById('gal-meta-left').textContent = `${el.id}  |  ${v.label}  |  ${el.src}`;
+  document.getElementById('gal-meta-right').textContent = `${Math.round(r.width)} × ${Math.round(r.height)} px`;
+}
+
+function updateLiveGforce() {
+  const lat = parseFloat(document.getElementById('gf-s-lat').value);
+  const lon = parseFloat(document.getElementById('gf-s-lon').value);
+  const thr = parseFloat(document.getElementById('gf-s-thr').value);
+  const mode = document.getElementById('gf-s-mode').value;
+  document.getElementById('gf-s-lbl').textContent = `Lat ${lat.toFixed(2)}G · Lon ${lon.toFixed(2)}G · Thr ${thr.toFixed(2)}G`;
+  if (LIVE_GF_ON && window.pywebview) {
+    pywebview.api.set_native_gforce(true, lat, lon, thr, mode);
+  }
+}
+
+function toggleLiveGforce(btn) {
+  LIVE_GF_ON = !LIVE_GF_ON;
+  btn.classList.toggle('active', LIVE_GF_ON);
+  btn.textContent = LIVE_GF_ON ? 'Hide Live Win32 Overlay' : 'Show Live Win32 Overlay';
+  if (LIVE_GF_ON) updateLiveGforce();
+  else if (window.pywebview) pywebview.api.set_native_gforce(false, 0, 0, 0.55, 'limit');
+}
+
+function renderGallery() {
+  const el = ELEMENTS[CUR_EL_IDX];
+  const v = el.variants[CUR_VAR_IDX];
+  const box = document.getElementById('gal-preview-box');
+  const ctrl = document.getElementById('gal-controls');
+  document.getElementById('gal-variants').innerHTML = el.variants.map((vr, i) =>
+    `<button class="dt-btn${i === CUR_VAR_IDX ? ' active' : ''}" onclick="CUR_VAR_IDX=${i};renderGallery()">${vr.label}</button>`
+  ).join('');
+
+  if (el.isGforce) {
+    box.innerHTML = `<div style="padding:18px 22px;background:#11131A;border:1px solid #2A3042;color:#CBD5E1;font-size:14px;text-align:center;">
+      <strong style="color:#38BDF8;display:block;margin-bottom:6px;">Native Win32 Per-Pixel Alpha Overlay</strong>
+      Click <em>Show Live Win32 Overlay</em> below to render the actual 10%-background / 100%-line G-meter directly on screen!
+    </div>`;
+    ctrl.style.display = 'flex';
+    ctrl.innerHTML = `
+      <button class="dt-btn${LIVE_GF_ON ? ' active' : ' pri'}" onclick="toggleLiveGforce(this)">${LIVE_GF_ON ? 'Hide Live Win32 Overlay' : 'Show Live Win32 Overlay'}</button>
+      <label>Lat <input id="gf-s-lat" type="range" min="-1.3" max="1.3" step="0.05" value="${v.lat}" oninput="updateLiveGforce()"></label>
+      <label>Lon <input id="gf-s-lon" type="range" min="-1.3" max="1.3" step="0.05" value="${v.lon}" oninput="updateLiveGforce()"></label>
+      <label>Thr <input id="gf-s-thr" type="range" min="0.2" max="1.0" step="0.05" value="${v.thr}" oninput="updateLiveGforce()"></label>
+      <select id="gf-s-mode" onchange="updateLiveGforce()" style="background:#0C0E14;color:#fff;border:1px solid #2A3042;padding:3px 6px;">
+        <option value="limit"${v.mode==='limit'?' selected':''}>Limit</option>
+        <option value="target"${v.mode==='target'?' selected':''}>Target</option>
+      </select>
+      <span id="gf-s-lbl" style="font-family:Consolas,monospace;font-size:11.5px;color:#38BDF8;"></span>`;
+    updateLiveGforce();
+  } else {
+    if (LIVE_GF_ON && window.pywebview) {
+      LIVE_GF_ON = false;
+      pywebview.api.set_native_gforce(false, 0, 0, 0.55, 'limit');
+    }
+    ctrl.style.display = 'none';
+    box.innerHTML = v.html;
+    const eqBuy = () => {
+      const bbs = box.querySelectorAll('.inline-buy-btn');
+      if (bbs.length > 1) {
+        bbs.forEach(b => { b.style.minWidth = ''; b.style.width = 'max-content'; });
+        void box.offsetWidth;
+        let mw = 0;
+        bbs.forEach(b => { mw = Math.max(mw, Math.ceil(Math.max(b.getBoundingClientRect().width, b.scrollWidth))); });
+        if (mw > 0) bbs.forEach(b => { b.style.width = mw + 'px'; b.style.minWidth = mw + 'px'; });
+      }
+    };
+    eqBuy();
+    requestAnimationFrame(eqBuy);
+    setTimeout(eqBuy, 80);
+  }
+
+  const nKey = `${el.id} (${v.label})`;
+  document.getElementById('gal-note-inp').value = NOTES[nKey] || '';
+  setTimeout(updateMetrics, 30);
+}
+
+function saveNote() {
+  const el = ELEMENTS[CUR_EL_IDX];
+  const v = el.variants[CUR_VAR_IDX];
+  const nKey = `${el.id} (${v.label})`;
+  const val = document.getElementById('gal-note-inp').value.trim();
+  if (val) NOTES[nKey] = val;
+  else delete NOTES[nKey];
+  document.getElementById('gal-note-cnt').textContent = String(Object.keys(NOTES).length);
+  toast(val ? 'Note saved!' : 'Note removed');
+}
+
+function copyAllNotes() {
+  const keys = Object.keys(NOTES);
+  if (!keys.length) { toast('No notes saved yet'); return; }
+  const txt = keys.map(k => `- ${k}: ${NOTES[k]}`).join('\n');
+  if (window.pywebview) pywebview.api.copy_text(txt).then(() => toast('All notes copied!'));
+}
+
+buildSidebar();
+window.addEventListener('pywebviewready', () => {
+  pollDiag();
+  setInterval(pollDiag, 700);
+});
+</script>
+</body>
+</html>

@@ -38,6 +38,9 @@ class TelemetryState:
         self.coords = [0.0, 0.0, 0.0]
         self.heading_xz = None  # Unit (hx, hz) car nose direction in world XZ space
         self.tyre_compound = "street"
+        self.tyre_dirty = [0.0, 0.0, 0.0, 0.0]
+        self.tyres_out = 0
+        self.car_location = 0  # ACEVO_CAR_LOCATION: 0=Unassigned, 1=Pitlane, 2=PitEntry, 3=PitExit, 4=Track
         self.completed_laps = 0
         self.current_lap_sec = 0.0
         self.last_lap_sec = 0.0
@@ -222,9 +225,12 @@ class ACEvoTelemetryReader:
             fuel = struct.unpack_from("<f", p_buf, off["physics_fuel"])[0]
             speed = struct.unpack_from("<f", p_buf, off["physics_speed_kmh"])[0]
             acc_g = list(struct.unpack_from("<3f", p_buf, off.get("physics_acc_g", 44)))
+            tyre_dirty = list(struct.unpack_from("<4f", p_buf, off.get("physics_tyre_dirty", 136))) if len(p_buf) >= 152 else [0.0, 0.0, 0.0, 0.0]
             dmg = list(struct.unpack_from("<5f", p_buf, off["physics_car_damage"]))
+            tyres_out = struct.unpack_from("<i", p_buf, off.get("physics_tyres_out", 244))[0] if len(p_buf) >= 248 else 0
             g_status = struct.unpack_from("<i", g_buf, off.get("graphics_status", 4))[0]
             g_sess = struct.unpack_from("<i", g_buf, off.get("graphics_session", 8))[0] if len(g_buf) >= 12 else 0
+            car_loc = struct.unpack_from("<i", g_buf, off.get("graphics_car_location", 68))[0] if len(g_buf) >= 72 else 0
             flg = 0
 
             # World coordinates & instantaneous car nose heading from exact 4-wheel tyreContactPoint[4][3] (@420)
@@ -285,14 +291,17 @@ class ACEvoTelemetryReader:
                     last_lap_s = round(ilt_raw / 1000.0, 3)
                 if 5000 <= ibt_raw <= 3600000:
                     best_lap_s = round(ibt_raw / 1000.0, 3)
-            # AC EVO 0.10 SPageFileGraphic does not expose legacy ACC's Clock float at 1628
-            # (and auto-scanning floats matches session elapsed timers, causing 00:01-00:02).
-            # Only accept a valid time-of-day (>= 01:00) if explicitly read from the official offset 1628.
-            clk_off = off.get("graphics_clock", 1628)
-            if clk_off == 1628 and clk_off + 4 <= len(g_buf):
-                c_raw = struct.unpack_from("<f", g_buf, clk_off)[0]
-                if not math.isnan(c_raw) and not math.isinf(c_raw) and 3600.0 <= c_raw < 86400.0:
-                    clock_s = round(c_raw, 1)
+            # Live AC EVO 0.10 in-game clock: int32 (hour, minute, second) at SPageFileGraphic @172..180!
+            if len(g_buf) >= 184:
+                gh, gm, gs = struct.unpack_from("<3i", g_buf, 172)
+                if 0 <= gh <= 23 and 0 <= gm <= 59 and 0 <= gs <= 59 and (gh > 0 or gm > 0 or gs > 0):
+                    clock_s = float(gh * 3600 + gm * 60 + gs)
+            if clock_s < 0.0:
+                clk_off = off.get("graphics_clock", 1628)
+                if clk_off == 1628 and clk_off + 4 <= len(g_buf):
+                    c_raw = struct.unpack_from("<f", g_buf, clk_off)[0]
+                    if not math.isnan(c_raw) and not math.isinf(c_raw) and 3600.0 <= c_raw < 86400.0:
+                        clock_s = round(c_raw, 1)
 
             if pkt_id == self._last_pkt:
                 self._stale_polls += 1
@@ -358,6 +367,12 @@ class ACEvoTelemetryReader:
             self.state.coords = coords
             self.state.heading_xz = heading_xz
             self.state.tyre_compound = tyre or "street"
+            self.state.tyre_dirty = [
+                round(d, 3) if (not math.isnan(d) and 0.0 <= d <= 10.0) else 0.0
+                for d in tyre_dirty
+            ]
+            self.state.tyres_out = tyres_out if (0 <= tyres_out <= 4) else 0
+            self.state.car_location = car_loc if (0 <= car_loc <= 10) else 0
             self.state.completed_laps = comp_laps
             self.state.current_lap_sec = cur_lap_s
             self.state.last_lap_sec = last_lap_s
@@ -370,6 +385,8 @@ class ACEvoTelemetryReader:
                 "paused": paused,
                 "acc_g_xyz": [round(x, 2) for x in acc_g],
                 "damage_5": [round(x, 3) for x in dmg],
+                "tyre_dirty": [round(d, 3) for d in self.state.tyre_dirty],
+                "tyres_out": int(self.state.tyres_out),
                 "coords_xyz": [round(x, 2) for x in coords],
                 "tyre": self.state.tyre_compound,
                 "car_model": car_model,

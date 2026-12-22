@@ -48,10 +48,21 @@ def _load_rp_data() -> dict:
     return {"people_names": _DEFAULT_NAMES, "cargo_items": _DEFAULT_CARGO}
 
 
+_RECENT_PEOPLE = []
+_RECENT_CARGO = []
+
+
 def _pick_person_name() -> str:
     names = _load_rp_data().get("people_names") or _DEFAULT_NAMES
     valid = [str(n).strip() for n in names if str(n).strip()]
-    return random.choice(valid or _DEFAULT_NAMES)
+    pool = valid or _DEFAULT_NAMES
+    fresh = [n for n in pool if n not in _RECENT_PEOPLE]
+    chosen = random.choice(fresh or pool)
+    _RECENT_PEOPLE.append(chosen)
+    max_hist = max(1, min(60, len(pool) - 10))
+    if len(_RECENT_PEOPLE) > max_hist:
+        del _RECENT_PEOPLE[:-max_hist]
+    return chosen
 
 
 def _pick_cargo_item(fragile: bool, origin_type: str, dest_type: str, eff_rank: int) -> str:
@@ -62,11 +73,19 @@ def _pick_cargo_item(fragile: bool, origin_type: str, dest_type: str, eff_rank: 
     by_frag = [it for it in valid if bool(it.get("fragile")) == bool(fragile)] or valid
     v_types = {origin_type, dest_type}
     by_venue = [it for it in by_frag if any(v in v_types for v in (it.get("venues") or []))]
-    pool = by_venue or by_frag
+    # Use 80% venue-matched & 20% cross-venue pool so every single cargo item in eifel_rp_data.json rotates naturally
+    pool = by_venue if (by_venue and random.random() < 0.80) else by_frag
     size_pref = "large" if eff_rank >= 3 else ("medium" if eff_rank == 2 else "small")
     by_size = [it for it in pool if str(it.get("size", "")).lower() == size_pref]
-    chosen = random.choice(by_size or pool)
-    return str(chosen["name"])
+    cand = by_size or pool
+    fresh = [it for it in cand if str(it["name"]) not in _RECENT_CARGO]
+    chosen = random.choice(fresh or cand)
+    nm = str(chosen["name"])
+    _RECENT_CARGO.append(nm)
+    max_hist = max(1, min(50, len(valid) - 10))
+    if len(_RECENT_CARGO) > max_hist:
+        del _RECENT_CARGO[:-max_hist]
+    return nm
 
 
 def _norm_car_tokens(text: str) -> tuple[set[str], str]:
@@ -1392,39 +1411,52 @@ class DispatchManager:
                 self.eco.persist()
 
     def poll_gforce_fast(self, tel: TelemetryState, dt: float, in_circuit_race: bool = False):
-        """15 Hz radial G-force comfort / fragile-cargo tracker matching the circular G-force HUD 1:1."""
+        """15 Hz radial G-force comfort / fragile-cargo tracker matching the circular G-force HUD 1:1.
+
+        Uses smoothed radial G + brief sustained-exceedance grace so small road bumps & kerbs never penalize comfort,
+        while genuine hard cornering/braking/acceleration above the ring drains smoothly.
+        """
         now = time.time()
         self._last_gf_fast_ts = now
         job = self.eco.save.get("active_job")
         if not job or not tel.connected or tel.is_paused or in_circuit_race or job.get("stage") != "dropoff":
             self._smooth_mag_g = 0.0
+            self._gf_over_sec = 0.0
             return
         if job.get("hold_kind") == "dropoff" and job.get("hold_start_ts"):
+            self._gf_over_sec = 0.0
             return
         is_taxi_comfort = bool(job.get("kind") == "taxi" and job.get("urgency") not in ("hurry", "daredevil"))
         is_chauffeur = bool(job.get("kind") == "taxi" and job.get("urgency") == "chauffeur")
         is_fragile_cargo = bool(job.get("kind") == "freight" and job.get("urgency") == "fragile")
         if not (is_taxi_comfort or is_fragile_cargo):
+            self._gf_over_sec = 0.0
             return
         lat_g = float(tel.acc_g[0]) if tel.acc_g else 0.0
         lon_g = float(tel.acc_g[2]) if tel.acc_g else 0.0
-        # 2D radial G magnitude matches the circular threshold ring in the G-force meter 1:1!
+        # Smoothed 2D radial G magnitude (~180 ms EMA time constant) absorbs brief 1-2 tick road bumps & kerbs
         raw_mag = math.hypot(lat_g, lon_g)
         prev_mag = float(getattr(self, "_smooth_mag_g", 0.0))
-        mag_g = 0.72 * raw_mag + 0.28 * prev_mag
+        mag_g = 0.38 * raw_mag + 0.62 * prev_mag
         self._smooth_mag_g = mag_g
 
         prof_key = "chauffeur" if is_chauffeur else ("fragile" if is_fragile_cargo else "regular")
         # Tiny standstill-launch pad only under 18 km/h so crawling off the line doesn't falsely spike
         bump_pad = max(0.0, (18.0 - tel.speed_kmh) / 18.0) * 0.08
         g_lim = self.get_smoothness_g_limit(prof_key) + bump_pad
+        step_dt = max(0.02, min(0.25, float(dt)))
 
         if mag_g > (g_lim - 0.05) and mag_g <= g_lim:
             self._last_gf_warn_ts = now
         if mag_g > g_lim:
             excess_g = mag_g - g_lim
+            over_sec = float(getattr(self, "_gf_over_sec", 0.0)) + step_dt
+            self._gf_over_sec = over_sec
+            # Ignore short road bumps (<0.22s over limit) unless it's a huge impact/slam (>=0.32G excess)
+            if over_sec < 0.22 and excess_g < 0.32:
+                return
             c_mult = max(0.5, float(self.eco.bal("comfort_drop_mult") or 1.6))
-            drain = min((excess_g * 7.5 + (excess_g ** 2) * 22.0) * c_mult * max(0.02, dt), 18.0 * c_mult * max(0.02, dt))
+            drain = min((excess_g * 7.5 + (excess_g ** 2) * 22.0) * c_mult * step_dt, 18.0 * c_mult * step_dt)
             if drain > 0.005:
                 job["clean_drive_sec"] = 0.0
                 old_c = float(job.get("comfort", 100.0))
@@ -1441,6 +1473,9 @@ class DispatchManager:
                         self.eco.notify_warning("strict_discomfort", f"STRICT PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}%.")
                     else:
                         self.eco.notify_warning("pax_discomfort", f"PASSENGER DISCOMFORT! Smoothness dropped to {new_c:.0f}% (affects payout & tip).")
+        else:
+            # Decay bump accumulator quickly once back inside the ring
+            self._gf_over_sec = max(0.0, float(getattr(self, "_gf_over_sec", 0.0)) - step_dt * 2.5)
 
     def tick_comfort_and_arrivals(self, tel: TelemetryState, dt: float, in_circuit_race: bool):
         self.tick_background_timers(tel)
@@ -1563,18 +1598,20 @@ class DispatchManager:
                         if now - self.eco._last_speed_warn_ts >= 4.5:
                             self.eco._last_speed_warn_ts = now
                             rem_g = max(1, int(round(5.0 - spd_sec)))
-                            self.eco.notify(
+                            self.eco.notify_warning(
+                                "speed_warn_grace",
                                 f"SPEEDING ({tel.speed_kmh:.0f} / {lim} km/h) — Slow down within {rem_g}s!",
-                                "amber", False
+                                max_shows=3,
                             )
                     else:
                         overspeed = max(1.0, tel.speed_kmh - strict_max)
                         speed_drain = min(2.8 * c_mult * dt, (1.1 + overspeed * 0.13) * c_mult * dt)
                         if now - self.eco._last_speed_warn_ts >= 5.5:
                             self.eco._last_speed_warn_ts = now
-                            self.eco.notify(
+                            self.eco.notify_warning(
+                                "speed_penalty",
                                 f"SPEEDING PENALTY ({tel.speed_kmh:.0f} / {lim} km/h)! Strict passenger comfort dropping.",
-                                "amber", False
+                                max_shows=3,
                             )
                 elif not is_chauffeur and tel.speed_kmh > reg_max:
                     speeding_now = True
@@ -1585,18 +1622,20 @@ class DispatchManager:
                         if now - self.eco._last_speed_warn_ts >= 4.5:
                             self.eco._last_speed_warn_ts = now
                             rem_g = max(1, int(round(5.0 - spd_sec)))
-                            self.eco.notify(
+                            self.eco.notify_warning(
+                                "speed_warn_grace",
                                 f"TOO FAST ({tel.speed_kmh:.0f} / {lim} km/h) — Ease off within {rem_g}s!",
-                                "amber", False
+                                max_shows=3,
                             )
                     else:
                         overspeed = max(1.0, tel.speed_kmh - reg_max)
                         speed_drain = min(2.0 * c_mult * dt, (0.85 + overspeed * 0.08) * c_mult * dt)
                         if now - self.eco._last_speed_warn_ts >= 5.5:
                             self.eco._last_speed_warn_ts = now
-                            self.eco.notify(
+                            self.eco.notify_warning(
+                                "speed_penalty",
                                 f"EXCESSIVE SPEED ({tel.speed_kmh:.0f} / {lim} km/h)! Passenger comfort dropping.",
-                                "amber", False
+                                max_shows=3,
                             )
                 else:
                     job["speeding_sec"] = max(0.0, spd_sec - dt * 3.0)
@@ -1698,7 +1737,8 @@ class DispatchManager:
             elif st == "ready":
                 if is_tf_run:
                     shm_live = 0.5 < float(getattr(tel, "current_lap_sec", 0.0)) < 60.0
-                    if shm_live or btg_crossed_bridge(tel.coords[0], tel.coords[2], tel.speed_kmh):
+                    br_cfg = getattr(self.eco, "btg_bridge", None) or {"x": 3901.4, "z": 4926.3, "r": 32.0}
+                    if shm_live or btg_crossed_bridge(tel.coords[0], tel.coords[2], tel.speed_kmh, radius=float(br_cfg.get("r", 32.0)), center_xz=(float(br_cfg["x"]), float(br_cfg["z"]))):
                         self.start_dropoff_timer(tel.coords)
                         if shm_live:
                             job["pickup_ts"] = time.time() - float(tel.current_lap_sec)
@@ -1722,7 +1762,8 @@ class DispatchManager:
                     if not job.get("gantry_lap_sec"):
                         elapsed_now = time.time() - (job.get("pickup_ts") or time.time())
                         drv_lap = float(job.get("lap_driven_km", 0.0))
-                        if elapsed_now >= float(job.get("min_lap_sec", 300)) and drv_lap >= 17.5 and btg_at_gantry(tel.coords[0], tel.coords[2]):
+                        ga_cfg = getattr(self.eco, "btg_gantry", None) or {"x": 4321.4, "z": 4684.1, "r": 35.0}
+                        if elapsed_now >= float(job.get("min_lap_sec", 300)) and drv_lap >= 17.5 and btg_at_gantry(tel.coords[0], tel.coords[2], radius=float(ga_cfg.get("r", 35.0)), center_xz=(float(ga_cfg["x"]), float(ga_cfg["z"]))):
                             g_sec = float(job.get("shm_btg_live_sec") or elapsed_now)
                             job["gantry_lap_sec"] = round(g_sec, 2)
                             self.eco.notify(
@@ -2096,10 +2137,13 @@ class DispatchManager:
         veh = self.eco.get_active_vehicle_info()
         focus_cid = newest_oc["car_id"] if newest_oc else (veh["car_id"] if veh else "")
         focus_cname = CAR_BY_ID.get(focus_cid, {}).get("name", veh["name"] if veh else "Your Car")
+        active_cid = (veh.get("car_id") or "") if veh else focus_cid
+        active_cname = CAR_BY_ID.get(active_cid, {}).get("name", (veh.get("name") if veh else "") or focus_cname)
 
-        # Map each stage to its best recorded medal from event_history for medal-colored PB display
+        # Map each stage (and stage+car) to its best recorded medal from event_history for medal-colored PB display
         medal_rank = {"PLATINUM": 4, "GOLD": 3, "SILVER": 2, "BRONZE": 1}
         stage_best_medal = {}
+        stage_car_medal = {}
         for h in self.eco.save.get("event_history", []):
             if h.get("kind") != "time_attack":
                 continue
@@ -2112,6 +2156,12 @@ class DispatchManager:
                 cur_m = stage_best_medal.get(htid, "")
                 if medal_rank.get(matched_m, 0) > medal_rank.get(cur_m, 0):
                     stage_best_medal[htid] = matched_m
+                h_cid = str(h.get("car_id") or "")
+                if h_cid:
+                    cm_key = (htid, h_cid)
+                    cur_cm = stage_car_medal.get(cm_key, "")
+                    if medal_rank.get(matched_m, 0) > medal_rank.get(cur_cm, 0):
+                        stage_car_medal[cm_key] = matched_m
 
         items = []
         for tt in TIME_TRIAL_ROUTES:
@@ -2123,16 +2173,54 @@ class DispatchManager:
             route_km = max(1.0, round(ROAD_ROUTER.route_km(float(tt["sx"]), float(tt["sz"]), float(tt["ex"]), float(tt["ez"]), dist_mult), 1))
 
             stage_pbs = []
+            by_car = {}
             car_pb = None
             for k, v in recs.items():
                 if not isinstance(v, (int, float)) or v <= 0:
                     continue
                 if k == tid or k.startswith(f"{tid}:"):
-                    stage_pbs.append((k, float(v)))
+                    fv = float(v)
+                    stage_pbs.append((k, fv))
+                    if k.startswith(f"{tid}:"):
+                        cid_rec = k.split(":", 1)[1]
+                        if cid_rec and (cid_rec not in by_car or fv < by_car[cid_rec]):
+                            by_car[cid_rec] = fv
                     if focus_cid and k == f"{tid}:{focus_cid}":
-                        car_pb = float(v)
+                        car_pb = fv
             best_any = min((v for _, v in stage_pbs), default=None)
             pb_str = f"{int(best_any // 60)}:{best_any % 60:05.2f}" if best_any else "No time"
+
+            recorded_rows = []
+            for cid_rec, sec_rec in by_car.items():
+                cname_rec = CAR_BY_ID.get(cid_rec, {}).get("name", cid_rec)
+                t_str = f"{int(sec_rec // 60)}:{sec_rec % 60:05.2f}"
+                is_pb_row = bool(best_any is not None and abs(sec_rec - best_any) < 0.005)
+                delta_str = "PB" if is_pb_row else f"+{sec_rec - best_any:.2f}s"
+                recorded_rows.append({
+                    "car_id": cid_rec,
+                    "car_name": cname_rec,
+                    "time_sec": round(sec_rec, 3),
+                    "time_str": t_str,
+                    "delta_str": delta_str,
+                    "medal": stage_car_medal.get((tid, cid_rec), ""),
+                    "is_current": bool(active_cid and cid_rec == active_cid),
+                    "is_unrun": False,
+                    "is_pb": is_pb_row,
+                })
+            recorded_rows.sort(key=lambda r: (r["time_sec"], r["car_name"].lower()))
+            car_records = list(recorded_rows)
+            if active_cid and active_cid not in by_car:
+                car_records.insert(0, {
+                    "car_id": active_cid,
+                    "car_name": active_cname,
+                    "time_sec": None,
+                    "time_str": "—",
+                    "delta_str": "NO TIME",
+                    "medal": "",
+                    "is_current": True,
+                    "is_unrun": True,
+                    "is_pb": False,
+                })
 
             if best_any is None:
                 bucket, obj_type, tag, bonus = 0, "unset", "NO TIME SET", 400
@@ -2159,6 +2247,8 @@ class DispatchManager:
                 "target_car_id": focus_cid if obj_type == "new_car" else "",
                 "subtitle": subtitle,
                 "bonus": bonus,
+                "recorded_count": len(recorded_rows),
+                "car_records": car_records,
             }))
 
         # Strict group order: NO TIME SET (0) -> NEW CAR (1) -> BEAT PB (2), sorted by distance to event within each group!
@@ -2177,6 +2267,8 @@ class DispatchManager:
         veh = self.eco.get_active_vehicle_info()
         focus_cid = newest_oc["car_id"] if newest_oc else (veh["car_id"] if veh else "")
         focus_cname = CAR_BY_ID.get(focus_cid, {}).get("name", veh["name"] if veh else "Your Car")
+        active_cid = (veh.get("car_id") or "") if veh else focus_cid
+        active_cname = CAR_BY_ID.get(active_cid, {}).get("name", (veh.get("name") if veh else "") or focus_cname)
 
         tier_rank = {"win": 4, "podium": 3, "top_half": 2, "finish": 1}
         tier_label = {"win": "WIN (P1)", "podium": "PODIUM", "top_half": "TOP HALF", "finish": "FINISHED"}
@@ -2192,14 +2284,44 @@ class DispatchManager:
 
             best_tier = ""
             car_tier = ""
+            by_car = {}
             for k, v in s_recs.items():
                 if not isinstance(v, str) or v not in tier_rank:
                     continue
                 if k == sid or k.startswith(f"{sid}:"):
                     if tier_rank[v] > tier_rank.get(best_tier, 0):
                         best_tier = v
+                    if k.startswith(f"{sid}:"):
+                        cid_rec = k.split(":", 1)[1]
+                        if cid_rec and tier_rank[v] > tier_rank.get(by_car.get(cid_rec, ""), 0):
+                            by_car[cid_rec] = v
                     if focus_cid and k == f"{sid}:{focus_cid}":
                         car_tier = v
+
+            recorded_rows = []
+            for cid_rec, t_val in by_car.items():
+                cname_rec = CAR_BY_ID.get(cid_rec, {}).get("name", cid_rec)
+                recorded_rows.append({
+                    "car_id": cid_rec,
+                    "car_name": cname_rec,
+                    "tier": t_val,
+                    "tier_label": tier_label.get(t_val, t_val.upper()),
+                    "is_current": bool(active_cid and cid_rec == active_cid),
+                    "is_unrun": False,
+                    "is_best": bool(best_tier and t_val == best_tier),
+                })
+            recorded_rows.sort(key=lambda r: (-tier_rank.get(r["tier"], 0), r["car_name"].lower()))
+            car_records = list(recorded_rows)
+            if active_cid and active_cid not in by_car:
+                car_records.insert(0, {
+                    "car_id": active_cid,
+                    "car_name": active_cname,
+                    "tier": "",
+                    "tier_label": "NO TIME",
+                    "is_current": True,
+                    "is_unrun": True,
+                    "is_best": False,
+                })
 
             if not best_tier:
                 obj_type, tag, bonus = "unset", "NO FINISH YET", 450
@@ -2228,6 +2350,8 @@ class DispatchManager:
                 "best_label": tier_label.get(best_tier, "No finish"),
                 "subtitle": subtitle,
                 "bonus": bonus,
+                "recorded_count": len(recorded_rows),
+                "car_records": car_records,
             })
 
         out.sort(key=lambda o: o["dist_km"])
@@ -2358,7 +2482,35 @@ class DispatchManager:
         clean_str = f" +{clean_bonus}€ Clean" if clean_bonus > 0 else ""
         sign_p = "+" if net_pay >= 0 else ""
         msg = f"{ev_name.upper()} [{lbl}]: {sign_p}{net_pay:,.0f} EUR{clean_str}{obj_note}{sp_note}{rent_note}{loan_str} & +{xp_gain} XP!"
-        self.eco.notify(msg, "ok" if net_pay >= 0 else "amber", True)
+        ev_lines = [{"label": f"{lbl} Purse ({cls_lbl})", "amount": f"+{purse:,.0f} €", "pos": True}]
+        if clean_bonus > 0:
+            ev_lines.append({"label": "Clean Event Bonus (+25%)", "amount": f"+{clean_bonus:,.0f} €", "pos": True})
+        if sprint_obj_bonus > 0:
+            ev_lines.append({"label": "Sprint Objective Bonus", "amount": f"+{sprint_obj_bonus:,.0f} €", "pos": True})
+        if sponsor_bonus > 0:
+            ev_lines.append({"label": f"Sponsor Bonus ({sp['name'] if sp else 'Sponsor'})", "amount": f"+{sponsor_bonus:,.0f} €", "pos": True})
+        if rent_fee > 0:
+            ev_lines.append({"label": "Arrive & Drive Rental", "amount": f"-{rent_fee:,.0f} €", "pos": False})
+        def_rep = round(float(getattr(self.eco, "_deferred_event_repair", 0.0) or 0.0), 2)
+        if def_rep > 0.5:
+            ev_lines.append({"label": "Event Damage Repair", "amount": f"-{def_rep:,.0f} €", "pos": False})
+            self.eco._deferred_event_repair = None
+        def_fuel = round(float(getattr(self.eco, "_deferred_event_fuel", 0.0) or 0.0), 2)
+        if def_fuel > 0.5:
+            ev_lines.append({"label": "Event Fuel", "amount": f"-{def_fuel:,.0f} €", "pos": False})
+            self.eco._deferred_event_fuel = None
+        if loan_paid > 0:
+            ev_lines.append({"label": "Bank Loan Auto-Pay (25%)", "amount": f"-{loan_paid:,.0f} €", "pos": False})
+        self.eco.pending_event_receipt = {
+            "ts": time.time(),
+            "title": f"EVENT RECEIPT · {lbl}",
+            "subtitle": f"{ev_name} · {car_name}",
+            "lines": ev_lines,
+            "net_total": round(net_pay - def_rep - def_fuel, 2),
+            "xp": xp_gain,
+            "kind": kind,
+        }
+        self.eco.add_log(msg)
         self.eco.persist(immediate=True)
         return True, msg
 
@@ -2404,18 +2556,30 @@ class DispatchManager:
         rank_est = None
         pct_of_wr = None
 
+        MEDAL_RANK = {"CLEAN RUN": 1, "BRONZE": 2, "SILVER": 3, "SILVER (PB)": 3, "GOLD": 4, "GOLD (PB)": 4, "PLATINUM": 5}
+        MEDAL_PAY = {"PLATINUM": (2400, 300), "GOLD": (1700, 230), "SILVER": (1100, 165), "BRONZE": (650, 110), "CLEAN RUN": (350, 75)}
+        medal_store = self.eco.save.setdefault("tt_medals", {})
+        prev_best_medal = str(medal_store.get(rec_key) or "").upper()
+        # Recover previous best medal from history if tt_medals wasn't populated yet
+        if not prev_best_medal and prev_pb is not None:
+            for h_it in self.eco.save.get("event_history", []):
+                if h_it.get("kind") == "time_attack" and str(h_it.get("tt_id") or "") == tt_id and str(h_it.get("car_id") or "") == car_id:
+                    hm = str(h_it.get("medal") or "").upper()
+                    if MEDAL_RANK.get(hm, 0) > MEDAL_RANK.get(prev_best_medal, 0):
+                        prev_best_medal = hm
+
         if wr_sec:
             pct_of_wr = round((finish_sec / wr_sec) * 100.0, 1)
             beat_top = sum(1 for s in ref_secs if finish_sec <= s + 0.05)
             rank_est = (len(ref_secs) - beat_top + 1) if beat_top > 0 else None
             dur_mult = max(0.75, min(2.2, wr_sec / 120.0))
-            if pct_of_wr <= 103.0 or (rank_est == 1):
+            if pct_of_wr <= 104.5 or (rank_est == 1):
                 medal, base_p, xp_b = "PLATINUM", 2400, 300
-            elif pct_of_wr <= 107.5 or (rank_est is not None and rank_est <= 6 and lb_entries >= 10):
+            elif pct_of_wr <= 111.0 or (rank_est is not None and rank_est <= 6 and lb_entries >= 8):
                 medal, base_p, xp_b = "GOLD", 1700, 230
-            elif pct_of_wr <= 114.0:
+            elif pct_of_wr <= 118.0:
                 medal, base_p, xp_b = "SILVER", 1100, 165
-            elif pct_of_wr <= 124.0:
+            elif pct_of_wr <= 128.0:
                 medal, base_p, xp_b = "BRONZE", 650, 110
             else:
                 medal, base_p, xp_b = "CLEAN RUN", 350, 75
@@ -2423,23 +2587,34 @@ class DispatchManager:
         else:
             dur_mult = max(0.75, min(2.2, finish_sec / 120.0))
             if prev_pb is not None and finish_sec < float(prev_pb):
-                medal, base_p, xp_b = "SILVER (PB)", 1100, 165
+                if MEDAL_RANK.get(prev_best_medal, 0) >= MEDAL_RANK["GOLD"]:
+                    medal, base_p, xp_b = "GOLD (PB)", 1700, 230
+                else:
+                    medal, base_p, xp_b = "SILVER (PB)", 1100, 165
             else:
                 medal, base_p, xp_b = "BRONZE", 700, 115
             mode_used = "offline_pb"
 
-        # Simplified 3-part TA prize: Medal Prize (stage-scaled) + Single Objective/PB Bonus + Sponsor Bonus
+        # Monotonicity guard: NEVER downgrade a medal when matching or beating your previous PB on the same stage & car!
+        if prev_pb is not None and finish_sec <= float(prev_pb) + 0.01 and MEDAL_RANK.get(prev_best_medal, 0) > MEDAL_RANK.get(medal.upper(), 0):
+            medal = prev_best_medal.replace(" (PB)", "")
+            base_p, xp_b = MEDAL_PAY.get(medal, (base_p, xp_b))
+        if MEDAL_RANK.get(medal.upper(), 0) > MEDAL_RANK.get(prev_best_medal, 0):
+            medal_store[rec_key] = medal.replace(" (PB)", "")
+
+        # 4-part TA prize: Medal Prize (stage-scaled) + Clean Run Bonus (+15%) + Objective/PB Bonus + Sponsor Bonus
         raw_prize = round(base_p * dur_mult)
+        is_clean_ta = (race_dmg < 0.03)
+        clean_ta_bonus = round(raw_prize * 0.15) if is_clean_ta else 0
         pb_obj_bonus = obj_bonus if obj_bonus > 0 else (200 if is_pb else 0)
         sp_act = self.eco.get_active_sponsor_spec()
         sp_ta_bonus = round(raw_prize * float(sp_act["perks"].get("ta_ring_bonus", 0.0))) if sp_act else 0
-        total_prize = raw_prize + pb_obj_bonus + sp_ta_bonus
-        xp_gain = round(xp_b * 0.50 * max(0.8, min(1.8, dur_mult))) + (25 if (is_pb or obj_bonus > 0) else 0)
+        total_prize = raw_prize + clean_ta_bonus + pb_obj_bonus + sp_ta_bonus
+        xp_gain = round(xp_b * 0.50 * max(0.8, min(1.8, dur_mult))) + (25 if (is_pb or obj_bonus > 0) else 0) + (15 if is_clean_ta else 0)
 
         # Track real Time Attack medal stats for 5-tier License Merit & Sponsor Scouting
         st_d = self.eco.save["stats"]
         m_up = medal.upper()
-        is_clean_ta = (race_dmg < 0.03)
         if any(k in m_up for k in ("PLATINUM", "GOLD", "SILVER", "BRONZE")):
             st_d["ta_medals"] = int(st_d.get("ta_medals", 0)) + 1
             if is_clean_ta:
@@ -2502,9 +2677,34 @@ class DispatchManager:
         obj_tag = f" · +{obj_bonus}€ Obj" if obj_bonus else ""
         wr_tag = f" ({pct_of_wr:.1f}% of {wr_str} WR)" if wr_sec else ""
         loan_str = f" (-{loan_paid:.0f}€ Loan)" if loan_paid > 0 else ""
-        self.eco.notify(
-            f"TIME ATTACK [{medal}] {fin_str}{wr_tag}{pb_tag}{obj_tag}: +{net_pay:,.0f} EUR{loan_str} & +{xp_gain} XP!",
-            "ok", True
+        ta_lines = [{"label": f"{medal} Prize ({fin_str})", "amount": f"+{raw_prize:,.0f} €", "pos": True}]
+        if clean_ta_bonus > 0:
+            ta_lines.append({"label": "Clean Run Bonus (+15%)", "amount": f"+{clean_ta_bonus:,.0f} €", "pos": True})
+        if pb_obj_bonus > 0:
+            ta_lines.append({"label": obj_note or "New PB Bonus", "amount": f"+{pb_obj_bonus:,.0f} €", "pos": True})
+        if sp_ta_bonus > 0:
+            ta_lines.append({"label": f"Sponsor Bonus ({sp_act['name'] if sp_act else 'Sponsor'})", "amount": f"+{sp_ta_bonus:,.0f} €", "pos": True})
+        def_rep_ta = round(float(getattr(self.eco, "_deferred_event_repair", 0.0) or 0.0), 2)
+        if def_rep_ta > 0.5:
+            ta_lines.append({"label": "Event Damage Repair", "amount": f"-{def_rep_ta:,.0f} €", "pos": False})
+            self.eco._deferred_event_repair = None
+        def_fuel_ta = round(float(getattr(self.eco, "_deferred_event_fuel", 0.0) or 0.0), 2)
+        if def_fuel_ta > 0.5:
+            ta_lines.append({"label": "Event Fuel", "amount": f"-{def_fuel_ta:,.0f} €", "pos": False})
+            self.eco._deferred_event_fuel = None
+        if loan_paid > 0:
+            ta_lines.append({"label": "Bank Loan Auto-Pay (25%)", "amount": f"-{loan_paid:,.0f} €", "pos": False})
+        self.eco.pending_event_receipt = {
+            "ts": time.time(),
+            "title": f"EVENT RECEIPT · {medal}",
+            "subtitle": f"{stage_name} · {car_name}{wr_tag}",
+            "lines": ta_lines,
+            "net_total": round(net_pay - def_rep_ta - def_fuel_ta, 2),
+            "xp": xp_gain,
+            "kind": "time_attack",
+        }
+        self.eco.add_log(
+            f"TIME ATTACK [{medal}] {fin_str}{wr_tag}{pb_tag}{obj_tag}: +{net_pay:,.0f} EUR{loan_str} & +{xp_gain} XP!"
         )
         self.eco.persist(immediate=True)
         return result_rec

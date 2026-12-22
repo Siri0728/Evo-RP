@@ -40,21 +40,26 @@ def latlon_to_xz(lat: float, lon: float, transform: dict | None = None) -> tuple
     z = (a * v - d * u) / det
     return (x, z)
 
-# Single source of truth for Nordschleife Touristenfahrten Bridge-to-Gantry (BTG) geometry
-BTG_GATE_XZ = (4041.4, 4816.3)       # Touristenfahrten entry/exit barrier
-BTG_GANTRY_XZ = (4291.5, 4571.4)     # Audi Gantry (~350 m NE of TF exit on Döttinger Höhe)
+# Single source of truth for Nordschleife Touristenfahrten Bridge-to-Gantry (BTG) geometry.
+# Aligned to the actual Döttinger Höhe centerline from eifel_speed_limits.json (driving direction: NE -> SW):
+#   Galgenkopf (NE):  ~4553, 4543 (130 sign)  |  Audi Gantry (FINISH, NE): 4321.4, 4684.1 (1.0m from line)
+#   TF Barrier:        4041.4, 4816.3         |  Bilstein Bridge (START, SW): 3901.4, 4926.3 (20.5m from line)
+#   Hatzenbach (SW):  ~3483, 5217 (70 sign)
+BTG_GATE_XZ = (4041.4, 4816.3)       # Touristenfahrten entry/exit barrier (z_mp_tf)
+BTG_BRIDGE_XZ = (3901.4, 4926.3)     # Bilstein Bridge — START of BTG lap (SW of TF, heading toward Hatzenbach)
+BTG_GANTRY_XZ = (4321.4, 4684.1)     # Audi Gantry — END of BTG lap (NE of TF, coming off Döttinger Höhe)
 
 
-def btg_crossed_bridge(x: float, z: float, speed_kmh: float, gate_xz: tuple = BTG_GATE_XZ) -> bool:
-    """True once the car crosses Bilstein Bridge (~200 m SW past the TF barrier) heading onto the Nordschleife."""
-    dx = x - gate_xz[0]
-    dz = z - gate_xz[1]
-    return dx < -140.0 and dz > 110.0 and math.hypot(dx, dz) >= 190.0 and speed_kmh >= 40.0
+def btg_crossed_bridge(x: float, z: float, speed_kmh: float, radius: float = 32.0, center_xz: tuple | None = None) -> bool:
+    """True when crossing the BTG start zone (strict road-width trigger, never reaches parking lot/roundabout)."""
+    cx, cz = center_xz if center_xz is not None else BTG_BRIDGE_XZ
+    return math.hypot(x - cx, z - cz) <= radius and speed_kmh >= 40.0
 
 
-def btg_at_gantry(x: float, z: float, radius: float = 85.0) -> bool:
-    """True when crossing the Audi Gantry (~350 m NE of TF exit on Döttinger Höhe) to freeze official BTG time."""
-    return math.hypot(x - BTG_GANTRY_XZ[0], z - BTG_GANTRY_XZ[1]) <= radius
+def btg_at_gantry(x: float, z: float, radius: float = 35.0, center_xz: tuple | None = None) -> bool:
+    """True when crossing the BTG finish zone (strict road-width trigger on Döttinger Höhe)."""
+    cx, cz = center_xz if center_xz is not None else BTG_GANTRY_XZ
+    return math.hypot(x - cx, z - cz) <= radius
 
 
 _CIRCUIT_TRACK_KEYS = (
@@ -330,7 +335,11 @@ class ACEvoPaintshopWatcher:
         "calipers":       ("Brake Calipers", 450),
         "aero":           ("Bodykit / Aero", 1500),
         "livery":         ("Custom Livery", 1200),
+        "engine":         ("Engine / Power Upgrade", 2800),
         "mech_trim":      ("Mechanical Trim / Preset", 2500),
+        "suspension":     ("Suspension / Chassis", 1600),
+        "exhaust":        ("Exhaust System", 1400),
+        "brakes":         ("Brakes Upgrade", 1200),
         "race_number":    ("Race Number Decal", 150),
         "custom_part":    ("Custom Aero / Part", 1200),
         "visual_part":    ("Visual Upgrade", 750),
@@ -343,15 +352,24 @@ class ACEvoPaintshopWatcher:
         self.active_path = None
         self.file_pos = 0
         self.in_paintshop = False
+        self._paintshop_exit_ts = 0.0
         self.in_garage_ui = False   # True whenever AC EVO is in Garage / Paintshop / Showroom / Setup UI (hides driving overlays!)
         self.pending = {}
+        self.pending_part_stack = []   # Ordered [(cat_key, (label, cost))] matching live mesh-backed custom parts count delta
+        self.browsed_part_cat = None   # Last clicked customization category (label/cost hint only — never billed by itself!)
+        self.removed_custom_count = 0  # How many previously-installed custom parts are currently removed below entry baseline
         self.last_car_seen = ""
         self.last_paint_seen = ""
         self.last_preset_seen = ""
         self.last_custom_parts = 0
+        self._entry_paint = None
+        self._entry_preset = None
+        self._entry_custom_parts = None
         self.last_save_ts = 0.0
         self.nav_target = None
         self.map_open = False
+        self.leaderboard_open = False
+        self.in_car_select = False
         self._last_lb_event_id = ""
         self._last_lb_entries = 0
         self._last_lb_refs = {}
@@ -409,14 +427,14 @@ class ACEvoPaintshopWatcher:
                     tp_xz = (float(m_tp.group(1)), float(m_tp.group(3)))
                     if not self.active_activity.get("start_xz"):
                         self.active_activity["start_xz"] = tp_xz
-                    elif self.active_activity.get("lights_out") or self.active_activity.get("finished"):
+                    elif self.active_activity.get("finished"):
                         sx, sz = self.active_activity["start_xz"]
                         if math.hypot(tp_xz[0] - sx, tp_xz[1] - sz) <= 180.0:
                             self.active_activity["lights_out"] = False
                             self.active_activity["start_ts"] = None
                             self.active_activity["finished"] = False
                             self.active_activity["microsectors"] = 0
-                            self.activity_events.append(("activity_restart", dict(self.active_activity)))
+                            self.activity_events.append(("activity_restart", {**self.active_activity, "explicit_restart": True, "reason": f"tp_after_fin:{line[:120]}"}))
                 except Exception:
                     pass
 
@@ -424,14 +442,21 @@ class ACEvoPaintshopWatcher:
         if m_lb:
             ev_id, cnt = m_lb.group(1), int(m_lb.group(2))
             if ev_id != self._last_lb_event_id:
+                same_active = bool(self.active_activity and self.active_activity.get("event_id") == ev_id)
                 self._last_lb_event_id = ev_id
                 self._last_lb_entries = cnt
-                self._last_lb_refs = {}
+                if not same_active and not (self.active_activity and self.active_activity.get("lb_refs")):
+                    self._last_lb_refs = {}
             else:
                 self._last_lb_entries = max(self._last_lb_entries, cnt)
             if self.active_activity:
-                self.active_activity["event_id"] = ev_id
+                if not self.active_activity.get("event_id") or self.active_activity.get("event_id") == ev_id:
+                    self.active_activity["event_id"] = ev_id
                 self.active_activity["lb_entries"] = max(self.active_activity.get("lb_entries", 0), self._last_lb_entries)
+                if self._last_lb_refs:
+                    merged = dict(self._last_lb_refs)
+                    merged.update(self.active_activity.get("lb_refs") or {})
+                    self.active_activity["lb_refs"] = merged
             return
 
         m_ref1 = re.search(r"Requesting hotlap microsectors for player ([^,]+),\s*laptime\s+(\d+:\d+\.\d+),\s*ref\s+(\d+)", line)
@@ -463,11 +488,12 @@ class ACEvoPaintshopWatcher:
                 or "Start_Countdown_Lights_Off -> Session" in line
             ):
                 if self.active_activity:
-                    was_running = bool(self.active_activity.get("lights_out") or self.active_activity.get("finished"))
-                    self.active_activity["lights_out"] = True
-                    self.active_activity["start_ts"] = now
-                    self.active_activity["finished"] = False
-                    self.activity_events.append(("activity_go", {"ts": now, "restart": was_running}))
+                    # AC EVO logs BOTH transitions for a single launch! Only arm start_ts ONCE per run.
+                    if not self.active_activity.get("lights_out") or self.active_activity.get("finished"):
+                        self.active_activity["lights_out"] = True
+                        self.active_activity["start_ts"] = now
+                        self.active_activity["finished"] = False
+                        self.activity_events.append(("activity_go", {"ts": now, "restart": False}))
                 else:
                     self.activity_events.append(("session_go", {"ts": now}))
                 return
@@ -483,24 +509,28 @@ class ACEvoPaintshopWatcher:
                 self.activity_teleport_grace_until = max(self.activity_teleport_grace_until, now + 14.0)
                 if self.active_activity:
                     was_started = bool(self.active_activity.get("lights_out") or self.active_activity.get("finished") or self.active_activity.get("microsectors", 0) > 0)
-                    self.active_activity["lights_out"] = False
-                    self.active_activity["start_ts"] = None
-                    self.active_activity["finished"] = False
-                    self.active_activity["microsectors"] = 0
-                    if was_started:
-                        self.activity_events.append(("activity_restart", dict(self.active_activity)))
+                    # Only emit restart when coming back into a real countdown from a finished run or explicit restart;
+                    # log the exact phase line so mid-stage spurious transitions are ignored and visible in debug log!
+                    if self.active_activity.get("finished"):
+                        self.active_activity["lights_out"] = False
+                        self.active_activity["start_ts"] = None
+                        self.active_activity["finished"] = False
+                        self.active_activity["microsectors"] = 0
+                        self.activity_events.append(("activity_restart", {**self.active_activity, "explicit_restart": True, "reason": f"phase_after_fin:{line[:120]}"}))
+                    elif was_started:
+                        self.activity_events.append(("activity_debug", {"reason": f"ignored_phase:{line[:140]}"}))
                 else:
                     self.activity_events.append(("session_restart", {"ts": now}))
                 return
 
-        if any(k in line for k in ("FreeRoamActivityCommand_RESTART", "RestartSession", "RestartTimeAttack")):
+        if "[onUserActivityCommand]" in line and "FreeRoamActivityCommand_RESTART" in line:
             self.activity_teleport_grace_until = max(self.activity_teleport_grace_until, now + 14.0)
             if self.active_activity:
                 self.active_activity["lights_out"] = False
                 self.active_activity["start_ts"] = None
                 self.active_activity["finished"] = False
                 self.active_activity["microsectors"] = 0
-                self.activity_events.append(("activity_restart", dict(self.active_activity)))
+                self.activity_events.append(("activity_restart", {**self.active_activity, "explicit_restart": True, "reason": f"cmd_restart:{line[:120]}"}))
             else:
                 self.activity_events.append(("session_restart", {"ts": now}))
             return
@@ -592,6 +622,18 @@ class ACEvoPaintshopWatcher:
                 self.active_activity["finished"] = True
                 self.activity_events.append(("sprint_finish", dict(self.active_activity)))
 
+    def _exit_paintshop(self, mark_cooldown: bool = True):
+        self.in_paintshop = False
+        if mark_cooldown:
+            self._paintshop_exit_ts = time.time()
+        self.pending.clear()
+        self.pending_part_stack.clear()
+        self.browsed_part_cat = None
+        self.removed_custom_count = 0
+        self._entry_paint = None
+        self._entry_preset = None
+        self._entry_custom_parts = None
+
     def _parse_nav_line(self, line: str):
         # Track/map load detection from AC EVO log as secondary signal for Eifel vs Circuit sessions
         m_trk = re.search(r"(?:loading track|track_id|trackname|selected track)[:=\s\"']+([a-z0-9_\-]+)", line.lower())
@@ -600,43 +642,108 @@ class ACEvoPaintshopWatcher:
             if len(cand_t) >= 3 and (any(k in cand_t for k in _CIRCUIT_TRACK_KEYS) or any(k in cand_t for k in _EIFEL_TRACK_KEYS)):
                 self.current_log_track = cand_t
 
-        if "[gameface]" not in line:
-            return
         low = line.lower()
-        # World Map open / close detection
+        if "[gameface]" not in low:
+            return
+        # World Map open / close detection (check close FIRST so 'unloading page ... freeroam-map' never matches 'loading page'!)
         if (
-            "loading page ingame.html freeroam-map" in low
-            or "menustate updated /ingame.html freeroam-map" in low
-            or "remove opaque ks-page-freeroam-map" in low
-        ):
-            self.map_open = True
-        elif (
             "goto hud.html" in low
             or "menustate updated /hud.html" in low
+            or "ingame.html hud" in low
             or "pausemenu show" in low
             or "loading page ingame.html pause" in low
             or "menustate updated /ingame.html pause" in low
+            or "unloading page ingame.html freeroam-map" in low
+            or "close freeroam-map" in low
+            or "hide freeroam-map" in low
+            or "leaving freeroam-map" in low
         ):
             self.map_open = False
+        elif (
+            "loading page ingame.html freeroam-map" in low
+            or "menustate updated /ingame.html freeroam-map" in low
+        ):
+            self.map_open = True
 
-        # Garage / Paintshop / Showroom / Setup UI detection (hides Speed Limit Sign & Blitzer Radar while in Garage!)
+        # Garage / Paintshop / Showroom / Setup / Leaderboard / Car-Selection UI detection
         if (
             "goto hud.html" in low
             or "menustate updated /hud.html" in low
+            or "ingame.html hud" in low
         ):
             self.in_garage_ui = False
+            self._exit_paintshop(mark_cooldown=False)
+            self.leaderboard_open = False
+            self.in_car_select = False
+        elif any(k in low for k in (
+            "unloading page ingame.html leaderboard",
+            "close leaderboard",
+            "hide leaderboard",
+            "leaving leaderboard",
+        )):
+            self.leaderboard_open = False
+        elif any(k in low for k in (
+            "ingame.html leaderboard",
+            "ks-page-leaderboard",
+            "page leaderboard",
+            "leaderboards.html",
+        )):
+            self.leaderboard_open = True
+            self._exit_paintshop(mark_cooldown=False)
+        elif any(k in low for k in (
+            "unloading page ingame.html car-selection",
+            "close car-selection",
+            "hide car-selection",
+            "leaving car-selection",
+        )):
+            self.in_car_select = False
+        elif any(k in low for k in (
+            "ingame.html car-selection",
+            "ks-page-car-selection",
+            "car-selection",
+            "carselection",
+        )):
+            self.in_car_select = True
+            self.in_garage_ui = True
+            self._exit_paintshop(mark_cooldown=True)
+        elif any(k in low for k in (
+            "unloading page ingame.html paintshop",
+            "close paintshop",
+            "hide paintshop",
+            "leaving paintshop",
+            "exit paintshop",
+        )):
+            self._exit_paintshop(mark_cooldown=True)
+        elif any(k in low for k in (
+            "ingame.html paintshop",
+            "ks-page-paintshop",
+        )):
+            self.in_garage_ui = True
+            self.in_car_select = False
+            self.in_paintshop = True
         elif any(k in low for k in (
             "ingame.html garage",
-            "ingame.html car-selection",
             "ingame.html showroom",
             "ingame.html setup",
-            "ingame.html paintshop",
             "ingame.html freeroam-garage",
+            "ingame.html options",
+            "ingame.html settings",
+            "ingame.html replay",
             "ks-page-garage",
-            "ks-page-paintshop",
             "carcustomizationrequestgotogarage",
         )):
             self.in_garage_ui = True
+            if "paintshop" not in low:
+                self._exit_paintshop(mark_cooldown=True)
+        elif any(k in low for k in (
+            "mainmenu", "main-menu", "main_menu", "start-screen",
+            "ingame.html main", "goto main", "menu.html", "loading page main",
+            "leaving session", "exit session", "session ended",
+            "returntomainmenu", "return to main", "back to menu", "exittomenu", "end session",
+        )):
+            self._exit_paintshop(mark_cooldown=True)
+        elif "menustate updated /" in low and "paintshop" not in low:
+            self._exit_paintshop(mark_cooldown=True)
 
         idx = line.find("Navigate to poi ")
         if idx >= 0:
@@ -658,6 +765,8 @@ class ACEvoPaintshopWatcher:
             self.nav_target = None
             self.map_open = False
             self.in_garage_ui = False
+            self.leaderboard_open = False
+            self.in_car_select = False
             self.current_log_track = ""
             try:
                 size = os.path.getsize(latest)
@@ -696,48 +805,118 @@ class ACEvoPaintshopWatcher:
             self._parse_activity_line(line)
             low = line.lower()
 
-            if 'parameters: "paintshop"' in low or "[paintshopgamemode]" in low or "carcustomizationrequestgotogarage" in low:
-                self.in_paintshop = True
-                self.in_garage_ui = True
-                self.pending.clear()
+            if any(k in low for k in (
+                "paintshop: exit", "exit paintshop", "exiting paintshop",
+                "leave paintshop", "leaving paintshop", "close paintshop",
+                "unloading page ingame.html paintshop", "carcustomizationrequestgotogarage",
+                "loading page ingame.html car-selection", "loading page ingame.html garage",
+                "loading page ingame.html showroom", "loading page ingame.html freeroam-garage",
+                "goto garage", "back to garage", "return to garage",
+                "mainmenu", "main-menu", "main_menu", "returntomainmenu", "return to main",
+                "back to menu", "exittomenu", "exit session", "leaving session", "end session",
+            )):
+                self._exit_paintshop(mark_cooldown=True)
                 continue
 
-            if "paintshop: exit" in low:
-                self.in_paintshop = False
+            # Ignore trailing customization teardown lines for 0.8s after exiting Paintshop
+            in_exit_cd = (time.time() - float(getattr(self, "_paintshop_exit_ts", 0.0))) < 0.8
+
+            if not in_exit_cd and ('parameters: "paintshop"' in low or "[paintshopgamemode]" in low):
+                self.in_paintshop = True
+                self.in_car_select = False
+                self.in_garage_ui = True
+                self._paintshop_exit_ts = 0.0
                 self.pending.clear()
+                self.pending_part_stack.clear()
+                self.browsed_part_cat = None
+                self.removed_custom_count = 0
+                self._entry_paint = (active_oc or {}).get("raw_paint_id") or None
+                self._entry_preset = (active_oc or {}).get("mech_preset") or None
+                self._entry_custom_parts = int(active_oc["custom_parts_count"]) if (active_oc and "custom_parts_count" in active_oc) else None
                 continue
 
-            if "selected part carcustomizationcategory_" in low:
+            # Explicit revert / undo / cancel inside paintshop clears trial entries
+            if self.in_paintshop and any(k in low for k in (
+                "customization cancel", "customization revert", "customization reset",
+                "paintshop cancel", "revert all", "restore default",
+            )):
+                self.pending.clear()
+                self.pending_part_stack.clear()
+                self.browsed_part_cat = None
+                continue
+
+            if not in_exit_cd and "selected part carcustomizationcategory_" in low:
                 self.in_paintshop = True
                 self.in_garage_ui = True
+                is_revert = any(k in low for k in ("remove", "unequip", "deselect", "none", "stock", "default", "factory", "original"))
+                cat_key = None
                 if "carcustomizationcategory_rims" in low:
-                    self.pending["rims"] = self.CATEGORY_COSTS["rims"]
+                    cat_key = "rims"
                 elif "carcustomizationcategory_bodywork exterior" in low:
-                    self.pending["exterior_paint"] = self.CATEGORY_COSTS["exterior_paint"]
+                    cat_key = "exterior_paint"
                 elif "carcustomizationcategory_bodywork interior" in low:
-                    self.pending["interior_trim"] = self.CATEGORY_COSTS["interior_trim"]
+                    cat_key = "interior_trim"
                 elif "caliper" in low:
-                    self.pending["calipers"] = self.CATEGORY_COSTS["calipers"]
-                elif "aero" in low or "spoiler" in low or "wing" in low or "bodykit" in low:
-                    self.pending["aero"] = self.CATEGORY_COSTS["aero"]
-                elif "livery" in low or "sticker" in low:
-                    self.pending["livery"] = self.CATEGORY_COSTS["livery"]
-                elif "mech" in low or "trim" in low or "engine" in low or "exhaust" in low:
-                    self.pending["mech_trim"] = self.CATEGORY_COSTS["mech_trim"]
+                    cat_key = "calipers"
+                elif "aero" in low or "spoiler" in low or "wing" in low or "bodykit" in low or "bumper" in low or "skirt" in low or "diffuser" in low or "hood" in low:
+                    cat_key = "aero"
+                elif "livery" in low or "sticker" in low or "decal" in low:
+                    cat_key = "livery"
+                elif any(k in low for k in ("engine", "power", "turbo", "ecu", "intake", "supercharg", "drivetrain", "gearbox")):
+                    cat_key = "engine"
+                elif any(k in low for k in ("exhaust", "muffler", "pipe")):
+                    cat_key = "exhaust"
+                elif any(k in low for k in ("suspension", "coilover", "spring", "chassis", "rollcage", "cage")):
+                    cat_key = "suspension"
+                elif "brake" in low:
+                    cat_key = "brakes"
+                elif "mech" in low or "trim" in low or "preset" in low:
+                    cat_key = "mech_trim"
                 else:
                     m = re.search(r"CarCustomizationCategory_([A-Za-z0-9_]+)", line)
                     cat_lbl = m.group(1) if m else "Visual Part"
-                    self.pending[f"cat_{cat_lbl.lower()}"] = (f"{cat_lbl} Mod", 750)
-
-            elif "rim selectchannel" in low:
+                    cat_key = f"cat_{cat_lbl.lower()}"
+                    if cat_key not in self.CATEGORY_COSTS:
+                        self.CATEGORY_COSTS[cat_key] = (f"{cat_lbl} Mod", 750)
+                if is_revert:
+                    self.pending.pop(cat_key, None)
+                    self.pending_part_stack = [it for it in self.pending_part_stack if it[0] != cat_key]
+                    if self.browsed_part_cat == cat_key:
+                        self.browsed_part_cat = None
+                elif cat_key in ("interior_trim", "calipers", "livery"):
+                    # Non-mesh-count visual categories: record until reverted/removed
+                    self.pending[cat_key] = self.CATEGORY_COSTS[cat_key]
+                    self.browsed_part_cat = cat_key
+                else:
+                    # Mesh-count / DebugCar-verified categories (rims, aero, engine, exhaust, suspension, brakes, paint, mech_trim):
+                    # Remember as hint only; confirmed & billed ONLY when commitMeshes / DebugCar shows an actual net change!
+                    self.browsed_part_cat = cat_key
+            elif not in_exit_cd and any(k in low for k in ("selectpaint", "setpaint", "exterior paint", "selected paint")):
                 self.in_paintshop = True
                 self.in_garage_ui = True
-                self.pending["rims"] = self.CATEGORY_COSTS["rims"]
+                m_p = re.search(r"(?:paint|color)[:=\s\"']+([A-Za-z0-9_\- ]+)", line, re.IGNORECASE)
+                if m_p:
+                    new_p = m_p.group(1).strip()
+                    self.last_paint_seen = new_p
+                    if self._entry_paint is None:
+                        self._entry_paint = (active_oc or {}).get("raw_paint_id") or new_p
+                    if new_p != self._entry_paint:
+                        self.pending["exterior_paint"] = self.CATEGORY_COSTS["exterior_paint"]
+                    else:
+                        self.pending.pop("exterior_paint", None)
 
-            elif "setcarnumber " in low:
+            elif not in_exit_cd and "rim selectchannel" in low:
                 self.in_paintshop = True
                 self.in_garage_ui = True
-                self.pending["race_number"] = self.CATEGORY_COSTS["race_number"]
+                self.browsed_part_cat = "rims"
+
+            elif not in_exit_cd and "setcarnumber " in low:
+                self.in_paintshop = True
+                self.in_garage_ui = True
+                if re.search(r"setcarnumber\s+(0|none|off|\"\")", low):
+                    self.pending.pop("race_number", None)
+                else:
+                    self.pending["race_number"] = self.CATEGORY_COSTS["race_number"]
 
             m_set = re.search(r"presets[\\/]+([^\\/\s]+)\.mechanicalcarpreset", line, re.IGNORECASE)
             if m_set:
@@ -746,37 +925,101 @@ class ACEvoPaintshopWatcher:
             m_dbg = re.search(r"\*\*\*DebugCar:\[([^\]]+)\]\s+[0-9a-f-]+/([^/\s]+)/([^\s(]+)", line)
             if m_dbg:
                 dbg_car, preset_id, paint_id = m_dbg.group(1).strip(), m_dbg.group(2), m_dbg.group(3)
+                car_changed = bool(dbg_car and self.last_car_seen and dbg_car.lower() != self.last_car_seen.lower())
                 if dbg_car:
                     self.last_car_seen = dbg_car
-                prev_preset = (active_oc or {}).get("mech_preset") or self.last_preset_seen
-                prev_paint = (active_oc or {}).get("raw_paint_id") or self.last_paint_seen
-                if prev_preset and preset_id != prev_preset and self.in_paintshop:
-                    self.pending["mech_trim"] = self.CATEGORY_COSTS["mech_trim"]
-                if prev_paint and paint_id != prev_paint and self.in_paintshop:
-                    self.pending["exterior_paint"] = self.CATEGORY_COSTS["exterior_paint"]
+                if car_changed:
+                    self.pending.clear()
+                    self.pending_part_stack.clear()
+                    self.browsed_part_cat = None
+                    self.removed_custom_count = 0
+                    self.last_custom_parts = 0
+                    self._entry_preset = preset_id
+                    self._entry_paint = paint_id
+                    self._entry_custom_parts = None
+                if self._entry_preset is None:
+                    self._entry_preset = (active_oc or {}).get("mech_preset") or preset_id
+                if self._entry_paint is None:
+                    self._entry_paint = (active_oc or {}).get("raw_paint_id") or paint_id
+                if self.in_paintshop:
+                    if self._entry_preset and preset_id != self._entry_preset:
+                        self.pending["mech_trim"] = self.CATEGORY_COSTS["mech_trim"]
+                    else:
+                        self.pending.pop("mech_trim", None)
+                    if self._entry_paint and paint_id != self._entry_paint:
+                        self.pending["exterior_paint"] = self.CATEGORY_COSTS["exterior_paint"]
+                    else:
+                        self.pending.pop("exterior_paint", None)
                 self.last_preset_seen = preset_id
                 self.last_paint_seen = paint_id
 
             m_parts = re.search(r"CarRenderer::commitMeshes start - ([^:]+):\s*\d+\s+lods,\s*(\d+)\s+custom parts", line)
             if m_parts:
                 mesh_car = m_parts.group(1).strip()
+                car_changed = bool(mesh_car and self.last_car_seen and mesh_car.lower() != self.last_car_seen.lower())
                 if mesh_car:
                     self.last_car_seen = mesh_car
                 n_parts = int(m_parts.group(2))
-                prev_parts = (active_oc or {}).get("custom_parts_count", self.last_custom_parts)
-                if self.in_paintshop and n_parts > prev_parts:
-                    added = n_parts - prev_parts
-                    self.pending["custom_part"] = (f"Custom Parts (x{added})", added * 1200)
+                if car_changed or self._entry_custom_parts is None:
+                    if car_changed:
+                        self.pending.clear()
+                        self.pending_part_stack.clear()
+                        self.browsed_part_cat = None
+                        self.removed_custom_count = 0
+                        self.last_paint_seen = ""
+                        self.last_preset_seen = ""
+                    self._entry_custom_parts = n_parts if car_changed else (int(active_oc["custom_parts_count"]) if (active_oc and "custom_parts_count" in active_oc) else n_parts)
+                if self.in_paintshop:
+                    delta = n_parts - int(self._entry_custom_parts or 0)
+                    # Clear old mesh-backed keys from pending before rebuilding exact live active set
+                    mesh_keys = {k for k, _ in self.pending_part_stack} | {"custom_part"}
+                    for mk in mesh_keys:
+                        self.pending.pop(mk, None)
+                    if delta <= 0:
+                        self.pending_part_stack.clear()
+                        self.removed_custom_count = max(0, -delta)
+                    else:
+                        self.removed_custom_count = 0
+                        # Grow or shrink stack to match EXACT number of fitted extra parts!
+                        while len(self.pending_part_stack) < delta:
+                            ck = self.browsed_part_cat or "custom_part"
+                            if ck not in self.CATEGORY_COSTS:
+                                ck = "custom_part"
+                            # Avoid duplicating key names in dict; keep unique label if multiple of same category
+                            self.pending_part_stack.append((ck, self.CATEGORY_COSTS[ck]))
+                        if len(self.pending_part_stack) > delta:
+                            # Remove last-added/trial part(s) first; if browsed_part_cat is in stack, drop that one!
+                            while len(self.pending_part_stack) > delta:
+                                drop_idx = len(self.pending_part_stack) - 1
+                                if self.browsed_part_cat:
+                                    for idx in range(len(self.pending_part_stack) - 1, -1, -1):
+                                        if self.pending_part_stack[idx][0] == self.browsed_part_cat:
+                                            drop_idx = idx
+                                            break
+                                self.pending_part_stack.pop(drop_idx)
+                        counts = {}
+                        for ck, (lbl, cost) in self.pending_part_stack:
+                            if ck in counts:
+                                prev_lbl, prev_c, prev_n = counts[ck]
+                                counts[ck] = (lbl, prev_c + cost, prev_n + 1)
+                            else:
+                                counts[ck] = (lbl, cost, 1)
+                        for ck, (lbl, cost, n_cnt) in counts.items():
+                            self.pending[ck] = (f"{lbl} (x{n_cnt})" if n_cnt > 1 else lbl, cost)
                 self.last_custom_parts = n_parts
 
             if "[gameface] [info] customization save" in low:
                 now = time.time()
-                if now - self.last_save_ts >= 1.5 and self.pending:
+                rem_cnt = int(getattr(self, "removed_custom_count", 0) or 0)
+                if now - self.last_save_ts >= 1.5 and (self.pending or rem_cnt > 0):
                     self.last_save_ts = now
-                    items = list(self.pending.values())
+                    items_keyed = list(self.pending.items())
+                    items = [v for _, v in items_keyed]
                     total = sum(cost for _, cost in items)
                     invoices.append({
                         "items": items,
+                        "items_keyed": items_keyed,
+                        "removed_custom_count": rem_cnt,
                         "total": total,
                         "car_model": self.last_car_seen,
                         "paint_id": self.last_paint_seen,
@@ -784,5 +1027,22 @@ class ACEvoPaintshopWatcher:
                         "custom_parts": self.last_custom_parts,
                     })
                     self.pending.clear()
+                    self.pending_part_stack.clear()
+                    self.browsed_part_cat = None
+                    self.removed_custom_count = 0
+                    self._entry_paint = self.last_paint_seen or self._entry_paint
+                    self._entry_preset = self.last_preset_seen or self._entry_preset
+                    self._entry_custom_parts = self.last_custom_parts
+                elif now - self.last_save_ts >= 1.5:
+                    # Saved with zero net changes (all trial parts removed) — refresh baseline & charge nothing!
+                    self.last_save_ts = now
+                    self.pending_part_stack.clear()
+                    self.browsed_part_cat = None
+                    self.removed_custom_count = 0
+                    self._entry_paint = self.last_paint_seen or self._entry_paint
+                    self._entry_preset = self.last_preset_seen or self._entry_preset
+                    self._entry_custom_parts = self.last_custom_parts
 
+        if len(self.activity_events) > 64:
+            del self.activity_events[:-64]
         return invoices

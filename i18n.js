@@ -78,7 +78,7 @@ const I18N = {
     "New Career": "Neue Karriere", "Cancel": "Abbrechen", "Confirm": "Bestätigen", "Close": "Schließen",
     "CLOSE EVO-RP?": "EVO-RP SCHLIESSEN?", "CAREER ACTIVE": "KARRIERE AKTIV", "CONFIRM": "BESTÄTIGEN",
     "All career HUD, economy, rentals, and penalties are paused while dreaming. Wake up to pick your save slot.": "Karriere-HUD, Wirtschaft, Mieten und Strafen sind im Traummodus pausiert. Wache auf, um deinen Spielstand zu wählen.",
-    "Start a fresh Eifel career in this slot.": "Starte eine neue Eifel-Karriere in diesem Slot.",
+    "Start a fresh career in this slot.": "Starte eine neue Karriere in diesem Slot.",
     // Home & App Titles
     "Dispatch": "Aufträge", "Race": "Rennen", "Time Attack": "Zeitfahren", "Dealership": "Autohaus",
     "Garage": "Garage", "Club & Finance": "Club & Finanzen", "Pit Stop": "Boxenstopp", "Eifel GPS": "Eifel GPS",
@@ -108,7 +108,7 @@ const I18N = {
     "Renew Liability": "Haftpflicht erneuern", "Upgrade Full Cover": "Auf Vollkasko upgraden", "Renew Full Cover": "Vollkasko erneuern",
     "Buy Liability": "Haftpflicht kaufen", "Buy Full Cover": "Vollkasko kaufen", "Auto-Renew": "Auto-Verlängerung",
     // Dispatch & Jobs
-    "START YOUR SHIFT": "SCHICHT STARTEN", "SPECIAL CONTRACTS": "SONDERAUFTRÄGE", "MISSION LOG": "AUFTRAGSLOG",
+    "START YOUR SHIFT": "SCHICHT STARTEN", "SPECIAL CONTRACTS": "SONDERAUFTRÄGE", "Job Log": "Auftragslog", "NO TIME": "KEINE ZEIT", "TARGET CAR": "ZIELAUTO", "EVENT RECEIPT": "EVENT-QUITTUNG",
     "Cargo Delivery": "Frachtlieferung", "Taxi Shift": "Taxi-Schicht", "Ring Taxi": "Ring-Taxi",
     "ON DUTY": "IM DIENST", "Accept": "Annehmen", "Decline": "Ablehnen", "End Shift": "Schicht beenden", "END SHIFT": "SCHICHT BEENDEN",
     "CANCEL": "ABBRECHEN", "Wait": "Warten", "Pickup": "Abholung", "Destination": "Ziel", "Searching": "Suche...",
@@ -208,7 +208,7 @@ const I18N = {
     "Basic Taxi": "Basis-Taxi", "Comfort Taxi": "Komfort-Taxi", "VIP Shuttle": "VIP-Shuttle", "Pro Ring Taxi": "Pro Ring-Taxi",
     "Small Cargo": "Kleine Fracht", "Medium Cargo": "Mittlere Fracht", "Streak": "Serie", "done": "erledigt", "NEW": "NEU", "READY": "BEREIT", "SHIFT": "SCHICHT",
     "Need Car": "Auto nötig", "Need 2+ Seats": "2+ Sitze nötig", "No Cargo Space": "Kein Laderaum",
-    "Oil Service Due": "Ölservice fällig", "Eat First (0%)": "Erst essen (0%)", "Insurance Expired": "Versicherung abgelaufen", "Repair Car (0%)": "Auto reparieren (0%)",
+    "Oil Service Due": "Ölservice fällig", "Eat First (0%)": "Erst essen (0%)", "Insurance Expired": "Versicherung abgelaufen", "Insurance Low": "Versicherung niedrig", "Repair Car (0%)": "Auto reparieren (0%)",
     "Haul paddock parts & supplies between Eifel venues · Fragile & Urgent loads.": "Transportiere Teile & Fracht durch die Eifel · Zerbrechlich & Eilig.",
     "Drive Eifel passengers back-to-back · Smooth, Urgent, Strict & Daredevil fares.": "Fahre Fahrgäste durch die Eifel · Komfort, Eilig, Streng & Draufgänger.",
     "Take paying passengers around Nordschleife Touristenfahrten from TF Gate.": "Nimm zahlende Gäste ab dem TF-Tor mit auf die Nordschleife.",
@@ -248,7 +248,7 @@ const I18N = {
     "New Career": "Nouvelle carrière", "Cancel": "Annuler", "Confirm": "Confirmer", "Close": "Fermer",
     "CLOSE EVO-RP?": "FERMER EVO-RP ?", "CAREER ACTIVE": "CARRIÈRE ACTIVE", "CONFIRM": "CONFIRMER",
     "All career HUD, economy, rentals, and penalties are paused while dreaming. Wake up to pick your save slot.": "Le HUD, l'économie, les locations et les amendes sont en pause en mode rêve. Réveillez-vous pour choisir une sauvegarde.",
-    "Start a fresh Eifel career in this slot.": "Démarrer une nouvelle carrière dans l'Eifel.",
+    "Start a fresh career in this slot.": "Démarrer une nouvelle carrière dans cet emplacement.",
     "Dispatch": "Missions", "Race": "Courses", "Time Attack": "Contre-la-montre", "Dealership": "Concession",
     "Garage": "Garage", "Club & Finance": "Club & Finances", "Pit Stop": "Arrêt aux stands", "Eifel GPS": "GPS Eifel",
     "Settings": "Paramètres", "Career Log": "Journal", "No activity yet": "Aucune activité",
@@ -276,7 +276,7 @@ const I18N = {
     "Renew Liability": "Renouveler RC", "Upgrade Full Cover": "Passer Tous Risques", "Renew Full Cover": "Renouveler Tous Risques",
     "Buy Liability": "Prendre RC", "Buy Full Cover": "Prendre Tous Risques", "Auto-Renew": "Renouv. auto",
     // Dispatch
-    "START YOUR SHIFT": "DÉMARRER VOTRE SERVICE", "SPECIAL CONTRACTS": "CONTRATS SPÉCIAUX", "MISSION LOG": "HISTORIQUE MISSIONS",
+    "START YOUR SHIFT": "DÉMARRER VOTRE SERVICE", "SPECIAL CONTRACTS": "CONTRATS SPÉCIAUX", "Job Log": "Journal emplois", "NO TIME": "AUCUN TEMPS", "TARGET CAR": "VOITURE CIBLE", "EVENT RECEIPT": "REÇU ÉVÉNEMENT",
     "Cargo Delivery": "Livraison Fret", "Taxi Shift": "Service Taxi", "Ring Taxi": "Ring Taxi",
     "ON DUTY": "EN SERVICE", "Accept": "Accepter", "Decline": "Refuser", "End Shift": "Fin de service", "END SHIFT": "FIN DE SERVICE",
     "CANCEL": "ANNULER", "Wait": "Attendre", "Pickup": "Prise en charge", "Destination": "Destination", "Searching": "Recherche...",
@@ -376,7 +376,7 @@ const I18N = {
     "Basic Taxi": "Taxi Standard", "Comfort Taxi": "Taxi Confort", "VIP Shuttle": "Navette VIP", "Pro Ring Taxi": "Ring Taxi Pro",
     "Small Cargo": "Petit Fret", "Medium Cargo": "Fret Moyen", "Streak": "Série", "done": "fait(s)", "NEW": "NOUV.", "READY": "PRÊT", "SHIFT": "SERVICE",
     "Need Car": "Voiture requise", "Need 2+ Seats": "2+ places requises", "No Cargo Space": "Pas de coffre",
-    "Oil Service Due": "Vidange requise", "Eat First (0%)": "Manger d'abord (0%)", "Insurance Expired": "Assurance expirée", "Repair Car (0%)": "Réparer auto (0%)",
+    "Oil Service Due": "Vidange requise", "Eat First (0%)": "Manger d'abord (0%)", "Insurance Expired": "Assurance expirée", "Insurance Low": "Assurance faible", "Repair Car (0%)": "Réparer auto (0%)",
     "Haul paddock parts & supplies between Eifel venues · Fragile & Urgent loads.": "Transportez pièces & colis dans l'Eifel · Charges fragiles et urgentes.",
     "Drive Eifel passengers back-to-back · Smooth, Urgent, Strict & Daredevil fares.": "Enchaînez les courses taxi dans l'Eifel · Confort, Urgent, Strict et Casse-cou.",
     "Take paying passengers around Nordschleife Touristenfahrten from TF Gate.": "Emmenez des passagers sur la Nordschleife depuis le portail TF.",
@@ -415,7 +415,7 @@ const I18N = {
     "New Career": "Nueva carrera", "Cancel": "Cancelar", "Confirm": "Confirmar", "Close": "Cerrar",
     "CLOSE EVO-RP?": "¿CERRAR EVO-RP?", "CAREER ACTIVE": "CARRERA ACTIVA", "CONFIRM": "CONFIRMAR",
     "All career HUD, economy, rentals, and penalties are paused while dreaming. Wake up to pick your save slot.": "El HUD, la economía, los alquileres y las multas se pausan al soñar. Despierta para elegir partida.",
-    "Start a fresh Eifel career in this slot.": "Inicia una nueva carrera en el Eifel en esta ranura.",
+    "Start a fresh career in this slot.": "Inicia una nueva carrera en esta ranura.",
     "Dispatch": "Encargos", "Race": "Carreras", "Time Attack": "Contrarreloj", "Dealership": "Concesionario",
     "Garage": "Garaje", "Club & Finance": "Club y Finanzas", "Pit Stop": "Boxes", "Eifel GPS": "GPS Eifel",
     "Settings": "Ajustes", "Career Log": "Historial", "No activity yet": "Sin actividad aún",
@@ -443,7 +443,7 @@ const I18N = {
     "Renew Liability": "Renovar Terceros", "Upgrade Full Cover": "Subir a Todo Riesgo", "Renew Full Cover": "Renovar Todo Riesgo",
     "Buy Liability": "Comprar Terceros", "Buy Full Cover": "Comprar Todo Riesgo", "Auto-Renew": "Auto-renovar",
     // Dispatch
-    "START YOUR SHIFT": "INICIAR TURNO", "SPECIAL CONTRACTS": "CONTRATOS ESPECIALES", "MISSION LOG": "REGISTRO MISIONES",
+    "START YOUR SHIFT": "INICIAR TURNO", "SPECIAL CONTRACTS": "CONTRATOS ESPECIALES", "Job Log": "Registro trabajos", "NO TIME": "SIN TIEMPO", "TARGET CAR": "COCHE OBJETIVO", "EVENT RECEIPT": "RECIBO EVENTO",
     "Cargo Delivery": "Reparto de Carga", "Taxi Shift": "Turno Taxi", "Ring Taxi": "Ring Taxi",
     "ON DUTY": "EN SERVICIO", "Accept": "Aceptar", "Decline": "Rechazar", "End Shift": "Fin turno", "END SHIFT": "FIN TURNO",
     "CANCEL": "CANCELAR", "Wait": "Esperar", "Pickup": "Recogida", "Destination": "Destino", "Searching": "Buscando...",
@@ -543,7 +543,7 @@ const I18N = {
     "Basic Taxi": "Taxi Básico", "Comfort Taxi": "Taxi Confort", "VIP Shuttle": "Transporte VIP", "Pro Ring Taxi": "Ring Taxi Pro",
     "Small Cargo": "Carga Pequeña", "Medium Cargo": "Carga Media", "Streak": "Racha", "done": "hechos", "NEW": "NUEVO", "READY": "LISTO", "SHIFT": "TURNO",
     "Need Car": "Necesitas coche", "Need 2+ Seats": "2+ plazas", "No Cargo Space": "Sin maletero",
-    "Oil Service Due": "Cambio aceite", "Eat First (0%)": "Come primero (0%)", "Insurance Expired": "Seguro caducado", "Repair Car (0%)": "Repara coche (0%)",
+    "Oil Service Due": "Cambio aceite", "Eat First (0%)": "Come primero (0%)", "Insurance Expired": "Seguro caducado", "Insurance Low": "Seguro bajo", "Repair Car (0%)": "Repara coche (0%)",
     "Haul paddock parts & supplies between Eifel venues · Fragile & Urgent loads.": "Transporta piezas y suministros por el Eifel · Cargas frágiles y urgentes.",
     "Drive Eifel passengers back-to-back · Smooth, Urgent, Strict & Daredevil fares.": "Lleva pasajeros seguidos por el Eifel · Normal, Urgente, Estricto y Temerario.",
     "Take paying passengers around Nordschleife Touristenfahrten from TF Gate.": "Lleva pasajeros por Nordschleife Touristenfahrten desde la puerta TF.",
@@ -582,7 +582,7 @@ const I18N = {
     "New Career": "Nuova carriera", "Cancel": "Annulla", "Confirm": "Conferma", "Close": "Chiudi",
     "CLOSE EVO-RP?": "CHIUDERE EVO-RP?", "CAREER ACTIVE": "CARRIERA ATTIVA", "CONFIRM": "CONFERMA",
     "All career HUD, economy, rentals, and penalties are paused while dreaming. Wake up to pick your save slot.": "HUD, economia, noleggi e multe sono in pausa mentre sogni. Svegliati per scegliere uno slot.",
-    "Start a fresh Eifel career in this slot.": "Inizia una nuova carriera nell'Eifel in questo slot.",
+    "Start a fresh career in this slot.": "Inizia una nuova carriera in questo slot.",
     "Dispatch": "Incarichi", "Race": "Gare", "Time Attack": "Time Attack", "Dealership": "Concessionaria",
     "Garage": "Garage", "Club & Finance": "Club e Finanza", "Pit Stop": "Pit Stop", "Eifel GPS": "GPS Eifel",
     "Settings": "Impostazioni", "Career Log": "Registro", "No activity yet": "Nessuna attività",
@@ -610,7 +610,7 @@ const I18N = {
     "Renew Liability": "Rinnova RC Auto", "Upgrade Full Cover": "Passa a Kasko", "Renew Full Cover": "Rinnova Kasko",
     "Buy Liability": "Acquista RC Auto", "Buy Full Cover": "Acquista Kasko", "Auto-Renew": "Rinnovo auto",
     // Dispatch
-    "START YOUR SHIFT": "INIZIA TURNO", "SPECIAL CONTRACTS": "CONTRATTI SPECIALI", "MISSION LOG": "REGISTRO MISSIONI",
+    "START YOUR SHIFT": "INIZIA TURNO", "SPECIAL CONTRACTS": "CONTRATTI SPECIALI", "Job Log": "Registro lavori", "NO TIME": "NESSUN TEMPO", "TARGET CAR": "AUTO OBIETTIVO", "EVENT RECEIPT": "RICEVUTA EVENTO",
     "Cargo Delivery": "Consegna Merci", "Taxi Shift": "Turno Taxi", "Ring Taxi": "Ring Taxi",
     "ON DUTY": "IN SERVIZIO", "Accept": "Accetta", "Decline": "Rifiuta", "End Shift": "Fine turno", "END SHIFT": "FINE TURNO",
     "CANCEL": "ANNULLA", "Wait": "Attendi", "Pickup": "Ritiro", "Destination": "Destinazione", "Searching": "Ricerca...",
@@ -710,7 +710,7 @@ const I18N = {
     "Basic Taxi": "Taxi Base", "Comfort Taxi": "Taxi Comfort", "VIP Shuttle": "Navetta VIP", "Pro Ring Taxi": "Ring Taxi Pro",
     "Small Cargo": "Carico Piccolo", "Medium Cargo": "Carico Medio", "Streak": "Serie", "done": "fatti", "NEW": "NUOVO", "READY": "PRONTO", "SHIFT": "TURNO",
     "Need Car": "Serve auto", "Need 2+ Seats": "Servono 2+ posti", "No Cargo Space": "Senza bagagliaio",
-    "Oil Service Due": "Tagliando olio", "Eat First (0%)": "Mangia prima (0%)", "Insurance Expired": "Assicurazione scaduta", "Repair Car (0%)": "Ripara auto (0%)",
+    "Oil Service Due": "Tagliando olio", "Eat First (0%)": "Mangia prima (0%)", "Insurance Expired": "Assicurazione scaduta", "Insurance Low": "Assicurazione bassa", "Repair Car (0%)": "Ripara auto (0%)",
     "Haul paddock parts & supplies between Eifel venues · Fragile & Urgent loads.": "Trasporta ricambi e merci nell'Eifel · Carichi fragili e urgenti.",
     "Drive Eifel passengers back-to-back · Smooth, Urgent, Strict & Daredevil fares.": "Porta passeggeri di fila nell'Eifel · Comfort, Urgente, Rigoroso e Spericolato.",
     "Take paying passengers around Nordschleife Touristenfahrten from TF Gate.": "Porta passeggeri sulla Nordschleife dal cancello TF.",
@@ -763,7 +763,7 @@ function tr(text) {
       s = s.replace(trimmed, rep);
     } else {
       // Translate leading known prefixes like "HOTEL: Hotel am Ring" or "SPEED CAMERA FINE · -120 €" or "Pickup 1.2 km · ..."
-      const prefixRe = /^(JOB COMPLETE|SPEED CAMERA FINE|SPEED CAMERA RECEIPT|PAYMENT RECEIPT|FUEL RECEIPT|DAMAGE EVALUATION|PAINTSHOP PREVIEW|FUEL STATION|RESTAURANT|HOTEL|REPAIR|ON DUTY|Pickup|Balance|Cargo|Damage|Liability|Full Cover|Expired|Track Exempt|Track Only|Power Nap|Standard Room|Suite|Espresso|Road Snacks|Hot Eifel Meal|Energy Drink|Tank Full|Front|Rear|Left|Right|Center|Dream Token|Dispute Claim|Oil Service Due|Eat First \(0%\)|Insurance Expired|Repair Car \(0%\)|Need Car|Need 2\+ Seats|No Cargo Space|Total Credited)\b/i;
+      const prefixRe = /^(JOB COMPLETE|EVENT RECEIPT|TARGET CAR|SPEED CAMERA FINE|SPEED CAMERA RECEIPT|PAYMENT RECEIPT|FUEL RECEIPT|DAMAGE EVALUATION|PAINTSHOP PREVIEW|FUEL STATION|RESTAURANT|HOTEL|REPAIR|ON DUTY|Pickup|Balance|Cargo|Damage|Liability|Full Cover|Expired|Track Exempt|Track Only|Power Nap|Standard Room|Suite|Espresso|Road Snacks|Hot Eifel Meal|Energy Drink|Tank Full|Front|Rear|Left|Right|Center|Dream Token|Dispute Claim|Oil Service Due|Eat First \(0%\)|Insurance Expired|Repair Car \(0%\)|Need Car|Need 2\+ Seats|No Cargo Space|Total Credited)\b/i;
       const m = trimmed.match(prefixRe);
       if (m) {
         const hit = _I18N_CI[lg][m[1].toLowerCase()];

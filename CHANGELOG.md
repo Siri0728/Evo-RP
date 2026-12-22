@@ -4,108 +4,93 @@ All notable changes to **EVO-RP** are documented in this file.
 
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — v0.5 (`v0.5-dev`)
+## [0.5.0] — 2026-12-22
 
-### Added
-- **Split `Finances` & `Car Club` Apps:** Separated **Finances** (new **Summary** tab with session income/expense breakdown & recent transaction history + **Insurance** + **Loans**) and **Car Club** (**Sponsors** + **Licenses**, ready for future car meets). Fixed CSS specificity bug that previously caused Club & Finance tabs to overlap.
-- **Uninsured Road Car HUD Badge & Warning:** Driving an owned road car with expired/missing insurance now displays a red `NO INS` shield micro-badge on the Driving HUD stats row, a `NO INS` badge on Finances, and triggers a one-time warning notification (road cars only).
-- **Oil & Nutrition 0% Job Locks + Starvation Penalty:** Dispatch jobs & shifts are now locked when Oil Health is at `0%` (`Oil Service Due`) or Nutrition is at `0%` (`Eat First (0%)`). Low nutrition (`<=15%`) now drains Energy `2x` faster (`3x` faster at `0%`) with a starvation warning.
-- **Dispute Claim (1/Hour Cooldown):** Renamed "Not At Fault" to **Dispute Claim** with a configurable 1-per-hour cooldown (`dispute_cooldown_min` in Admin Panel) to prevent abuse while staying fair in gameplay.
-- **Estimated Job Payout on Active Mission Card:** Active mission cards now show live estimated payout (`~€`, including shift streak bonus) in the top-right header, and no longer duplicate destination distance alongside the progress bar.
-- **G-Force Meter Overhaul & Position Sliders:** Corrected accel/decel axis orientation, made the meter fully transparent with a single **1G** ring (dot moves freely beyond the ring for >1G), placed it in the alert-circle slot with anti-radar/alerts directly above it, and added **G-Force & Alerts Position** sliders in Settings.
-- **Smooth Animations & Dynamic Notification Stacking:** Added slide-out animations for HUD notifications and popups, smooth CSS transitions for all progress bars & mission pace markers, and instant popup repositioning when upper HUD elements disappear.
-- **Alt-Tab & Focus Reliability:** HUD overlays now hide and the Phone drops topmost automatically when Alt-Tabbing out of AC EVO (restoring seamlessly on return); clicking Phone/popup buttons returns keyboard focus to AC EVO so `TAB` and `M` (Map) register reliably.
-- **Speed Limits Cleanup & Unpaved Hiding:** Removed incomplete road-segment speed painting layers/tools and heavy graph streaming from the Admin Panel (`10x` faster load), relying cleanly on editable **Speed Zones (Polygons)** + physical **60/70/80 Signs** with configurable hold distance (`speed_sign_hold_m`, default `650 m`), automatic hiding on unpaved/off-road/track surfaces, and a single-flash animation per speed limit change.
-- **Expanded 5-Language Translations & Dead-Code Cleanup:** Completed DE/FR/ES/IT translations across Dream Tokens, shift cards, lock reasons, tags, Finance/Car Club, Pit Stop, and Settings descriptions (preserving locations, car names/variants, sponsors, and people names), removed new-job text banner spam (keeping only the interactive card), lowered the World Map pickup tooltip below the clock/weather strip, fixed Settings button text clipping, restored clickable popup windows (`transparent=False`), strengthened high-G comfort/fragile cargo drain, and removed deprecated CSS/Python/JS code.
-- **Minimalistic Circular G-Force Meter HUD:** Added a clean, textless circular G-force meter centered just above the anti-radar and feedback circles with 1G & 2G visual rings, live G-force vector dot, and a clear color-coded threshold ring matching the active job's exact G-force limit/target (shown only for G-force-impacted jobs: Regular Taxi, Strict Taxi, Fragile Cargo, and Daredevil).
-- **Units (`KM / MI`) & 5-Language Support (`EN, DE, FR, ES, IT`):** Added Language and Units selectors in Settings (`i18n.js`). Translates common UI words, buttons, tags, receipts, and insurance types (`Liability`, `Full Cover`, `Expired`, `Track Exempt`) while preserving locations, car names/variants, sponsors, and people names. Converts distances (`km`/`m` ↔ `mi`/`ft`) and speed limits (`km/h` ↔ `mph`).
-- **Admin Panel Full Parameters, Sponsors, Progression & Real-Time Hot-Reload:**
-  - Expanded Admin Panel with **48** tunable balance/insurance/job/G-force/venue/radar parameters, a full **Sponsors & Perks** editor (`eifel_sponsors.json`), and a **Jobs, Licenses & Achievements** editor (`eifel_progression.json`).
-  - Added real-time file-change watcher (`CareerEconomy.hot_reload_if_changed()`) so Admin Panel saves apply automatically in EVO-RP within ~2 seconds without restarting.
-  - Replaced CartoDB dark basemap with keyless CSS-inverted OpenStreetMap Dark mode (never requires an API key).
-  - Added windowless `admin_panel.pyw` launcher + System Tray & Settings `Open Admin Panel` shortcut + topbar `Stop` server button so no CMD window stays open.
-- **Expanded RP Data Pool:** Expanded `eifel_rp_data.json` to **100 unique people names** and **100 unique contextual cargo items**.
-- **HUD Popup Black-Box Fix:** Fixed `_popup_win` showing an empty black box on speed camera receipts and new job offers by switching it to transparent interactive chroma-key (`transparent=True`), waiting for `popup_win.events.loaded` before hiding at startup, avoiding WinForms `ShowInTaskbar` HWND recreation on HUD/popup windows, and applying `html.popup-mode` CSS immediately.
-- **Milestone 0.5D — Dispatch Realism, Unlocks & Mission Log:**
-  - Loaded `people_names` and `cargo_items` from `eifel_rp_data.json` so all `taxi` and `tf_taxi` missions display realistic passenger names (first name + initial), and `freight` missions pick contextual, venue-matched cargo (incl. food & fragile liquids/glassware).
-  - Added **Mission Log** sub-section at the bottom of Dispatch showing the last completed/cancelled mission and today's job history (`mission_history`, up to 25 entries).
-  - Added progression gates: **Urgent** jobs unlock at **Level 3 + 4.0★** rating (with ~15% tighter timers); **Taxi Shift** unlocks at **Level 2 + 10 Cargo Deliveries**.
-- **Milestone 0.5D — Receipts, Venue Menus, Damage Evaluation & Live Paintshop:**
-  - Added compact itemized **Arrival Venue Menus** with prices and Buy buttons at Hotels (Power Nap `45€` / Room `120€` / Suite `280€`), Restaurants (Espresso `6€` / Snack `12€` / Hot Meal `35€`), and Fuel Stations (live pump estimate + Energy Drink `8€` / Snack `12€`).
-  - Added **Garage Damage Evaluation** (`evaluate_damage_zones()`) listing damaged zones (`Front / Rear / Left / Right / Center`), per-zone repair cost, and eligibility tags (`Owned Garage -25%`, `Not-At-Fault`, `Sponsor`, `Full Cover`) when parked at a garage and inside repair settlement popups.
-  - Added **Live Paintshop Price Preview** popup listing pending modifications and running total while customizing in AC EVO before clicking Save (shows `FREE (Initial Setup)` on newly bought cars).
-  - Added category-specific itemized receipt titles (`FUEL`, `RENTAL`, `REPAIR`, `PAINTSHOP`, `INSURANCE`, `FOOD`, `CAFE`, `HOTEL`) and notification deduplication (identical banners suppressed for 1.5s; speed camera & receipt popups no longer emit overlapping text banners).
-- **In-Game Clock Auto-Scanner:** `telemetry.py` now auto-scans live `SPageFileGraphic` memory for the active AC EVO time-of-day float32 when the legacy offset `1628` is empty, locks onto it across 3 monotonic ticks, and exposes `clock_is_game` with a clear tooltip on the Phone clock (`In-Game Clock` vs `Local PC Time`).
-- **Admin Panel Expandable Variants & Trims:** Each car row in the Cars & Customization tab now expands inline to show individual variants and trims with computed prices, rent/min, specs, and inline editing/add/delete controls.
-- **"Dreaming" 3-Slot Save System & Flashback (Milestone 0.5C):** App now starts in **DREAMING** state (all RP HUD/economy/rentals/penalties paused & hidden). Clicking **WAKE UP** lets you pick from 3 save slots (cash, cars, garages, hours driven) with Load / Rename / Copy / Reset / Delete (all backed up for **30 days** in `%LOCALAPPDATA%\EVO-RP\backups\`). Status bar shows `DREAMING` or `AWAKE - SLOT 1` (or custom name). Added **"It Was All a Dream"** session Flashback (4 activations per real calendar month, reverting to wake-up snapshot). Legacy `career_save.json` auto-migrates safely into Slot 1.
-- **Full-Width Admin Panel & Data Editors:** Redesigned `admin_panel.html` with `acevo.gg` + offline Rajdhani fonts (`/fonts/*.woff2`), separated `Map`, `Parameters & Data`, and `Stats` into full-viewport top-level tabs, and added editable tables for **Economy & Rules** (16 parameters), **POIs & Locations**, **Cars & Customization** (`eifel_cars_override.json` + `eifel_car_variants.json`), **People Names**, and **Packages & Cargo** (`eifel_rp_data.json`).
-- **Slow Black Micro-Sleep Overlay:** Full-screen Win32 transparent black overlay slowly fades in and out when driving energy hits `0%`.
-- **Time Driven Stat:** Added `drive_sec` tracking (`Time Driven` shown next to `Total Distance` in Driver Profile and on each save slot card).
-- **Phone Window Polish:** Slightly rounded corners (`DWMWCP_ROUND` on Win11 + `12px` shell radius), short fade-from-bottom slide animation on show/hide, and proper `evo_rp.ico` taskbar icon (`AppUserModelID` + `WM_SETICON` + WinForms `Icon`).
-- **`acevo.gg` + Rajdhani Redesign (Milestone 0.5B):** Switched global font to locally bundled **Rajdhani** (`fonts/*.woff2`, inlined as base64 data URIs for 100% offline WebView2 use), aligned colors and surfaces to `acevo.gg/daily-races` (`#080709` / `#17161B` / `#27252D` / `#E52421` / `#76F505` / `#FFD900`), normalized typography into a strict 3-tier scale (`--fs-title`, `--fs-body`, `--fs-sub`), and added semi-transparent HUD card styling.
-- **Text Scale Setting (Milestone 0.5B):** Added `85% / 100% / 115% / 130%` scaling in Settings across the Phone, Driving HUD, and Popups.
-- **Show Taskbar Icon Toggle (Milestone 0.5B):** Optional Windows Taskbar icon toggle in Settings (System Tray remains the default; minimizes cleanly when enabled so the taskbar indicator stays visible).
-- **UI Animations & Press States (Milestone 0.5B):** Added smooth screen transitions, HUD/popup slide-ins, sliding Profile Drawer, modal pop-ins, and tactile button/tile press states.
-- **Auto-Muting Mission Warnings (Milestone 0.5B):** Repetitive yellow mission warnings (comfort, fragile cargo, moved-too-early) auto-mute after 3 occurrences with a **Reset Warnings** button in Settings.
-- **Phone Incoming Dispatch Banner (Milestone 0.5B):** New Taxi/Shift dispatch offers now appear on **both** the HUD and a slide-down banner on any Phone screen (with Accept/Decline/Open buttons and a pulsing `NEW` badge on Dispatch).
-- **Per-Road-Segment Speed Limit Engine (Milestone 0.5A):** Replaced leaky circular `town_zones` with per-edge speed limits and surface tags (`paved`, `unpaved`, `track`) stored directly in `eifel_road_graph.json`, calibrated with an affine `(AC EVO x, z) <-> (lat, lon)` Eifel transform and seeded from OpenStreetMap Overpass data + existing verified signs/gates.
-- **Local Admin Control Panel (Milestone 0.5A):** Added `admin.py` and `admin_panel.html` — a zero-dependency local web app with Leaflet + OpenStreetMap (and optional satellite layer) featuring color-coded road edges, Speed Paint Brush, 2-click Dijkstra Stretch Paint, toggleable/editable/draggable markers for Garages, POIs, Restaurants, Hotels, Fuel Stations, Meeting Points, Speed Signs, and Speed Cameras, plus a Parameters tab (`balance.json`) with one-click Save.
-- **Externalized Tuning & Cameras:** Added optional `balance.json` economy tuning overrides and `cameras` persistence inside `eifel_speed_limits.json`.
+**EVO-RP v0.5.0 is out!**
+Everything has been rebuilt to look and feel like it belongs right inside Assetto Corsa EVO. New colors, cleaner menus, smooth slide animations, sharper HUD cards, and a brand-new icon — it feels right at home from the moment you open it.
 
-### Changed
-- **Speed Zones & Admin Polygon Editor:** Reverted default speed-limit detection back to the calibrated **town zones + heading-filtered physical signs + default country limit** (`use_road_graph_speed_limits: 0` in `balance.json`, still toggleable to `1` for OSM road-edge mode). Added ray-casting **polygon** support inside `eifel_speed_limits.json` (`town_zones[].polygon`) and a full interactive **Zone (`5`)** polygon editor in `admin_panel.html` (draw new polygons, convert existing circles to 8-point polygons, drag/add/right-click-delete corners, edit name & limit, save to `eifel_speed_limits.json`).
-- **Phone Drag Bar & `SWITCH` Button:** Added a dedicated `SWITCH` button before `HUD` to open the profile/slot switcher modal; made `#lbl-shm` non-clickable (`pointer-events: none`) and enlarged the `.status-bar` drag strip (`44 px`) so dragging the phone no longer clicks the status text or Dispatch tile.
-- **HUD Deduplication, Popup Fit & Single-Line Buttons:** Hidden the HUD shift Accept/Decline popup whenever the Phone is visible (the Phone already displays the offer inline or in `#phone-offer-banner`). Fixed black bottom/right margins on action popup cards by measuring intrinsic `max-content` width/height, removing the hardcoded `360 px` floor and extra `+10 px` padding, and matching `#popup-hud` background to the active card. Shortened button labels and enforced single-line `white-space: nowrap` styling across small/action buttons.
-- **Mission Order, Highlighted Tags & 2-Line Cargo:** Prioritized taxi/ring-taxi contracts first on the board (matching Taxi Shift first). Added highlighted tag pill boxes (`Small/Medium/Large Cargo`, `Fragile`, `Urgent`, `Strict`, `Daredevil`, `VIP`, etc.) across shift offers, `#phone-offer-banner`, HUD/Phone mission cards, and special contracts. Split shift/cargo offers cleanly onto two lines (item name on line 1, route + distance on line 2).
-- **Unified Speed Camera Receipts:** Removed the separate Acknowledge Fine card (`pending_fine`) and routed speed camera fines through the unified itemized `SPEED CAMERA RECEIPT` popup (keeping the full-screen red flash and radar indicator).
-- **Comfort & Daredevil Tuning (Milestone 0.5D):** Added `comfort_drop_mult` (`1.6`, editable in `balance.json` and Admin Panel) so passenger comfort drops noticeably faster on jerky driving/speeding. Boosted **Daredevil** adrenaline gain on high G-forces, added a drift/powerslide excitement bonus, and made Daredevil passengers get thrilled (`+20..+35%` adrenaline) on crashes instead of losing adrenaline.
-- **Settings & Dreaming UI:** Moved **Career Save & Dreaming** to the top of Settings and clarified that the **4 Dream Tokens** automatically reset on the **1st of every month**. Replaced native browser `confirm()`/`prompt()`/`alert()` dialogs with styled in-phone modals (`#awake-menu-modal` with Return to Dreaming, Change Save Slot, and Use Dream Token; reusable `#phone-dialog-modal`).
-- **Phone Slide Animation & Borderless Polish:** Upgraded Phone show/hide transition to a crisp `72 px` vertical slide-up/down + fade positioned off-bottom before showing (no flash). Removed all remaining decorative colored `border-left` / `border-top` stripes and `.notch-accent` bar across Phone, HUD, and Admin Panel (keeping borders only on small action buttons/inputs and subtle 1px row dividers).
-- **Speed Camera Radar (Milestone 0.5B):** Trigger distance tuned to `100 m` (`100 / 80 / 60 / 40 / 20 m` LEDs, trigger at `22 m`), fixed `.blink-dim` so **only** active/colored LEDs blink (inactive dots stay static), added a live directional arrow above the speed badge, and added a brief full-screen Win32 red flash when caught speeding.
-- **HUD Layout & Deduplication (Milestone 0.5B):** Moved `#hud-row-stats` (Money / Level / Stars) above `#hud-mission-card`; suppressed duplicate `#hud-tx-chip` and `#under-banner` while an itemized Payment Receipt or Fine popup is visible.
-- `economy.py` `update_speed_limit()` now snaps the car directly onto `eifel_road_graph.json` via `ROAD_ROUTER.snap_to_edge(x, z)`, automatically hiding the speed sign when off-road (`> 22 m`), on `unpaved`/`track` edges, or on Nordschleife/circuits.
+### Big New Features
+- **Full AC EVO-Style Redesign:** The phone, HUD, mission cards, popups, and receipts all match the look of Assetto Corsa EVO now, with `85%–130%` text scaling and a new app icon.
+- **5 Languages:** Play in **English, German, French, Spanish, or Italian**.
+- **KM / MI Toggle:** Switch between kilometers and miles everywhere, including speed limits and distances.
+- **Live G-Force Meter:** A clean circular G-force meter for taxi and fragile-cargo jobs, with a clear target ring and sliders in Settings to move it.
+- **Dreaming & 3 Save Slots:** Start paused in **Dreaming** mode, pick from **3 career save slots** with automatic 30-day backups, and use **4 monthly flashback tokens** ("It Was All a Dream") to undo a bad session.
+- **Separate `Finances` & `Car Club` Apps:** **Finances** now has a full session summary, recent transaction history, insurance, and loans. **Car Club** holds sponsors and licenses.
+- **Live Customization & Showroom Card:** See the price of the car and customization changes in real time (with **Buy Cash** and **Finance 25% Down** confirmation popups right on screen).
 
-### Fixed
-- **Stuck Phone Drag & Instant HUD Job/Popup Display:**
-  - Removed `pywebview-drag-region` from `.status-bar` so it no longer conflicts with native Win32 `start_phone_drag()` (`ReleaseCapture` + `WM_NCLBUTTONDOWN / HTCAPTION`), eliminating the stuck-drag bug after releasing the mouse button.
-  - Made `bridge.py` directly show `_popup_win` (`fit_popup_size`) and push `park_prompt` JSON straight into `renderParkPopups(...)` whenever a new shift job card, receipt, damage evaluation, or venue menu is pending, bypassing WebView2 background timer throttling on hidden windows.
-- **Phone Drag, Always-On-Top Z-Order & `pywebview` `move()` Collision:**
-  - Isolated `bridge.py`'s Win32 `user32` calls into a private `ctypes.WinDLL("user32", use_last_error=True)` so explicit `SetWindowPos.argtypes` never breaks `pywebview.platforms.winforms.BrowserForm.move()` (which passes `None` for `cx`/`cy` on the shared `ctypes.windll.user32`) — restoring Speed Sign sliders, HUD Safezone sliders, and on-screen notification/popup positioning.
-  - Removed `-webkit-app-region: drag` (which blocked WebView2 `mousedown`) and added native Win32 `start_phone_drag()` on `.status-bar` so the Phone drags smoothly from its top bar while persisting its position.
-  - Added `_ensure_phone_on_top()` after showing or moving any HUD window (Speed Sign, Radar/Alert, Driving Pills, Popups) so the Phone always stays above all HUD overlays.
-- **DPI Positioning, HUD Popup Visibility, New Icon, Clean Rounded Corners & Steam Launch (v0.5.0 Build):**
-  - Fixed mission cards (`_pills_win`) and HUD action popups (`_popup_win`, including new Cargo/Taxi/Ring shift offers) spawning off-screen to the right on scaled Windows monitors (`125%–200%` DPI) by switching startup coordinates in `eifel_career_overlay.pyw` and `get_logical_screen_size()` to DPI-scaled logical pixels (`GetDpiForWindow` / `GetDpiForSystem`), starting `popup_win` on the primary monitor instead of `(-2400, -2400)`, clamping off-screen `pills_win` positions in `fit_compact_size()`, and waking `_popup_win` immediately when hiding the Phone.
-  - Updated `build.py` to generate multi-resolution `evo_rp.ico` from `evo-rp icon.png` and bumped `APP_VERSION` to `0.5.0`.
-  - Removed double corner-radius (`#phone-shell { border-radius: 0 }`) and applied `DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE` on rounded windows so Win11 `DWMWCP_ROUND` renders crisp rounded edges without a dark corner line.
-  - Fixed **Copy Steam Auto-Launch** for compiled `--onedir` `.exe` builds: `copy_steam_opt()` now prefers `launch_with_game.vbs` in `APP_DIR` (right next to `EVO-RP.exe` instead of `_internal\`), and `launch_with_game.vbs` also falls back to the parent folder's `EVO-RP.exe`.
-- **HUD Wake-Up Visibility, Dedicated `TAB` Hotkey Thread, Exit Easing, Scrollbar & Shift Order:**
-  - Fixed the Driving HUD (`_pills_win`) staying hidden after waking up from Dreaming: `apply_window_style()` previously skipped `ShowWindow(SW_SHOWNOACTIVATE)` whenever `was_vis` was `False`, and WinForms `Form.Show()` was a no-op after startup `SW_HIDE`. Now `apply_window_style()` always shows when `keep_hidden=False`, `_sync_hud_windows_for_awake()` & `_do_toggle_pills()` explicitly call `ShowWindow(SW_SHOWNOACTIVATE)` + JS `refreshState()`, and `get_state()` self-heals `_dream_hud_hidden`.
-  - Isolated `TAB` / Shift+`TAB` / wheel hotkey polling into its own dedicated 25 Hz `hotkey_worker` thread in `eifel_career_overlay.pyw`, declared explicit `GetAsyncKeyState`/`IsWindowVisible`/`IsIconic`/`IsWindow` Win32 `argtypes`, ignored `e.repeat` on JS `keydown`, synced live OS window visibility before toggling, and guarded `_attach_windows` so workers always start.
-  - Changed Phone exit slide-down animation to pure ease-in (`t ** 2.4`) so it eases smoothly only at the start and drops off without end jitter.
-  - Moved `.screen-area` to `overflow: hidden` and wrapped each screen's content in `.screen-scroll` below `.app-hdr` (and below pinned filter/subtab bars) so the vertical scrollbar never overlaps the title header.
-  - Reordered `Start Your Shift` options to **Cargo Delivery → Taxi Shift → Ring Taxi** so the first unlocked shift is shown first.
-- **TAB Hotkey, HUD Shift Offers & Home Banner:**
-  - Drained `_process_pending_commands()` directly inside `telemetry_worker()` (wrapped in `try/except` and protected by `_cmd_lock`) and stopped mixing WinForms `self._window.hide()` with raw Win32 `ShowWindow`, so `TAB` reliably toggles and slides the Phone even when all windows are hidden or in Dreaming mode.
-  - Because `TAB` now reliably updates `_phone_visible`, pending Cargo/Taxi/Ring shift offers immediately appear on the HUD when the Phone is hidden and stay hidden on HUD while the Phone is open.
-  - Removed `#phone-offer-banner` on the Home screen so new job offers appear only inside the Dispatch app (`#shift-banner`) and on the HUD when the Phone is hidden.
-- **Hybrid Town Polygons + Short-Range 60/70/80 Sign Overrides:** Generated 14 editable village polygons in `eifel_speed_limits.json` anchored to AC EVO's 25 town entrance/exit gates (Adenau & Breidscheid, Nürburg, Meuspath, Quiddelbach, Wiesemscheid, Barweiler, Wirft, Honerath, Wimbach, Welcherath, Drees, Kottenborn, Müllenbach, Herschbroich). Restricted physical sign proximity triggers to short-range `60/70/80` km/h junction overrides (380 m auto-expiry + `end-of-limit` clear), leaving all town limits strictly controlled by the editable polygons.
-- **HUD Button, Clock, Pinned Headers, DMG Badge & Phone Slide:**
-  - Fixed `#btn-pills-toggle` (`HUD`) resizing on refresh by keeping `.top-hud-btn` in `app.js`.
-  - Removed the bogus `SPageFileGraphic` float auto-scanner that latched onto the session elapsed timer (`00:01–00:02`) and sanitized saved `graphics_clock` offsets back to `1628` (cleanly falling back to local PC `HH:MM`).
-  - Pinned `.app-hdr` title bars and `.pinned-bar` filter/subtab bars (`position: sticky`) across Dispatch, Dealership, Garage, Club & Finance, Pit Stop, Race, Time Attack, and Eifel GPS so only list content scrolls.
-  - Fixed Garage `DMG` badge staying lit after repairing by syncing `0%` damage on initial connect/garage return and separating `DMG` (`damage_pct >= 1`) from `OIL` (`wear_pct >= 65`).
-  - Removed duplicate tier text (`Small Cargo`) from the Dispatch `ON DUTY` line (kept only in the highlighted tag box) and added pickup distance (`Pickup X.X km · ...`) to shift/offer route lines.
-  - Fixed silent 64-bit `SetWindowPos` failure in `bridge.py` by declaring explicit Win32 `argtypes` (`SetWindowPos`, `GetWindowRect`, `SetLayeredWindowAttributes`, `ShowWindow`) and animating via exact physical `GetWindowRect` coordinates (`110 px`, 12 steps) so the Phone visibly slides up and down.
-- **Speed Limits Clean Reset & Admin Map Signs/Gates:** Fixed `poll_speed_signs_fast` skipping signs/gates when `eifel_road_graph.json` v2 was loaded; reset `town_zones` (`[]`) in `eifel_speed_limits.json` and road-edge limits (`100` paved / `0` unpaved & track) in `eifel_road_graph.json` for a clean rebuild from scratch; enabled all **104 AC EVO Speed Signs** and **25 Town Entrance/Exit Gates** (`town_gates`) by default on `admin_panel.html` with directional travel arrows.
-- **Phone Font Scaling & Borders:** Replaced CSS `zoom` with `--ui-scale` `calc()` on `--fs-title` (`20px`) / `--fs-body` (`16px`) / `--fs-sub` (`13.5px`) so 85%–130% scaling never clips the phone or leaves black borders; unified green accent to `#22C55E` / `#4ADE80`; removed border lines from non-small-action elements; removed nested scrolling containers so each screen scrolls as one.
-- **HUD Optimization:** Removed `#hud-tx-chip` (keeping `#under-banner`); locked `#hud-row-stats`, `#row-food`, and `#row-energy` at the top in order; moved rental & damage micro-badges inline into `#hud-row-stats` with text-only styling (key + time/price, amber/red/green wrench + %) plus a 3-time explanatory notification for damage icons.
-- **Shift Start Offer:** Starting a shift now presents the first job offer with Accept / Decline / Stop Shift buttons instead of auto-accepting immediately.
-- **Updater & Steam Auto-Launch:** Fixed GitHub Releases checker returning a raw 404 when no stable release is published yet (falls back to `/releases?per_page=1` and reports up-to-date cleanly); switched `copy_steam_opt()` to direct Win32 clipboard API (and bundled `launch_with_game.vbs` in `EVO-RP.spec`).
-- **Free 10-Min Test Drive & Buy-Car Bug (Milestone 0.5C):** Every unowned car rental now includes a free 10-minute test drive with countdown & new-player purchase prompt; buying a currently rented car immediately settles rent and switches **Now Driving** to the owned car.
-- **Tow & Crash Detection Bugs (Milestone 0.5C):** Eliminated false `200 €` tow penalties on server switches (session name, packet reset, zero-coord loading gap) and garage setup changes (12s post-Garage-UI grace + 450 m same-garage radius); fixed reversing (`gear <= 0`) erroneously awarding Not-At-Fault; added side-impact and oncoming-glance detection.
-- **Vitals Drain Rate (Milestone 0.5C):** Updated default hunger/sleep drain to `1.5%/min` vs `0.5%/min` (3:1).
-- **Clipped Tall Notifications (Milestone 0.5B):** Raised `fit_popup_size` height cap from `200 px` to `620 px` (and `fit_compact_size` to `760 px`), enabled button wrapping, and scaled DOM measurements by `UI_SCALE`.
-- **Car Delivery World Map GPS Hint (Milestone 0.5B):** Keeps showing `PICKUP` while en route to the pickup garage (or while still inside the wrong car within 350 m) instead of prematurely switching to `DESTINATION`.
+### Gameplay & Jobs
+- **100 Passengers & 100 Cargo Items:** Way more variety for taxi and delivery jobs and estimated pay right on the active mission card.
+- **Shift Offers & Job Log:** Starting a shift shows your first job with Accept / Decline / Stop Shift instead of throwing you straight in. Plus a **Job Log** showing your recent runs.
+- **Per-Zone Damage & Garage Menus:** See exactly which parts of your car are damaged, itemized menus at Hotels, Restaurants, and Fuel Stations, and oil service restricted to garages.
+- **Realism Rules:** Can't take jobs at `0%` oil or `0%` nutrition (low nutrition drains energy faster), `NO INS` warning and low-km counter for uninsured road cars, **Dispute Claim** limited to once per hour, and a slow black fade when energy hits `0%`.
+- **Free 10-Min Test Drive:** Try any unowned car for 10 minutes free before rent kicks in.
+
+### Speed Limits, Events & Timing Fixes
+- **Speed Limits Rebuilt Across the Map:** Fixed inaccurate speed zones across Eifel with proper village areas, better junction sign handling, automatic hiding on circuits and off-road/unpaved roads, and a cleaner single-flash alert when the limit changes.
+- **Time Attack Timing Fixed:** No more random timer resets mid-stage, fairer targets, consistent medal results, and proper event receipts at the end (including fuel and deferred repair costs).
+- **Touristenfahrten (BTG) Timing Fixed:** Accurate Bridge-to-Gantry start/finish detection, a live delta timer against your personal best, and a manual **Abort Lap** button.
+- **Cleaner Menus & Driving HUD:** HUD clears out during pause, map, and leaderboard menus (leaving just your destination on the map and target car when swapping cars for deliveries). Dialog popups wait until you're back in free roam.
+- **More Reliable Controls & Launch:** Fixed `TAB` and `M` responsiveness, Alt-Tab hiding, Steam auto-launch, updater checks, copy-to-clipboard, and clean app shutdown.
+
+### Other Nice Touches
+- **Race & Time Attack History:** Expandable car-by-car best times inside each event.
+- **In-Game Clock Support:** Shows live game time when available (falls back to PC time).
+- **Taskbar Icon Option:** Optional Windows taskbar icon toggle in Settings alongside the system tray.
+- **Auto-Muting Tips:** Repetitive job warnings quiet down after 3 times (can be reset anytime in Settings).
+
+---
+
+### Developer Notes (`v0.5.0` vs `v0.4.0`)
+
+#### UI/UX Redesign (`acevo.gg` Style)
+- Rebuilt `ui.html`, `styles.css`, and `app.js` around `acevo.gg` dark surfaces (`#080709` / `#17161B` / `#27252D`), Corsa Red (`#E52421`), unified green (`#22C55E` / `#4ADE80`), square non-rounded action buttons/tags, zero decorative colored borders, and locally bundled offline **Rajdhani** (`fonts/*.woff2`, base64-inlined).
+- Added 3-tier CSS type scale (`--fs-title`, `--fs-body`, `--fs-sub`) with `85% / 100% / 115% / 130%` scaling via `--ui-scale` `calc()` (replaced clipping CSS `zoom`).
+- Rounded Phone window (`DWMWCP_ROUND` + borderless DWM color fix), smooth vertical slide + alpha fade (ease-out enter, pure ease-in exit), pinned `.app-hdr` / `.pinned-bar` headers, unified single-container scrolling (`.screen-scroll`), scrollable 3-column app grid (`Log` & `Settings` sorted last), and dedicated `SWITCH` profile button before `HUD` to avoid accidental clicks while dragging.
+- Replaced browser `alert()`/`confirm()`/`prompt()` dialogs with styled in-phone modals (`#awake-menu-modal`, `#buy-confirm-modal`, `#phone-dialog-modal`).
+- Updated app icon (`evo_rp.ico` generated from `evo-rp icon.png` via `build.py`) and taskbar icon (`AppUserModelID`, `WM_SETICON`, WinForms `Icon`) with optional taskbar toggle in Settings.
+
+#### Localization, Units & Progression
+- Added `i18n.js` supporting **EN / DE / FR / ES / IT** UI translations (preserving locations, car names/variants, sponsors, and people names) and **`km` ↔ `mi` / `km/h` ↔ `mph`** unit conversion.
+- Added **Dreaming** startup state, 3-slot save system with 30-day rolling backups in `%LOCALAPPDATA%\EVO-RP\backups\`, legacy `career_save.json` auto-migration into Slot 1, and 4 monthly **"It Was All a Dream"** flashback tokens (reset on the 1st of each month).
+- Added `drive_sec` tracking (`Time Driven` in Profile & save cards).
+- Expanded `eifel_rp_data.json` to **100 unique people names** and **100 contextual cargo items**.
+- Added progression gates (`Urgent` at Level 3 + 4.0★, `Taxi Shift` at Level 2 + 10 cargo deliveries), **Job Log** (`mission_history`, up to 25 entries), shift-start offers with Accept/Decline/Stop Shift, highlighted job tag pills, and estimated payout on active mission cards.
+- Split **`Finances`** (Summary `.prof-grid` + `.prof-cost-strip`, itemized `tx_history` receipt rows, Insurance, Loans) and **`Car Club`** (Sponsors, Licenses).
+
+#### Economy, Customization & Garage
+- **Live Paintshop / Showroom Card (`bridge.py`, `eifel_world.py`, `economy.py`):**
+  - Displays for every car inside AC EVO's customization screen (`in_paintshop` and `not in_car_select`), including default-setup pricing + `BUY CASH` / `FINANCE (25% DOWN)` (with in-card confirmation receipt matching the phone's `#buy-confirm-modal` breakdown) for unowned cars, and an `OWNED` badge for owned cars.
+  - Shows `#hud-row-stats` cash balance above the card while customizing, supports `Hide` / `Show Summary` (`_preview_hidden`, `__paintshop_chip__`), and keeps `is_paintshop_card` visible while telemetry is paused inside the customization UI.
+  - Entry-baseline tracking (`_entry_paint`, `_entry_preset`, `_entry_custom_parts`, `pending_part_stack`, `removed_custom_count`) ensures browsed/removed parts are never billed.
+  - Added `compute_paintshop_diff_items()` + per-car `installed_part_costs`: all categories except `exterior_paint` (always full cost) bill/refund net price differences.
+  - Scoped live metadata sync to exact car matches outside Paintshop/Car-Select and cleared state on `car_changed` / `_exit_paintshop(mark_cooldown=True)` to prevent cross-car paint/part bleed, car-list lingering, and Main Menu popups.
+- **Economy & Garage Rules:**
+  - Free 10-minute test drive on unowned rentals; buying a rented car settles rent and switches active vehicle cleanly.
+  - Garage-only `service_car()`, unaffordable button disabling/grey-out (`button:disabled, button.buy-unavail`), `0%` Oil/Nutrition job locks with energy-drain penalty, `NO INS` & `<=30 km` insurance HUD micro-badges, `1/hr` **Dispute Claim** cooldown, and itemized venue menus at Hotels/Restaurants/Gas Stations.
+  - Per-zone/part damage evaluation (`evaluate_damage_zones()`), unified `EVENT RECEIPT` folding event fuel (`_event_start_fuel`, `_deferred_event_fuel`) and deferred repairs after a `2.5s` Free Roam settle delay.
+  - Improved `match_catalog_car_from_shm()` with token-overlap normalization (`evoluzione`→`evo`, `competizione`→`comp`) and strict model-number matching (fixes `Alfa Romeo 75 Evoluzione` swaps without false positives).
+
+#### Speed Limits, BTG, Time Attack & HUD Overlays
+- **Eifel Speed Limits Overhaul:** Replaced leaky circular `town_zones` with editable **village polygons** (`town_zones[].polygon`) anchored to AC EVO's 25 town entrance/exit gates + heading-filtered short-range `60/70/80` sign overrides (`speed_sign_hold_m`). Added Track Hide polygons (`limit <= 0` always overrides city zones), `90`/`130` presets, automatic hiding on unpaved/off-road/circuit surfaces, and single-flash limit change animation.
+- **Touristenfahrten (BTG):** Calibrated `BTG_BRIDGE_XZ` / `BTG_GANTRY_XZ` coordinates against the Eifel track centerline (`32m` / `35m` trigger radii), draggable `B`/`G` pins in Admin Panel, live PB delta timer (replacing hardcoded `10:00`), auto-abort grace & dynamic speed-jump check, and manual **Abort Lap** button.
+- **Time Attack & Races:** Eliminated mid-stage timer resets (single `activity_go` with `restart=False`, `TeleportCarCommand` ignored mid-run, tightened restart keywords, `TA DEBUG:` phase logging), fixed medal monotonicity, locked `lb_refs` targets, added expandable car-by-car best-time accordions, and deferred all dialog popups during active events until Free Roam.
+- **Native G-Force Meter & Independent Center Layers:** Added Win32 transparent 1G circular G-force meter (`gforce_hud.py`) with white→green Daredevil target ring, split Feedback Circles into dedicated `_circles_win` layer, added independent `gforce_offset_*` / `circles_offset_*` sliders, exact physical-pixel centering (`_center_layer_phys`, `phys_xy=True`), sleeker radar bar, and slow black micro-sleep overlay at `0%` energy.
+- **Menu/Map Cleanliness:** Hidden HUD on map/pause/leaderboards (keeping only map destination GPS and car-select delivery target chip with variant/livery); lowered World Map pickup tooltip below clock/weather; auto-muted repetitive warnings after 3 hits; moved `#hud-tx-chip` into `#under-banner` and unified speed camera fines into itemized receipts.
+
+#### Fixes From `v0.4.0`
+- Fixed false `200 €` tow penalties on server switches, session resets, and garage setup changes.
+- Fixed reversing (`gear <= 0`) erroneously granting Not-At-Fault; added side-impact and oncoming-glance detection.
+- Fixed HUD button resizing on refresh, Garage `DMG` badge sticking after repair, and Car Delivery GPS prematurely switching from `PICKUP` to `DESTINATION`.
+- Fixed clipped tall notifications (`fit_popup_size` / `fit_compact_size`), off-screen DPI-scaled windows (`125%–200%`), `pywebview` `SetWindowPos` collision, stuck Phone drag, and popup black-box rendering.
+- Fixed GitHub Releases updater 404 when no stable release exists and switched `copy_steam_opt()` to direct Win32 clipboard API.
+- Fixed `TAB` / `M` hotkey & Alt-Tab focus/topmost reliability, and fixed `close_app()` exit hang (armed `0.65s` `os._exit(0)` failsafe before daemonized `destroy()` teardown + `UnregisterClassW`).
+- Fixed Windows Steam launch (`C:\Windows\System32\wscript.exe` full path, `parentExePath` `Dim` declaration, restoring `sh.CurrentDirectory` to the game folder, `WaitOnReturn=True`, diagnostic log at `%LOCALAPPDATA%\EVO-RP\steam_launch.log`).
+- Fixed v0.4 clock readout by validating live `SPageFileGraphic` time-of-day ticks with clean local PC time fallback (`clock_is_game`).
+
+#### Admin Panel & Build
+- Expanded `admin_panel.html` into full-viewport `Map`, `Parameters & Data`, and `Stats` tabs with 48 tunable parameters (`balance.json`), Sponsors (`eifel_sponsors.json`), Progression (`eifel_progression.json`), expandable Cars/Variants/Trims, POIs, Names/Cargo, keyless OSM Dark layer, polygon speed-zone editor, point-to-point Track Brush, draggable BTG `B`/`G` markers, windowless `admin_panel.pyw` launcher, and ~2s real-time hot-reload (`hot_reload_if_changed()`).
+- Hidden Admin Control Panel entry in compiled `.exe` builds (`is_dev` check + early return in `open_admin_panel()`).
+- Updated standalone packaging (`EVO-RP.exe` / `EVO-RP-v0.5.0-win64.zip`) with personal saves/caches excluded.
 
 ## [0.4.0] — 2026-12-18
 

@@ -2,7 +2,7 @@ const IS_PILLS = (window.HUD_MODE === 'pills');
 const IS_POPUP = (window.HUD_MODE === 'popup');
 const IS_SIGN = (window.HUD_MODE === 'sign');
 const IS_ALERT = (window.HUD_MODE === 'alert');
-const IS_GFORCE = (window.HUD_MODE === 'gforce');
+const IS_CIRCLES = (window.HUD_MODE === 'circles');
 let LAST_POPUP_HTML = '';
 let POPUP_SHOWN = false;
 let STATE = null;
@@ -17,6 +17,8 @@ let COLL_FILTER = 'all';
 let COLL_SEARCH = '';
 let RACE_TAB = 'sprints';
 let TA_TAB = 'obj';
+let EXPANDED_SPRINT = null;
+let EXPANDED_TA = null;
 let POI_FILTER = 'All';
 let POI_SEARCH = '';
 let SEL = { daily: 0, tt: 0, dealer: null, owned: null, mod: null, garage: null, poi: null };
@@ -46,7 +48,7 @@ let DREAM_SLOTS_OPEN = false;
 let _DMG_ICON_NOTIFIED = false;
 
 function applyTextScale(pct) {
-  if (IS_SIGN || IS_ALERT || IS_GFORCE) return;
+  if (IS_SIGN || IS_ALERT || IS_CIRCLES) return;
   const v = [85, 100, 115, 130].includes(Number(pct)) ? Number(pct) : 100;
   const z = v / 100;
   if (Math.abs(z - UI_SCALE) < 0.001) return;
@@ -198,7 +200,7 @@ function renderDreamSlots(s) {
         <div class="dream-slot-top">
           <span class="dream-slot-name" style="color:var(--dim);">SLOT ${sl.slot} · EMPTY</span>
         </div>
-        <div class="dream-slot-meta">Start a fresh Eifel career in this slot.</div>
+        <div class="dream-slot-meta">Start a fresh career in this slot.</div>
         <div class="dream-slot-btns">
           <button class="cyan xs" onclick="wakeSlot(${sl.slot})">New Career</button>
         </div>
@@ -293,6 +295,16 @@ function sortList(list, tbl) {
     if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * d;
     return String(va ?? '').localeCompare(String(vb ?? ''), undefined, { numeric: true, sensitivity: 'base' }) * d;
   });
+}
+
+function toggleSprintAccordion(srId) {
+  EXPANDED_SPRINT = (EXPANDED_SPRINT === srId) ? null : srId;
+  if (STATE) renderActiveApp(STATE);
+}
+
+function toggleTaAccordion(ttId) {
+  EXPANDED_TA = (EXPANDED_TA === ttId) ? null : ttId;
+  if (STATE) renderActiveApp(STATE);
 }
 
 function setRaceTab(tab) {
@@ -411,8 +423,8 @@ function setCompactMode(isCompact) {
   document.body.classList.toggle('sign-mode', IS_SIGN);
   document.documentElement.classList.toggle('alert-mode', IS_ALERT);
   document.body.classList.toggle('alert-mode', IS_ALERT);
-  document.documentElement.classList.toggle('gforce-mode', IS_GFORCE);
-  document.body.classList.toggle('gforce-mode', IS_GFORCE);
+  document.documentElement.classList.toggle('circles-mode', IS_CIRCLES);
+  document.body.classList.toggle('circles-mode', IS_CIRCLES);
 }
 
 function syncCompactSize() {
@@ -452,6 +464,7 @@ function renderTagPills(tags) {
     else if (u.includes('VIP')) cls += ' vip';
     else if (u.includes('SIGHTSEEING')) cls += ' sightseeing';
     else if (u.includes('RARE')) cls += ' rare';
+    else if (u.includes('OWNED')) cls += ' owned';
     return `<span class="${cls}">${esc(tr(k))}</span>`;
   }).join('') + `</div>`;
 }
@@ -461,21 +474,26 @@ function syncPopupSize(isShown) {
   if (!isShown) {
     if (POPUP_SHOWN) {
       POPUP_SHOWN = false;
-      pywebview.api.fit_popup_size(260, 60, false);
+      pywebview.api.fit_popup_size(340, 60, false);
     }
     return;
   }
   const el = document.getElementById('park-popup');
   if (!el) return;
-  // Temporarily measure intrinsic width/height with width:max-content so the WinForms window hugs the card tightly
+  // Measure intrinsic width & final wrapped height tightly (min-width 340px, zero clipping, zero extra bottom padding)
   const prevW = el.style.width;
+  const prevH = el.style.height;
   el.style.width = 'max-content';
+  el.style.height = 'auto';
+  el.style.maxHeight = 'none';
   const rect = el.getBoundingClientRect();
-  const w = Math.max(260, Math.min(440, Math.ceil(rect.width || el.offsetWidth || 300)));
+  const w = Math.max(340, Math.min(540, Math.ceil(rect.width || el.offsetWidth || 340)));
   el.style.width = w + 'px';
+  void el.offsetHeight;
   const rect2 = el.getBoundingClientRect();
-  const h = Math.max(64, Math.ceil(rect2.height || el.offsetHeight || 80));
+  const h = Math.max(58, Math.ceil(Math.max(rect2.height || 0, el.scrollHeight || 0, el.offsetHeight || 0)));
   el.style.width = prevW;
+  el.style.height = prevH;
   POPUP_SHOWN = true;
   pywebview.api.fit_popup_size(w, h, true);
 }
@@ -515,7 +533,7 @@ function renderParkPopups(pp) {
     ? `<div class="receipt-pop-list">`
       + pp.lines.map(ln => {
           const rightEl = ln.cmd
-            ? `<button class="inline-buy-btn ${ln.cls || ''}" onclick="pywebview.api.park_action('${ln.cmd}','${zid}').then(refreshState)" title="${esc(tr('Buy'))}">${SVG_BUY}<span>${esc(tr(ln.amount || ''))}</span></button>`
+            ? `<button class="inline-buy-btn ${ln.cls || ''}${ln.disabled ? ' buy-unavail' : ''}"${ln.disabled ? ' disabled' : ''} onclick="pywebview.api.park_action('${ln.cmd}','${zid}').then(refreshState)" title="${esc(tr(ln.disabled ? 'Insufficient funds' : 'Buy'))}">${SVG_BUY}<span>${esc(tr(ln.amount || ''))}</span></button>`
             : (ln.amount ? `<span class="receipt-pop-amt${ln.pos ? ' pos' : ''}">${esc(tr(ln.amount))}</span>` : '');
           return `<div class="receipt-pop-row"><span>${esc(tr(ln.label))}</span>${rightEl}</div>`;
         }).join('')
@@ -525,7 +543,10 @@ function renderParkPopups(pp) {
   const infoHtml = pp.info ? `<div class="park-popup-info">${tr(pp.info)}</div>` : '';
   const actions = Array.isArray(pp.actions) ? pp.actions : [];
   const btnsHtml = actions.length
-    ? `<div class="park-popup-btns">${actions.map(a => `<button class="${a.cls || ''}" onclick="pywebview.api.park_action('${a.cmd}','${zid}').then(refreshState)">${tr(a.label)}</button>`).join('')}</div>`
+    ? `<div class="park-popup-btns">${actions.map(a => `<button class="${a.cls || ''}${a.disabled ? ' buy-unavail' : ''}"${a.disabled ? ' disabled' : ''} onclick="pywebview.api.park_action('${a.cmd}','${zid}').then(refreshState)">${tr(a.label)}</button>`).join('')}</div>`
+    : '';
+  const closeBtnHtml = actions.length === 0
+    ? `<button class="xs" onclick="pywebview.api.dismiss_park_prompt('${zid}').then(refreshState)">✕</button>`
     : '';
   const html = `
     <div class="park-popup-hdr">
@@ -533,7 +554,7 @@ function renderParkPopups(pp) {
       <span class="park-popup-hdr-right">
         ${payBadgeHtml}
         ${tagsHtml}
-        <button class="xs" onclick="pywebview.api.dismiss_park_prompt('${zid}').then(refreshState)">✕</button>
+        ${closeBtnHtml}
       </span>
     </div>
     ${itemHtml}
@@ -545,9 +566,9 @@ function renderParkPopups(pp) {
   const kindCls = (pp.kind === 'fine') ? ' fine'
     : (pp.kind === 'payment' ? ' payment'
     : (pp.kind === 'tutorial' ? ' tutorial'
-    : (pp.kind === 'shift' ? ' shift'
+    : (pp.kind === 'shift' || pp.kind === 'event' ? ' shift'
     : (pp.kind === 'repair' ? ' repair' : ''))));
-  const bgMap = { fine: '#180C0F', payment: '#12141A', tutorial: '#0D1520', shift: '#0C1510', repair: '#16120B' };
+  const bgMap = { fine: '#180C0F', payment: '#12141A', tutorial: '#0D1520', shift: '#0C1510', event: '#0C1510', repair: '#16120B' };
   const bgCol = bgMap[pp.kind] || '#17161B';
   if (hostEl) hostEl.style.background = bgCol;
   document.documentElement.style.background = bgCol;
@@ -557,18 +578,23 @@ function renderParkPopups(pp) {
   LAST_POPUP_HTML = html;
   pillEl.className = clsTarget;
   setHtmlCached('park-popup', html);
-  // Equalize all inline buy buttons in this popup to the width of the longest one
-  const buyBtns = pillEl.querySelectorAll('.inline-buy-btn');
-  if (buyBtns.length > 1) {
-    buyBtns.forEach(b => { b.style.minWidth = ''; });
-    let maxBw = 0;
-    buyBtns.forEach(b => { maxBw = Math.max(maxBw, Math.ceil(b.getBoundingClientRect().width)); });
-    if (maxBw > 0) buyBtns.forEach(b => { b.style.minWidth = maxBw + 'px'; });
-  }
+  // Equalize all inline buy buttons in this popup to the width of the longest one (re-run after font/layout settle)
+  const eqBuy = () => {
+    const buyBtns = pillEl.querySelectorAll('.inline-buy-btn');
+    if (buyBtns.length > 1) {
+      buyBtns.forEach(b => { b.style.minWidth = ''; b.style.width = 'max-content'; });
+      void pillEl.offsetWidth;
+      let maxBw = 0;
+      buyBtns.forEach(b => { maxBw = Math.max(maxBw, Math.ceil(Math.max(b.getBoundingClientRect().width, b.scrollWidth))); });
+      if (maxBw > 0) buyBtns.forEach(b => { b.style.width = maxBw + 'px'; b.style.minWidth = maxBw + 'px'; });
+    }
+  };
+  eqBuy();
   if (changed) {
     syncPopupSize(true);
-    setTimeout(() => { if (POPUP_SHOWN) syncPopupSize(true); }, 60);
-    setTimeout(() => { if (POPUP_SHOWN) syncPopupSize(true); }, 180);
+    requestAnimationFrame(() => { eqBuy(); syncPopupSize(true); });
+    setTimeout(() => { eqBuy(); if (POPUP_SHOWN) syncPopupSize(true); }, 70);
+    setTimeout(() => { eqBuy(); if (POPUP_SHOWN) syncPopupSize(true); }, 180);
   }
 }
 
@@ -855,7 +881,7 @@ function buildMissionCardHtml(m) {
 
   const mcTagsHtml = renderTagPills((m.tags && m.tags.length) ? m.tags : (m.tier ? [m.tier + streakTag] : []));
   const estPayHtml = (m.est_payout && Number(m.est_payout) > 0)
-    ? `<span class="mc-pay">+${Math.round(Number(m.est_payout)).toLocaleString()} €</span>`
+    ? `<span class="mc-pay">${Math.round(Number(m.est_payout)).toLocaleString()} €</span>`
     : (streakTag ? `<span class="mc-tier">${esc(streakTag.trim())}</span>` : '');
   return `
     <div class="mc-top">
@@ -937,7 +963,7 @@ function setHtmlCached(id, html) {
   }
 }
 
-function buildReceiptHtml(r) {
+function buildReceiptHtml(r, showAck) {
   if (!r) return '';
   const full = Math.max(1, Math.min(5, Math.round(r.stars)));
   const stars = '★'.repeat(full) + '☆'.repeat(5 - full);
@@ -955,19 +981,101 @@ function buildReceiptHtml(r) {
     <div class="receipt-row" style="color:var(--green);font-weight:600;border-top:1px solid rgba(255,255,255,0.1);padding-top:3px;margin-top:2px;">
       <span>TOTAL CREDITED (+${r.xp} XP):</span><span>+${r.total.toFixed(0)} EUR</span>
     </div>
+    ${showAck ? `<button class="green xs" style="margin-top:6px;width:100%;" onclick="pywebview.api.park_action('ack_job_receipt','__job_receipt__').then(refreshState)">${esc(tr('OK'))}</button>` : ''}
   `;
+}
+
+let _BUY_CONFIRM_CB = null;
+function askBuyConfirm(title, desc, btnLbl, cb, descHtml) {
+  _BUY_CONFIRM_CB = cb;
+  const m = document.getElementById('buy-confirm-modal');
+  const t = document.getElementById('buy-confirm-title');
+  const d = document.getElementById('buy-confirm-desc');
+  const b = document.getElementById('buy-confirm-ok');
+  if (t) t.textContent = title || 'CONFIRM PURCHASE';
+  if (d) {
+    if (descHtml) d.innerHTML = descHtml;
+    else d.textContent = desc || '';
+  }
+  if (b) b.textContent = btnLbl || 'Confirm';
+  if (m) m.style.display = 'flex';
+}
+function closeBuyConfirm() {
+  _BUY_CONFIRM_CB = null;
+  const m = document.getElementById('buy-confirm-modal');
+  if (m) m.style.display = 'none';
+}
+function execBuyConfirm() {
+  const cb = _BUY_CONFIRM_CB;
+  closeBuyConfirm();
+  if (typeof cb === 'function') cb();
 }
 
 function buyCar(isFinance) {
   if (!SEL.dealer) return showNotifications("Select a vehicle first", "error");
-  pywebview.api.buy_car(SEL.dealer, TRIM_IDX, isFinance, VAR_IDX).then(refreshState);
+  const car = (STATE && STATE.dealer_cars || []).find(c => c.id === SEL.dealer);
+  const cName = car ? car.name : SEL.dealer;
+  const vObj = car && car.variants ? (car.variants[VAR_IDX] || car.variants[0]) : null;
+  const tObj = vObj && vObj.trims ? (vObj.trims[TRIM_IDX] || vObj.trims[0]) : null;
+  const price = tObj ? Number(tObj.price || 0) : Number(car && car.price || 0);
+  const cid = SEL.dealer, ti = TRIM_IDX, vi = VAR_IDX;
+  if (isFinance) {
+    const down = Math.round(price * 0.25);
+    const rem = Math.max(0, price - down);
+    const fin = Math.round(rem * 1.055);
+    const fee = Math.max(0, fin - rem);
+    const descHtml = `
+      <div class="fin-receipt num">
+        <div class="fin-kv-row"><span>${esc(tr('Car Price'))}</span><strong>${price.toLocaleString()} €</strong></div>
+        <div class="fin-kv-row"><span>${esc(tr('Down Payment (25% now)'))}</span><strong style="color:#4ADE80;">-${down.toLocaleString()} €</strong></div>
+        <div class="fin-kv-row"><span>${esc(tr('Remaining Principal'))}</span><strong>${rem.toLocaleString()} €</strong></div>
+        <div class="fin-kv-row"><span>${esc(tr('Financing Fee (5.5%)'))}</span><strong style="color:#FCA5A5;">+${fee.toLocaleString()} €</strong></div>
+        <div class="fin-kv-row fin-rcpt-total"><span>${esc(tr('Total Loan'))}</span><strong style="color:var(--cyan);">${fin.toLocaleString()} €</strong></div>
+        <div class="fin-rcpt-note">${esc(tr('25% of every job, race & Time Attack payout auto-pays it off.'))}</div>
+      </div>
+    `;
+    askBuyConfirm(
+      `FINANCE ${cName.toUpperCase()}?`,
+      '',
+      `Finance (${down.toLocaleString()} €)`,
+      () => pywebview.api.buy_car(cid, ti, true, vi).then(refreshState),
+      descHtml
+    );
+  } else {
+    const balNow = Number((STATE && STATE.balance) || 0);
+    const balAfter = balNow - price;
+    const descHtml = `
+      <div class="fin-receipt num">
+        <div class="fin-kv-row"><span>${esc(tr('Car Price'))}</span><strong>${price.toLocaleString()} €</strong></div>
+        <div class="fin-kv-row fin-rcpt-total"><span>${esc(tr('Balance After'))}</span><strong style="color:${balAfter >= 0 ? '#4ADE80' : '#FCA5A5'};">${Math.round(balAfter).toLocaleString()} €</strong></div>
+      </div>
+    `;
+    askBuyConfirm(
+      `BUY ${cName.toUpperCase()}?`,
+      '',
+      `Buy (${price.toLocaleString()} €)`,
+      () => pywebview.api.buy_car(cid, ti, false, vi).then(refreshState),
+      descHtml
+    );
+  }
 }
 function activateCar() { if (SEL.owned) pywebview.api.activate_car(SEL.owned).then(refreshState); }
 function serviceCar() { if (SEL.owned) pywebview.api.service_car(SEL.owned).then(refreshState); }
 function sellCar() { if (SEL.owned) pywebview.api.sell_car(SEL.owned).then(refreshState); }
 function buyGarage() {
   if (!SEL.garage) return showNotifications("Select an official garage first", "error");
-  pywebview.api.buy_garage(SEL.garage).then(refreshState);
+  const g = (STATE && STATE.garages || []).find(x => x.id === SEL.garage);
+  const gid = SEL.garage;
+  const desc = g ? `Buy ${g.name} (${g.slots} slots) for ${Number(g.price || 0).toLocaleString()} €?` : 'Complete garage purchase?';
+  askBuyConfirm('BUY GARAGE?', desc, g ? `Buy (${Number(g.price || 0).toLocaleString()} €)` : 'Buy', () => pywebview.api.buy_garage(gid).then(refreshState));
+}
+function buyCarInsConfirm(uid, tier, label, price) {
+  askBuyConfirm(
+    `BUY ${label.toUpperCase()}?`,
+    `Cover this vehicle for 300 km at ${Number(price || 0).toLocaleString()} €?`,
+    `Buy (${Number(price || 0).toLocaleString()} €)`,
+    () => pywebview.api.buy_car_ins(uid, tier).then(refreshState)
+  );
 }
 
 function resetCareer() {
@@ -1000,6 +1108,16 @@ function onGforceSlider() {
   clearTimeout(_gforceSlideT);
   _gforceSlideT = setTimeout(() => {
     if (window.pywebview && pywebview.api && pywebview.api.set_gforce_pos) pywebview.api.set_gforce_pos(gx, gy);
+  }, 45);
+}
+
+let _circlesSlideT = null;
+function onCirclesSlider() {
+  const cx = parseInt(document.getElementById('rng-circles-x').value, 10) || 0;
+  const cy = parseInt(document.getElementById('rng-circles-y').value, 10) || 0;
+  clearTimeout(_circlesSlideT);
+  _circlesSlideT = setTimeout(() => {
+    if (window.pywebview && pywebview.api && pywebview.api.set_circles_pos) pywebview.api.set_circles_pos(cx, cy);
   }, 45);
 }
 
@@ -1059,18 +1177,20 @@ function renderActiveApp(s) {
     }
     const bdClub = document.getElementById('badge-club');
     if (bdClub) {
+      const hasActiveSp = Boolean(ms.sponsor_data && ms.sponsor_data.active);
       const spOffers = ((ms.sponsor_data && ms.sponsor_data.offers) || []).length;
       const licReady = (ms.licenses || []).some(l => l.ready && !l.unlocked);
-      bdClub.style.display = (spOffers > 0 || licReady) ? 'inline-block' : 'none';
+      bdClub.style.display = ((!hasActiveSp && spOffers > 0) || licReady) ? 'inline-block' : 'none';
       bdClub.textContent = tr(licReady ? 'READY' : 'NEW');
     }
 
     const hr = document.getElementById('home-receipt');
     const hg = document.getElementById('home-guide');
-    if (s.last_receipt) {
+    const recHome = s.pending_job_receipt || s.last_receipt;
+    if (recHome) {
       hr.style.display = 'flex';
       hg.style.display = 'none';
-      setHtmlCached('home-receipt', buildReceiptHtml(s.last_receipt));
+      setHtmlCached('home-receipt', buildReceiptHtml(recHome, Boolean(s.pending_job_receipt)));
     } else {
       hr.style.display = 'none';
       hg.style.display = 'block';
@@ -1144,7 +1264,7 @@ function renderActiveApp(s) {
             setHtmlCached('shift-banner', `
               <div class="shift-active-top">
                 <span>${esc(tr('ON DUTY'))} · ${esc(tr(sh.name).toUpperCase())}</span>
-                <span class="mc-top-right"><span class="mc-pay">+${Math.round(po.payout).toLocaleString()} €</span>${poTags}</span>
+                <span class="mc-top-right"><span class="mc-pay">${Math.round(po.payout).toLocaleString()} €</span>${poTags}</span>
               </div>
               ${bodyHtml}
               <div class="shift-active-btns">${btnsHtml}</div>
@@ -1245,9 +1365,10 @@ function renderActiveApp(s) {
         </div>`;
       }).join('') : `<div class="card" style="font-size:12.5px;color:var(--dim);text-align:center;padding:12px;">No special contracts available right now. Check back later or refresh.</div>`);
       const drCard = document.getElementById('dispatch-receipt');
-      if (s.last_receipt) {
+      const recDisp = s.pending_job_receipt || s.last_receipt;
+      if (recDisp) {
         drCard.style.display = 'flex';
-        setHtmlCached('dispatch-receipt', buildReceiptHtml(s.last_receipt));
+        setHtmlCached('dispatch-receipt', buildReceiptHtml(recDisp, Boolean(s.pending_job_receipt)));
       } else {
         drCard.style.display = 'none';
       }
@@ -1346,22 +1467,41 @@ function renderActiveApp(s) {
       pendCard.style.display = 'none';
     }
 
-    // TAB 1: Official Eifel Sprint Races (auto-detected & scored like Time Attacks!)
+    // TAB 1: Official Eifel Sprint Races (auto-detected & scored like Time Attacks!) — expandable single-row accordion
     const sprList = ms.sprint_objectives || [];
     setHtmlCached('sprint-obj-list', sprList.length ? sprList.map(o => {
       const bCls = o.best_tier ? `medal-txt-${_medalCls(o.best_label)}` : '';
+      const isOpen = (EXPANDED_SPRINT === o.sr_id);
+      const recs = o.car_records || [];
+      const recCnt = Number(o.recorded_count || 0);
+      const countLbl = recCnt === 1 ? `1 ${tr('car')}` : `${recCnt} ${tr('cars')}`;
+      const chev = isOpen ? '▴' : '▾';
+      const srAttr = String(o.sr_id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const carRowsHtml = recs.length ? recs.map(r => {
+        const rCls = r.is_unrun ? 'unrun' : (r.tier ? `medal-txt-${_medalCls(r.tier_label)}` : '');
+        const nowBadge = r.is_current ? `<span class="stage-car-now">${esc(tr('NOW'))}</span>` : '';
+        return `
+          <div class="stage-car-row${r.is_current ? ' current' : ''}${r.is_unrun ? ' unrun' : ''}">
+            <span class="stage-car-name no-i18n">${esc(r.car_name)}${nowBadge}</span>
+            <span class="stage-car-res num ${rCls}">${esc(tr(r.tier_label))}</span>
+          </div>`;
+      }).join('') : `<div class="stage-car-empty">${esc(tr('No recorded finishes yet.'))}</div>`;
       return `
-      <div class="ta-obj-card ${o.type || ''}">
+      <div class="ta-obj-card stage-acc-card ${o.type || ''}${isOpen ? ' expanded' : ''}" onclick="toggleSprintAccordion('${srAttr}')">
         <div class="gg-top">
-          <span class="ta-obj-tag">${o.tag}</span>
+          <span class="ta-obj-tag">${esc(o.tag)}</span>
           <span class="gg-purse num">+${o.bonus || 450} € Bonus</span>
         </div>
-        <div class="gg-title">${o.name}</div>
-        <div class="gg-meta">${o.subtitle}</div>
+        <div class="gg-title no-i18n">${esc(o.name)}</div>
+        <div class="gg-meta">${esc(o.subtitle)}</div>
         <div class="gg-foot">
-          <span class="num">${o.dist_km} km away · ${o.start_name}</span>
-          <span class="num ${bCls}" style="${bCls ? 'font-weight:600;' : 'color:var(--dim);'}">Best: ${o.best_label}</span>
+          <span class="num">${fmtDist(o.dist_km, 1)} · ${esc(o.start_name)}</span>
+          <span class="stage-foot-right">
+            <span class="num ${bCls}" style="${bCls ? 'font-weight:600;' : 'color:var(--dim);'}">${esc(o.best_label)}</span>
+            <span class="stage-car-pill">${esc(countLbl)} ${chev}</span>
+          </span>
         </div>
+        ${isOpen ? `<div class="stage-cars-panel" onclick="event.stopPropagation()">${carRowsHtml}</div>` : ''}
       </div>
     `;
     }).join('') : `<div class="ms-sub" style="padding:6px 2px;">Drive in Eifel to load Eifel Sprint Races.</div>`);
@@ -1456,11 +1596,15 @@ function renderActiveApp(s) {
       const refKeys = Object.keys(refs).sort((a, b) => Number(a) - Number(b));
       let chipsHtml = '';
       if (refKeys.length) {
-        chipsHtml = `<div class="ms-lb-chips">` + refKeys.slice(0, 6).map(k => {
-          const r = refs[k];
-          const isWr = (Number(k) === 1);
-          return `<span class="ms-lb-chip ${isWr ? 'wr' : ''} num">${isWr ? 'WR' : 'P' + k} ${_fmtSec(r.sec)}</span>`;
-        }).join('') + (ev.lb_entries ? `<span class="ms-lb-chip num">${ev.lb_entries} drivers</span>` : '') + `</div>`;
+        const wrSec = Number(ev.wr_sec || refs[refKeys[0]]?.sec || 0);
+        const goldSec = Number(ev.gold_sec || (wrSec > 0 ? wrSec * 1.11 : 0));
+        chipsHtml = `<div class="ms-lb-chips">` +
+          (goldSec > 0 ? `<span class="ms-lb-chip num" style="color:var(--gold);background:rgba(255,217,0,0.14);">GOLD ${_fmtSec(goldSec)}</span>` : '') +
+          refKeys.slice(0, 6).map(k => {
+            const r = refs[k];
+            const isWr = (Number(k) === 1);
+            return `<span class="ms-lb-chip ${isWr ? 'wr' : ''} num">${isWr ? 'WR' : 'P' + k} ${_fmtSec(r.sec)}</span>`;
+          }).join('') + (ev.lb_entries ? `<span class="ms-lb-chip num">${ev.lb_entries} drivers</span>` : '') + `</div>`;
       } else {
         chipsHtml = `<div class="ms-sub">Syncing AC EVO online leaderboard benchmarks...</div>`;
       }
@@ -1473,47 +1617,47 @@ function renderActiveApp(s) {
       liveEl.style.display = 'none';
     }
 
-    const lt = ms.last_ta;
-    const lastCard = document.getElementById('ta-last-card');
-    if (lt) {
-      lastCard.style.display = 'flex';
-      const mCls = _medalCls(lt.medal);
-      const wrMeta = lt.wr_str && lt.wr_str !== '—'
-        ? `WR ${lt.wr_str} (${lt.pct_of_wr}%) · ${lt.rank_txt}`
-        : (lt.rank_txt || 'Offline PB');
-      setHtmlCached('ta-last-body', `
-        <div class="ms-ta-receipt">
-          <div class="ms-top-row">
-            <span class="ms-medal ${mCls}">${lt.medal}</span>
-            <span class="num" style="font-size:13.5px;font-weight:700;color:var(--green);">+${(lt.payout || 0).toLocaleString()} €</span>
-          </div>
-          <div class="ms-ta-row">
-            <span class="ms-title" style="font-size:13px;">${lt.name}</span>
-            <span class="num medal-txt-${mCls}" style="font-size:13px;font-weight:700;">${lt.time_str}</span>
-          </div>
-          <div class="ms-sub num">${lt.car} · ${wrMeta}${lt.is_pb ? ' · NEW PB' : ''}${lt.obj_bonus ? ' · +' + lt.obj_bonus + '€ Obj' : ''} · +${lt.xp || 0} XP</div>
-        </div>
-      `);
-    } else {
-      lastCard.style.display = 'none';
-    }
-
-    // 5 Curated Time Attack Objectives (Closest, No Time Set, New Car, Beat Your PB)
+    // Eifel Time Attack Objectives (NO TIME SET -> NEW CAR -> BEAT PB) — expandable single-row accordion
     const objs = ms.ta_objectives || [];
     setHtmlCached('ta-obj-list', objs.length ? objs.map(o => {
       const pbCls = o.pb_medal ? `medal-txt-${_medalCls(o.pb_medal)}` : '';
+      const isOpen = (EXPANDED_TA === o.tt_id);
+      const recs = o.car_records || [];
+      const recCnt = Number(o.recorded_count || 0);
+      const countLbl = recCnt === 1 ? `1 ${tr('car')}` : `${recCnt} ${tr('cars')}`;
+      const chev = isOpen ? '▴' : '▾';
+      const ttAttr = String(o.tt_id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const carRowsHtml = recs.length ? recs.map(r => {
+        const mCls = r.medal ? `medal-txt-${_medalCls(r.medal)}` : (r.is_pb ? 'medal-txt-plat' : '');
+        const nowBadge = r.is_current ? `<span class="stage-car-now">${esc(tr('NOW'))}</span>` : '';
+        const rightHtml = r.is_unrun
+          ? `<span class="stage-car-res num unrun">${esc(tr('NO TIME'))}</span>`
+          : `<span class="stage-car-right num">
+              <span class="stage-car-delta${r.is_pb ? ' pb' : ''}">${esc(r.delta_str)}</span>
+              <span class="stage-car-time ${mCls}">${esc(r.time_str)}</span>
+            </span>`;
+        return `
+          <div class="stage-car-row${r.is_current ? ' current' : ''}${r.is_unrun ? ' unrun' : ''}">
+            <span class="stage-car-name no-i18n">${esc(r.car_name)}${nowBadge}</span>
+            ${rightHtml}
+          </div>`;
+      }).join('') : `<div class="stage-car-empty">${esc(tr('No recorded times yet.'))}</div>`;
       return `
-      <div class="ta-obj-card ${o.type || ''}">
+      <div class="ta-obj-card stage-acc-card ${o.type || ''}${isOpen ? ' expanded' : ''}" onclick="toggleTaAccordion('${ttAttr}')">
         <div class="gg-top">
-          <span class="ta-obj-tag">${o.tag}</span>
+          <span class="ta-obj-tag">${esc(o.tag)}</span>
           <span class="gg-purse num">+${o.bonus || 350} € Bonus</span>
         </div>
-        <div class="gg-title">${o.name}</div>
-        <div class="gg-meta">${o.subtitle}</div>
+        <div class="gg-title no-i18n">${esc(o.name)}</div>
+        <div class="gg-meta">${esc(o.subtitle)}</div>
         <div class="gg-foot">
-          <span class="num">${o.dist_km} km away · ${o.start_name}</span>
-          <span class="num ${pbCls}" style="${pbCls ? 'font-weight:600;' : 'color:var(--dim);'}">PB: ${o.pb_str}${o.pb_medal ? ' · ' + o.pb_medal : ''}</span>
+          <span class="num">${fmtDist(o.dist_km, 1)} · ${esc(o.start_name)}</span>
+          <span class="stage-foot-right">
+            <span class="num ${pbCls}" style="${pbCls ? 'font-weight:600;' : 'color:var(--dim);'}">${esc(o.pb_str)}${o.pb_medal ? ' · ' + esc(o.pb_medal) : ''}</span>
+            <span class="stage-car-pill">${esc(countLbl)} ${chev}</span>
+          </span>
         </div>
+        ${isOpen ? `<div class="stage-cars-panel" onclick="event.stopPropagation()">${carRowsHtml}</div>` : ''}
       </div>
     `;
     }).join('') : `<div class="ms-sub" style="padding:6px 2px;">Drive in Eifel to load nearby Time Attack objectives.</div>`);
@@ -1536,6 +1680,8 @@ function renderActiveApp(s) {
     }).join('') : `<div class="ms-sub" style="padding:6px 2px;">No Time Attack runs logged yet. Enter any stage in Eifel!</div>`);
 
     document.getElementById('lbl-btg').textContent = `TF Tickets: ${s.tf_tickets_txt} | BTG Best: ${s.btg_best}`;
+    const abBtn = document.getElementById('btn-abort-btg');
+    if (abBtn) abBtn.style.display = s.btg_active ? 'inline-block' : 'none';
     return;
   }
 
@@ -1593,9 +1739,20 @@ function renderActiveApp(s) {
       } else {
         tcEl.style.display = 'none';
       }
+      const selTrimObj = curTrims[TRIM_IDX] || curTrims[0] || null;
+      const buyPrice = selTrimObj ? Number(selTrimObj.price || 0) : Number(selDeal.price || 0);
+      const balD = Number(s.balance || 0);
+      const bCash = document.getElementById('btn-buy-cash');
+      const bFin = document.getElementById('btn-buy-fin');
+      if (bCash) { bCash.disabled = balD < buyPrice; bCash.classList.toggle('buy-unavail', balD < buyPrice); }
+      if (bFin) { bFin.disabled = balD < Math.round(buyPrice * 0.25); bFin.classList.toggle('buy-unavail', balD < Math.round(buyPrice * 0.25)); }
     } else {
       if (vbEl) vbEl.style.display = 'none';
       if (tcEl) tcEl.style.display = 'none';
+      const bCash = document.getElementById('btn-buy-cash');
+      const bFin = document.getElementById('btn-buy-fin');
+      if (bCash) { bCash.disabled = true; bCash.classList.add('buy-unavail'); }
+      if (bFin) { bFin.disabled = true; bFin.classList.add('buy-unavail'); }
     }
     return;
   }
@@ -1621,7 +1778,20 @@ function renderActiveApp(s) {
         </tr>`;
       }).join(''));
       const srvBtn = document.getElementById('btn-service-car');
-      if (srvBtn) srvBtn.textContent = selCar ? `Oil Service ${selCar.service_cost || 240}€` : 'Oil Service';
+      if (srvBtn) {
+        const srvCost = selCar ? Number(selCar.service_cost || 240) : 240;
+        const noSrv = !selCar || Number(s.balance || 0) < srvCost;
+        srvBtn.textContent = selCar ? `Oil Service ${srvCost}€` : 'Oil Service';
+        srvBtn.disabled = noSrv;
+        srvBtn.classList.toggle('buy-unavail', noSrv);
+      }
+      const modsList = [];
+      if (selCar && selCar.mech_preset) modsList.push(selCar.mech_preset);
+      if (selCar && Array.isArray(selCar.mods) && selCar.mods.length) modsList.push(...selCar.mods);
+      else if (selCar && Number(selCar.custom_parts_count || 0) > 0) modsList.push(`${selCar.custom_parts_count} custom parts`);
+      const modsHtml = modsList.length
+        ? `<div class="fleet-hist-line">Mods: ${esc(modsList.slice(0, 6).join(' · '))}</div>`
+        : '';
       const histHtml = (selCar && selCar.workshop_history && selCar.workshop_history.length)
         ? `<div class="fleet-hist-line">Recent: ${esc(selCar.workshop_history.slice(-2).join(' · '))}</div>`
         : '';
@@ -1637,7 +1807,7 @@ function renderActiveApp(s) {
              <span class="fleet-spec-pair"><span>Paint:</span><strong>${esc(selCar.paint_color)}</strong></span>
              <span class="fleet-spec-pair"><span>Invested:</span><strong style="color:var(--amber);">${(selCar.workshop_spend || 0).toLocaleString()} €</strong></span>
              <span class="fleet-spec-pair"><span>Value:</span><strong style="color:var(--green);">${selCar.resale.toLocaleString()} €</strong></span>
-           </div>${histHtml}`
+           </div>${modsHtml}${histHtml}`
         : "No owned cars yet. Buy your first car in the Dealership or pick any unowned car in AC EVO to auto-rent it."
       );
     } else if (GARAGE_TAB === 'garages') {
@@ -1648,6 +1818,13 @@ function renderActiveApp(s) {
           <td class="no-i18n">${g.name}</td><td>${g.slots}</td><td>${Math.round(g.price/1000)}k</td><td>${g.state}</td>
         </tr>`
       ).join(''));
+      const selG = s.garages.find(g => g.id === SEL.garage) || null;
+      const gBtn = document.getElementById('btn-buy-garage');
+      if (gBtn) {
+        const cantBuyG = !selG || String(selG.state || '').startsWith('OWN') || Number(s.balance || 0) < Number(selG.price || 0);
+        gBtn.disabled = cantBuyG;
+        gBtn.classList.toggle('buy-unavail', cantBuyG);
+      }
     } else if (GARAGE_TAB === 'collection') {
       const col = s.collection || { driven: 0, owned: 0, total: 0, pct: 0, cars: [] };
       setHtmlCached('coll-summary-bar', `
@@ -1715,11 +1892,19 @@ function renderActiveApp(s) {
       setHtmlCached('fin-tx-list', txs.length ? txs.slice(0, 15).map(t => {
         const amt = Number(t.amount || 0);
         const pos = amt >= 0;
+        const itLines = (Array.isArray(t.items) && t.items.length)
+          ? `<div class="fin-tx-items num">${t.items.map(it => {
+              const ia = Number(it.amount || 0);
+              const iStr = (ia >= 0 ? '' : '-') + Math.abs(Math.round(ia)).toLocaleString() + ' €';
+              return `<div class="fin-tx-item-row"><span>${esc(tr(it.label || ''))}</span><span>${iStr}</span></div>`;
+            }).join('')}</div>`
+          : '';
         return `<div class="disp-hist-row ${pos ? 'ok' : 'err'}">
           <div class="disp-hist-top">
             <span class="disp-hist-title">${esc(tr(t.reason || 'Transaction'))}</span>
             <span class="disp-hist-pay num ${pos ? 'pos' : 'neg'}">${pos ? '+' : '-'}${Math.abs(Math.round(amt)).toLocaleString()} €</span>
           </div>
+          ${itLines}
           <div class="disp-hist-sub">${esc(t.time_str || '')} · ${esc(tr((t.category || 'other').toUpperCase()))}</div>
         </div>`;
       }).join('') : `<div class="card" style="font-size:13px;color:var(--dim);text-align:center;">${esc(tr('No recent transactions yet.'))}</div>`);
@@ -1769,20 +1954,24 @@ function renderActiveApp(s) {
              </div>`;
         let btnsHtml = '';
         const termTxt = fmtDist(c.total_km || 300, 0);
+        const balIns = Number(s.balance || 0);
         if (!c.active) {
+          const noL = balIns < Number(c.liab_price || 0), noV = balIns < Number(c.vk_price || 0);
           btnsHtml = `<div class="ins-car-btns">
-            <button class="cyan xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'liability').then(refreshState)">${esc(tr('Liability'))} · ${c.liab_price}€</button>
-            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">${esc(tr('Full Cover'))} · ${c.vk_price}€</button>
+            <button class="cyan xs${noL ? ' buy-unavail' : ''}"${noL ? ' disabled' : ''} style="padding:7px 5px;" onclick="buyCarInsConfirm('${c.uid}', 'liability', '${esc(tr('Liability'))}', ${c.liab_price})">${esc(tr('Liability'))} · ${c.liab_price}€</button>
+            <button class="green xs${noV ? ' buy-unavail' : ''}"${noV ? ' disabled' : ''} style="padding:7px 5px;" onclick="buyCarInsConfirm('${c.uid}', 'vollkasko', '${esc(tr('Full Cover'))}', ${c.vk_price})">${esc(tr('Full Cover'))} · ${c.vk_price}€</button>
           </div>`;
         } else if (c.tier === 'liability') {
           const upgCost = c.upg_vk_price ?? c.vk_price;
+          const noL = balIns < Number(c.liab_price || 0), noU = balIns < Number(upgCost || 0);
           btnsHtml = `<div class="ins-car-btns">
-            <button class="cyan xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'liability').then(refreshState)">+${termTxt} · ${c.liab_price}€</button>
-            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">${esc(tr('Full Cover'))} · +${upgCost}€</button>
+            <button class="cyan xs${noL ? ' buy-unavail' : ''}"${noL ? ' disabled' : ''} style="padding:7px 5px;" onclick="buyCarInsConfirm('${c.uid}', 'liability', '${esc(tr('Liability'))}', ${c.liab_price})">+${termTxt} · ${c.liab_price}€</button>
+            <button class="green xs${noU ? ' buy-unavail' : ''}"${noU ? ' disabled' : ''} style="padding:7px 5px;" onclick="buyCarInsConfirm('${c.uid}', 'vollkasko', '${esc(tr('Full Cover'))}', ${upgCost})">${esc(tr('Full Cover'))} · +${upgCost}€</button>
           </div>`;
         } else {
+          const noV = balIns < Number(c.vk_price || 0);
           btnsHtml = `<div class="ins-car-btns single">
-            <button class="green xs" style="padding:7px 5px;" onclick="pywebview.api.buy_car_ins('${c.uid}', 'vollkasko').then(refreshState)">+${termTxt} ${esc(tr('Full Cover'))} · ${c.vk_price}€</button>
+            <button class="green xs${noV ? ' buy-unavail' : ''}"${noV ? ' disabled' : ''} style="padding:7px 5px;" onclick="buyCarInsConfirm('${c.uid}', 'vollkasko', '${esc(tr('Full Cover'))}', ${c.vk_price})">+${termTxt} ${esc(tr('Full Cover'))} · ${c.vk_price}€</button>
           </div>`;
         }
         const badgeLbl = c.active ? tr(c.short_label || c.label) : tr('Expired');
@@ -2054,6 +2243,8 @@ function renderActiveApp(s) {
   }
 
   if (ACTIVE_APP === 'settings') {
+    const adminRow = document.getElementById('set-admin-panel-row');
+    if (adminRow) adminRow.style.display = s.is_dev ? '' : 'none';
     const connEl = document.getElementById('lbl-set-conn');
     if (connEl) {
       connEl.textContent = s.shm_connected ? `${tr('Connected')} · ${s.session_tag}` : tr('Waiting for AC EVO...');
@@ -2101,6 +2292,10 @@ function renderActiveApp(s) {
     const rGy = document.getElementById('rng-gforce-y');
     if (rGx && document.activeElement !== rGx) rGx.value = s.gforce_offset_x ?? 0;
     if (rGy && document.activeElement !== rGy) rGy.value = s.gforce_offset_y ?? 0;
+    const rCx = document.getElementById('rng-circles-x');
+    const rCy = document.getElementById('rng-circles-y');
+    if (rCx && document.activeElement !== rCx) rCx.value = s.circles_offset_x ?? 0;
+    if (rCy && document.activeElement !== rCy) rCy.value = s.circles_offset_y ?? 0;
     const rHx = document.getElementById('rng-safe-x');
     const rHy = document.getElementById('rng-safe-y');
     if (rHx && document.activeElement !== rHx) rHx.value = s.hud_safe_x ?? 0;
@@ -2199,67 +2394,18 @@ function renderState(s) {
     return;
   }
 
-  if (IS_GFORCE) {
-    if (!s.is_awake) {
-      if (window.pywebview && pywebview.api && pywebview.api.set_gforce_visible) pywebview.api.set_gforce_visible(false);
-      return;
-    }
-    const gfEl = document.getElementById('gforce-hud');
-    const gf = s.gforce_hud;
-    const hasGforce = Boolean(gf && gf.visible);
-    if (window.pywebview && pywebview.api && pywebview.api.set_gforce_visible) pywebview.api.set_gforce_visible(hasGforce);
-    if (gfEl) {
-      if (hasGforce) {
-        const thr = Math.max(0.1, Number(gf.threshold_g || 0.6));
-        const lat = Number(gf.lat_g || 0);
-        const lon = Number(gf.lon_g || 0);
-        // 2D radial G magnitude matches both the circular threshold ring AND 15 Hz dispatch comfort physics 1:1
-        const radG = Number(gf.mag_g ?? Math.hypot(lat, lon));
-        let gx = lat * 36;
-        let gy = lon * 36;
-        const mag = Math.hypot(gx, gy);
-        if (mag > 55) { gx = (gx / mag) * 55; gy = (gy / mag) * 55; }
-        const cx = (60 + gx).toFixed(1);
-        const cy = (60 + gy).toFixed(1);
-        const thrR = Math.max(6, Math.min(48, thr * 36)).toFixed(1);
-        const thrEl = document.getElementById('gf-thr-ring');
-        const dotEl = document.getElementById('gf-dot');
-        const vecEl = document.getElementById('gf-vec');
-        if (thrEl) thrEl.setAttribute('r', thrR);
-        if (dotEl) { dotEl.setAttribute('cx', cx); dotEl.setAttribute('cy', cy); }
-        if (vecEl) { vecEl.setAttribute('x2', cx); vecEl.setAttribute('y2', cy); }
-        let gCls = 'gforce-hud show';
-        if (gf.mode === 'target') {
-          gCls += ' target' + (radG >= thr ? ' hit' : '');
-        } else {
-          if (radG > thr) gCls += ' over';
-          else if (radG >= thr - 0.05) gCls += ' warn';
-        }
-        if (gfEl.className !== gCls) gfEl.className = gCls;
-      } else if (gfEl.classList.contains('show')) {
-        gfEl.className = 'gforce-hud';
-      }
-    }
-    return;
-  }
-
   if (IS_ALERT) {
     if (!s.is_awake) {
       if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(false);
       return;
     }
-    const cf = document.getElementById('center-flash');
     const rh = document.getElementById('radar-hud');
-    const rrEl = document.getElementById('radar-result');
-    const fa = s.flash_alert;
     const ra = s.radar_alert;
     const rr = s.radar_result;
-    const hasFlash = Boolean(fa && fa.icon);
     const hasRes = Boolean(rr && rr.ts);
     const hasRadar = Boolean(!hasRes && ra && ra.dist_m !== undefined);
-    if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(hasFlash || hasRadar || hasRes);
+    if (window.pywebview && pywebview.api) pywebview.api.set_alert_visible(hasRadar);
 
-    // Master lockstep blink clock for all lit radar LEDs (zero phase drift across distance levels!)
     if (!window._radarBlinkTimer) {
       window._radarBlinkDim = false;
       window._radarBlinkTimer = setInterval(() => {
@@ -2274,13 +2420,10 @@ function renderState(s) {
     if (rh) {
       if (hasRadar) {
         const d = Number(ra.dist_m || 100);
-        // 100 m radar scale: 100 / 80 / 60 / 40 / 20 m LEDs (1 -> 5)
         const lvl = (d <= 20) ? 5 : (d <= 40 ? 4 : (d <= 60 ? 3 : (d <= 80 ? 2 : 1)));
         const dimCls = window._radarBlinkDim ? ' blink-dim' : '';
         const cls = `radar-hud show lvl-${lvl}` + (ra.speeding ? ' over' : '') + dimCls;
         if (rh.className !== cls) rh.className = cls;
-        const limEl = document.getElementById('radar-lim');
-        if (limEl) limEl.textContent = String(fmtLimit(ra.limit || 50));
         const arrEl = document.getElementById('radar-arrow');
         if (arrEl) {
           const deg = Math.max(-75, Math.min(75, Number(ra.rel_deg || 0)));
@@ -2290,6 +2433,21 @@ function renderState(s) {
         rh.className = 'radar-hud';
       }
     }
+    return;
+  }
+
+  if (IS_CIRCLES) {
+    if (!s.is_awake) {
+      if (window.pywebview && pywebview.api && pywebview.api.set_circles_visible) pywebview.api.set_circles_visible(false);
+      return;
+    }
+    const cf = document.getElementById('center-flash');
+    const rrEl = document.getElementById('radar-result');
+    const fa = s.flash_alert;
+    const rr = s.radar_result;
+    const hasFlash = Boolean(fa && fa.icon);
+    const hasRes = Boolean(rr && rr.ts);
+    if (window.pywebview && pywebview.api && pywebview.api.set_circles_visible) pywebview.api.set_circles_visible(hasFlash || hasRes);
 
     if (rrEl) {
       if (hasRes) {
@@ -2340,7 +2498,7 @@ function renderState(s) {
 
   if (IS_PILLS) {
     if (!s.is_awake) {
-      ['hud-row-stats','row-food','row-energy','hud-mission-card','hud-map-gps','hud-recovery-card','hud-gps-card'].forEach(id => {
+      ['hud-row-stats','row-food','row-energy','hud-mission-card','hud-map-gps','hud-car-select','hud-recovery-card','hud-gps-card'].forEach(id => {
         const el = document.getElementById(id); if (el) el.style.display = 'none';
       });
       const ub0 = document.getElementById('under-banner');
@@ -2348,17 +2506,18 @@ function renderState(s) {
       return;
     }
     const isMap = Boolean(s.shm_connected && s.map_open);
-    const isPaused = Boolean(s.shm_connected && s.is_paused && !isMap);
-    const isDriving = Boolean(s.shm_connected && !s.is_paused && !isMap);
+    const inCarSel = Boolean(s.shm_connected && s.in_car_select && !isMap);
+    const inMenu = Boolean(s.shm_connected && (s.is_paused || s.leaderboard_open || s.in_garage_ui) && !isMap);
+    const isDriving = Boolean(s.shm_connected && !s.is_paused && !isMap && !s.leaderboard_open && !s.in_garage_ui && !inCarSel);
 
-    const suppressDup = Boolean(s.park_prompt && (s.park_prompt.kind === 'payment' || s.park_prompt.kind === 'fine'));
+    const suppressDup = Boolean(s.park_prompt && (s.park_prompt.kind === 'payment' || s.park_prompt.kind === 'fine' || s.park_prompt.kind === 'event'));
     if (s.banner && s.banner.ts > LAST_BANNER_TS && s.banner.msg) {
       LAST_BANNER_TS = s.banner.ts;
-      if (!suppressDup) showNotifications(s.banner.msg, s.banner.kind);
+      if (!suppressDup && isDriving) showNotifications(s.banner.msg, s.banner.kind);
     }
-    // Keep the World Map POI list completely unobstructed & suppress duplicate banner during Payment/Fine popups
+    // Hide notification banners in pause menus, World Map, Leaderboards, Car Selection, and during Payment/Fine/Event Receipts
     const ubEl = document.getElementById('under-banner');
-    if (ubEl && (isMap || suppressDup)) ubEl.className = 'under-pill-banner';
+    if (ubEl && (isMap || inMenu || inCarSel || suppressDup)) ubEl.className = 'under-pill-banner';
 
     // WORLD MAP MODE: show ONLY the minimal GPS destination hint, hide every other HUD element
     const mapGpsEl = document.getElementById('hud-map-gps');
@@ -2371,6 +2530,20 @@ function renderState(s) {
         setHtmlCached('hud-map-gps', `${SVG_PIN_M}<span class="map-gps-tag">${mh.stage}</span><span class="map-gps-tgt">${mh.target}</span>${nextTxt}`);
       } else {
         mapGpsEl.style.display = 'none';
+      }
+    }
+
+    // CAR SELECTION MODE: show ONLY target car name, trim & variant when on a car delivery / client car job
+    const carSelEl = document.getElementById('hud-car-select');
+    if (carSelEl) {
+      const cs = (!isMap && (inCarSel || (s.in_garage_ui && s.car_select_hint))) ? s.car_select_hint : null;
+      if (cs && cs.car_name) {
+        const SVG_CAR_M = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17.5" r="2"/><circle cx="16.5" cy="17.5" r="2"/></svg>`;
+        const vtHtml = cs.variant_trim ? `<span class="map-gps-trim no-i18n">${esc(cs.variant_trim)}</span>` : '';
+        carSelEl.style.display = 'inline-flex';
+        setHtmlCached('hud-car-select', `${SVG_CAR_M}<span class="map-gps-tag">${esc(tr('TARGET CAR'))}</span><span class="map-gps-tgt no-i18n">${esc(cs.car_name)}</span>${vtHtml}`);
+      } else {
+        carSelEl.style.display = 'none';
       }
     }
 
@@ -2438,6 +2611,8 @@ function renderState(s) {
     if (isDriving) {
       if (s.active_road_uninsured) {
         micros.push(`<span class="hud-stat-pair red" title="${esc(tr('Insurance Expired'))}">${SVG_NOINS}<span>${esc(tr('NO INS'))}</span></span>`);
+      } else if (Number(s.active_road_ins_low_km || 0) > 0) {
+        micros.push(`<span class="hud-stat-pair amber" title="${esc(tr('Insurance Low'))}">${SVG_NOINS}<span>${fmtDist(s.active_road_ins_low_km, 0)}</span></span>`);
       }
       const rh = s.active_rental_hud;
       if (rh && rh.rate > 0) {
@@ -2466,7 +2641,8 @@ function renderState(s) {
     const rowStats = document.getElementById('hud-row-stats');
     const coreStats = document.getElementById('hud-stats-core');
     const inlineMicros = document.getElementById('hud-inline-micros');
-    const showCoreStats = isDriving && (Boolean(s.show_hud_stats) || nowMs < (window._hudStatsUntil || 0));
+    const inPaintshop = Boolean(s.paintshop_preview) && !isMap && !s.leaderboard_open && !inCarSel;
+    const showCoreStats = (isDriving && (Boolean(s.show_hud_stats) || nowMs < (window._hudStatsUntil || 0))) || inPaintshop;
     const showRowStats = showCoreStats || micros.length > 0;
     if (rowStats) {
       rowStats.style.display = showRowStats ? 'flex' : 'none';
@@ -2560,10 +2736,10 @@ function renderState(s) {
       gpsEl.style.display = 'none';
     }
 
-    // Active Mission Card (hidden on HUD when Phone is open on Dispatch & already mirroring it!)
+    // Active Mission Card (hidden on HUD in pause/menus/map OR when Phone is open on Dispatch & already mirroring it!)
     const mcEl = document.getElementById('hud-mission-card');
     const mirroredOnPhone = Boolean(s.phone_visible && s.phone_active_app === 'dispatch' && s.active_job);
-    const m = (!isMap && s.shm_connected && !mirroredOnPhone) ? s.hud_mission : null;
+    const m = (isDriving && !mirroredOnPhone) ? s.hud_mission : null;
     if (m) {
       mcEl.style.display = 'flex';
       mcEl.className = 'mission-card' + (m.frozen ? ' frozen-bars' : '');
@@ -2623,6 +2799,9 @@ function renderState(s) {
       const sub = `${hmD.nav_dist ? hmD.nav_dist + ' → ' : ''}${hmD.route}`;
       liveStrip.style.display = 'flex';
       setHtmlCached('dock-live-strip', `<span class="dock-live-tag">${esc(hmD.title)}</span><span class="dock-live-txt">${esc(sub)}</span>`);
+    } else if (s.btg_active) {
+      liveStrip.style.display = 'flex';
+      setHtmlCached('dock-live-strip', `<span class="dock-live-tag" style="background:#38BDF8;color:#090A0D;">BTG LAP</span><span class="dock-live-txt num">${esc(s.btg_elapsed_mmss || '')}</span><button class="danger xs" style="margin-left:auto;padding:2px 8px;" onclick="event.stopPropagation(); pywebview.api.abort_btg_lap().then(refreshState)">Abort</button>`);
     } else if (rhD && rhD.rate > 0) {
       liveStrip.style.display = 'flex';
       setHtmlCached('dock-live-strip', `<span class="dock-live-tag" style="background:var(--gold);color:#090A0D;">RENTAL</span><span class="dock-live-txt num">${rhD.elapsed_mmss} · ${rhD.accrued.toLocaleString()} €</span>`);
@@ -2685,7 +2864,7 @@ function refreshState() {
 }
 
 // Movable Phone window: native Win32 drag from the top status bar (ignoring button clicks)
-if (!IS_PILLS && !IS_POPUP && !IS_SIGN && !IS_ALERT && !IS_GFORCE) {
+if (!IS_PILLS && !IS_POPUP && !IS_SIGN && !IS_ALERT && !IS_CIRCLES) {
   const sb = document.querySelector('#phone-shell .status-bar');
   if (sb) {
     sb.addEventListener('mousedown', e => {
@@ -2717,5 +2896,5 @@ setCompactMode(IS_PILLS);
 window.addEventListener('pywebviewready', () => {
   setCompactMode(IS_PILLS);
   refreshState();
-  setInterval(refreshState, IS_GFORCE ? 95 : (IS_ALERT ? 180 : (IS_SIGN ? 450 : 600)));
+  setInterval(refreshState, (IS_ALERT || IS_CIRCLES) ? 180 : (IS_SIGN ? 450 : 600));
 });

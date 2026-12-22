@@ -22,7 +22,7 @@ from paths import APP_DIR, bundle_path
 os.chdir(APP_DIR)
 
 from bridge import (
-    APP_TITLE, PILLS_TITLE, POPUP_TITLE, SIGN_TITLE, ALERT_TITLE, GFORCE_TITLE, COMPACT_TOP_Y,
+    APP_TITLE, PILLS_TITLE, POPUP_TITLE, SIGN_TITLE, ALERT_TITLE, CIRCLES_TITLE, COMPACT_TOP_Y,
     OverlayBridge, get_logical_screen_size, get_wheel_button_mask, is_binding_pressed,
 )
 from dispatch import DispatchManager
@@ -111,8 +111,11 @@ def start_background_workers(bridge: OverlayBridge):
                 if int(time.time() * 4) != getattr(hotkey_worker, "_last_fg_tick", -1):
                     hotkey_worker._last_fg_tick = int(time.time() * 4)
                     bridge._sync_foreground_visibility()
-            except Exception:
-                pass
+            except Exception as exc:
+                try:
+                    bridge._log_tab_debug(f"HOTKEY_WORKER ERR: {type(exc).__name__}: {exc}")
+                except Exception:
+                    pass
             time.sleep(0.04)
 
     def telemetry_worker():
@@ -128,13 +131,49 @@ def start_background_workers(bridge: OverlayBridge):
                 if getattr(bridge._eco, "is_awake", True):
                     bridge._eco.poll_speed_signs_fast(tel)
                     bridge._disp.poll_gforce_fast(tel, fast_dt)
+                    bridge.update_gforce_overlay(tel)
+                else:
+                    bridge._gforce_overlay.hide()
 
                 if now - last_tick >= 1.0:
                     dt = now - last_tick
                     last_tick = now
                     bridge._eco.hot_reload_if_changed()
                     if getattr(bridge._eco, "is_awake", True):
+                        prev_j = bridge._eco.save.get("active_job")
+                        prev_sig = (
+                            (prev_j.get("stage"), prev_j.get("hold_kind"), round(float(prev_j.get("hold_sec", 0.0)), 1))
+                            if prev_j else None
+                        )
                         bridge._eco.tick_economy_and_survival(tel, dt, bridge._disp)
+                        cur_j = bridge._eco.save.get("active_job")
+                        if cur_j and cur_j.get("stage") in ("pickup", "ready") and (now - getattr(telemetry_worker, "_last_pk_log", 0.0) >= 2.0):
+                            telemetry_worker._last_pk_log = now
+                            try:
+                                import math as _m
+                                _cx, _cz = float(tel.coords[0]), float(tel.coords[2])
+                                _ox, _oz = float(cur_j.get("origin_x", 0.0)), float(cur_j.get("origin_z", 0.0))
+                                _d = _m.hypot(_cx - _ox, _cz - _oz)
+                                _pr = bridge._disp._poi_radius(cur_j.get("origin_name", ""), 65.0)
+                                _ig = bridge._eco.is_in_garage_ui(tel)
+                                _mo = bridge._eco.is_map_open()
+                                _oe = bridge._eco.is_on_eifel_map(tel)
+                                _st = getattr(bridge._telemetry, "_stale_polls", -1)
+                                bridge._log_tab_debug(
+                                    f"JOB[{cur_j.get('stage')}] kind={cur_j.get('kind')} orig='{cur_j.get('origin_name')}' "
+                                    f"dist={_d:.1f}m/rad={_pr:.1f}m spd={tel.speed_kmh:.1f} "
+                                    f"conn={tel.connected} paused={tel.is_paused} gs={tel.graphics_status} stale={_st} pkt={tel.packet_id} "
+                                    f"in_gar={_ig} map={_mo} eifel={_oe} sess={tel.session_type} trk='{tel.track}' "
+                                    f"hold='{cur_j.get('hold_kind','')}'/{cur_j.get('hold_sec',0)} car='{tel.car_model}'"
+                                )
+                            except Exception:
+                                pass
+                        cur_sig = (
+                            (cur_j.get("stage"), cur_j.get("hold_kind"), round(float(cur_j.get("hold_sec", 0.0)), 1))
+                            if cur_j else None
+                        )
+                        if cur_sig != prev_sig:
+                            bridge.nudge_pills_refresh()
                     if bridge._eco.config.get("auto_close_with_game"):
                         running = is_acevo_running()
                         if running:
@@ -142,8 +181,14 @@ def start_background_workers(bridge: OverlayBridge):
                         elif game_seen and not running:
                             bridge.close_app()
                             break
-            except Exception:
-                pass
+            except Exception as exc:
+                now_e = time.time()
+                if now_e - getattr(telemetry_worker, "_last_err_ts", 0.0) >= 5.0:
+                    telemetry_worker._last_err_ts = now_e
+                    try:
+                        bridge._log_tab_debug(f"TELEMETRY_WORKER ERR: {type(exc).__name__}: {exc}")
+                    except Exception:
+                        pass
 
             time.sleep(max(0.06, 1.0 / bridge._eco.config.get("poll_hz", 15)))
 
@@ -152,8 +197,24 @@ def start_background_workers(bridge: OverlayBridge):
 
 
 if __name__ == "__main__":
-    # Give EVO-RP its own Windows taskbar AppUserModelID so it uses evo_rp.ico instead of python.exe's icon
+    # Give EVO-RP its own Windows taskbar AppUserModelID and enforce a single running instance
+    # so two copies can never fight over TAB, tray icons, HUD windows, or save files!
     if os.name == "nt":
+        try:
+            _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            _k32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+            _k32.CreateMutexW.restype = wintypes.HANDLE
+            _SINGLE_INSTANCE_MUTEX = _k32.CreateMutexW(None, False, "Local\\EVO_RP_Overlay_SingleInstance")
+            if _SINGLE_INSTANCE_MUTEX and ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+                ctypes.windll.user32.MessageBoxW(
+                    0,
+                    "EVO-RP is already running in the background.\n\nClose the existing instance from the Windows System Tray (or Task Manager: pythonw.exe) before launching a new one.",
+                    "EVO-RP Already Running",
+                    0x40,
+                )
+                sys.exit(0)
+        except Exception:
+            pass
         try:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Siri0728.EVORP.Overlay")
         except Exception:
@@ -211,7 +272,7 @@ if __name__ == "__main__":
     popup_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("popup-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='popup';</script>\n<script>\n{js_src}\n</script>")
     sign_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("sign-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='sign';</script>\n<script>\n{js_src}\n</script>")
     alert_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("alert-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='alert';</script>\n<script>\n{js_src}\n</script>")
-    gforce_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("gforce-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='gforce';</script>\n<script>\n{js_src}\n</script>")
+    circles_html = html_base.replace('<head>', '<head><script>document.documentElement.classList.add("circles-mode");</script>').replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='circles';</script>\n<script>\n{js_src}\n</script>")
     phone_html = html_base.replace('<script src="app.js"></script>', f"<script>window.HUD_MODE='phone';</script>\n<script>\n{js_src}\n</script>")
 
     sw, sh = get_logical_screen_size(0)
@@ -224,7 +285,7 @@ if __name__ == "__main__":
     else:
         init_pill_x = max(12, sw - init_pill_w - int(cfg.get("pills_right_gap", 16)) - safe_x)
 
-    # Window 1: Always-visible compact transparent HUD + Mission Card + Under-HUD Notifications
+    # Window 1: Always-visible compact transparent HUD + Mission Card + Under-HUD Notifications (hidden until styled!)
     pills_win = webview.create_window(
         PILLS_TITLE,
         html=pills_html,
@@ -237,12 +298,13 @@ if __name__ == "__main__":
         frameless=True,
         shadow=False,
         transparent=True,
+        hidden=True,
         on_top=True,
         easy_drag=False,
         background_color="#010203"
     )
 
-    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (non-colorkey LWA_ALPHA so DirectComposition clicks work 100% natively!)
+    # Window 2: Dedicated natively clickable under-HUD Service Action Popup (hidden until triggered!)
     popup_win = webview.create_window(
         POPUP_TITLE,
         html=popup_html,
@@ -255,12 +317,13 @@ if __name__ == "__main__":
         frameless=True,
         shadow=False,
         transparent=False,
+        hidden=True,
         on_top=True,
         easy_drag=False,
         background_color="#17161B"
     )
 
-    # Window 3: German Speed Limit Sign above AC EVO speedometer (184x184 DPI-proof uncropped canvas, transparent, click-through)
+    # Window 3: German Speed Limit Sign above AC EVO speedometer (hidden until triggered!)
     sign_win = webview.create_window(
         SIGN_TITLE,
         html=sign_html,
@@ -273,62 +336,70 @@ if __name__ == "__main__":
         frameless=True,
         shadow=False,
         transparent=True,
+        hidden=True,
         on_top=True,
         easy_drag=False,
         background_color="#010203"
     )
 
-    # Window 4: Center-Screen Anti-Radar Speed Camera & Feedback Circles (fixed center-top, transparent, click-through)
+    # Window 4: Center-Screen Anti-Radar Speed Camera Bar (separate layer, hidden until triggered!)
     alert_win = webview.create_window(
         ALERT_TITLE,
         html=alert_html,
         js_api=bridge,
-        x=max(8, int((sw - 320) // 2)),
-        y=max(24, int(sh * 0.08) + safe_y // 2),
-        width=320,
-        height=160,
-        min_size=(200, 110),
+        x=max(0, int((sw - 280) // 2)),
+        y=max(8, int(sh * 0.05) + safe_y // 2),
+        width=280,
+        height=68,
+        min_size=(160, 56),
         frameless=True,
         shadow=False,
         transparent=True,
+        hidden=True,
         on_top=True,
         easy_drag=False,
         background_color="#010203"
     )
 
-    # Window 4B: Independent Transparent 1G G-Force Meter (starts at same center position as alerts; movable via Settings sliders!)
-    gforce_win = webview.create_window(
-        GFORCE_TITLE,
-        html=gforce_html,
+    # Window 4b: Center-Screen Feedback Circles (separate dedicated layer, own position sliders!)
+    circles_win = webview.create_window(
+        CIRCLES_TITLE,
+        html=circles_html,
         js_api=bridge,
-        x=max(0, min(sw - 150, int((sw - 150) // 2) + int(cfg.get("gforce_offset_x", 0)))),
-        y=max(0, min(sh - 150, int(sh * 0.08) + safe_y // 2 + int(cfg.get("gforce_offset_y", 0)))),
-        width=150,
-        height=150,
-        min_size=(130, 130),
+        x=max(0, int((sw - 156) // 2)),
+        y=max(8, int(sh * 0.05) + safe_y // 2 + 76),
+        width=156,
+        height=84,
+        min_size=(120, 72),
         frameless=True,
         shadow=False,
         transparent=True,
+        hidden=True,
         on_top=True,
         easy_drag=False,
         background_color="#010203"
     )
 
-    # Window 5: Toggleable 9:16 Smartphone HUD (TAB hides/shows Phone while HUD stays always visible)
+    # Window 5: Toggleable 9:16 Smartphone HUD (hidden until fully styled & positioned — zero startup flash!)
+    init_phone_w = max(450, int(cfg.get("window_w", 450)))
+    init_phone_h = max(790, int(cfg.get("window_h", 790)))
+    init_phone_x = max(0, min(max(40, sw - 220), int(cfg.get("window_x", 60))))
+    init_phone_y = max(0, min(max(40, sh - 240), int(cfg.get("window_y", 60))))
     phone_win = webview.create_window(
         APP_TITLE,
         html=phone_html,
         js_api=bridge,
-        x=cfg["window_x"],
-        y=cfg["window_y"],
-        width=max(450, cfg["window_w"]),
-        height=max(790, cfg["window_h"]),
+        x=init_phone_x,
+        y=init_phone_y,
+        width=init_phone_w,
+        height=init_phone_h,
         min_size=(360, 520),
         frameless=True,
         shadow=False,
         transparent=False,
+        hidden=True,
         on_top=True,
         easy_drag=False,
         background_color="#080709"
     )
-    webview.start(bridge._attach_windows, (phone_win, pills_win, popup_win, sign_win, alert_win, gforce_win))
+    webview.start(bridge._attach_windows, (phone_win, pills_win, popup_win, sign_win, alert_win, None, circles_win))

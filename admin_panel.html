@@ -349,6 +349,7 @@
       <button class="btn tool active" data-tool="inspect" title="Inspect & pan (drag markers & zone corners)">Inspect <span class="kbd">1</span></button>
       <button class="btn tool" data-tool="add" title="Place new marker (sign, camera, garage, POI)">Add <span class="kbd">2</span></button>
       <button class="btn tool" data-tool="zone" title="Draw polygon speed zone (click corners, Enter/Finish)">Zone <span class="kbd">3</span></button>
+      <button class="btn tool" data-tool="brush" title="Paint track/circuit outline to hide speed signs (drag on map)">Track Brush <span class="kbd">4</span></button>
     </div>
     <div id="search-wrap">
       <input type="text" id="search-box" placeholder="Jump to POI, village, cam..." autocomplete="off" />
@@ -386,6 +387,19 @@
       <div class="row" id="zone-draft-row" style="display:none;gap:6px;">
         <button class="btn sm ok" id="btn-zone-finish" style="flex:1;justify-content:center;">Finish Zone</button>
         <button class="btn sm danger" id="btn-zone-cancel" style="flex:1;justify-content:center;">Cancel</button>
+      </div>
+      <div id="brush-opts-row" style="display:none;flex-direction:column;gap:6px;margin-top:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">
+          <label for="brush-width">Track Brush Width</label>
+          <span id="brush-width-lbl" style="color:#c084fc;font-weight:700;">45 m</span>
+        </div>
+        <input type="range" id="brush-width" min="15" max="120" step="5" value="45" style="width:100%;" />
+        <div class="hint">Click point-to-point along the track (you can still drag to pan &amp; scroll to zoom). Press <b>Enter</b> or <b>Finish</b> to save a <b>Hide Sign (0 km/h)</b> exclusion zone.</div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn sm ok" id="btn-brush-finish" style="flex:1;justify-content:center;">Finish</button>
+          <button class="btn sm" id="btn-brush-undo" style="flex:1;justify-content:center;">Undo</button>
+          <button class="btn sm danger" id="btn-brush-cancel" style="flex:1;justify-content:center;">Cancel</button>
+        </div>
       </div>
     </div>
 
@@ -673,6 +687,7 @@
     dirtyCount: 0,
     selected: null,
     zoneDraft: [], zoneDraftLayer: null, zoneHandles: null,
+    brushPts: [], brushLayer: null, brushCursor: null,
     markerRefs: [],
   };
 
@@ -809,8 +824,26 @@
       const m = L.marker(xzToLL(c.x,c.z), { icon: camIcon(c.limit), draggable: true }).bindTooltip(`Blitzer: ${c.name} (${c.limit})`, { direction:"top", offset:[0,-10] });
       groups.cameras.addLayer(m); bind(m, { kind:"camera", section:"speeds", item:c, marker:m, label:c.name, tag:"Camera" });
     });
+    // Editable BTG Start (Bilstein Bridge) & BTG Finish (Audi Gantry) triggers with exact radius ring
+    if (!state.speeds.btg_bridge) state.speeds.btg_bridge = { x: 3901.4, z: 4926.3, r: 32 };
+    if (!state.speeds.btg_gantry) state.speeds.btg_gantry = { x: 4321.4, z: 4684.1, r: 35 };
+    [
+      { key: "btg_bridge", label: "BTG START (Bridge)", col: "#22C55E", glyph: "B" },
+      { key: "btg_gantry", label: "BTG FINISH (Gantry)", col: "#F59E0B", glyph: "G" },
+    ].forEach(cfg => {
+      const pt = state.speeds[cfg.key];
+      const rad = Math.max(10, parseFloat(pt.r) || 32);
+      const ring = L.circle(xzToLL(pt.x, pt.z), { radius: rad, color: cfg.col, weight: 2, dashArray: "4,4", fillColor: cfg.col, fillOpacity: 0.16, interactive: false });
+      groups.town_zones.addLayer(ring);
+      const bm = L.marker(xzToLL(pt.x, pt.z), { icon: pinIcon(cfg.col, cfg.glyph), draggable: true }).bindTooltip(`${cfg.label} (r=${rad} m) — drag onto exact track spot`, { direction: "top", offset: [0, -10] });
+      bm.on("drag", ev => { const ll = ev.target.getLatLng(), [nx, nz] = llToXZ(ll.lat, ll.lng); pt.x = Math.round(nx*10)/10; pt.z = Math.round(nz*10)/10; ring.setLatLng(ll); });
+      bm.on("dragend", () => { markDirty("speeds", 1); renderInspector(); });
+      bm.on("click", ev => { if (state.tool !== "inspect") return; L.DomEvent.stopPropagation(ev); selectMarker({ kind: cfg.key, section: "speeds", item: pt, marker: bm, label: cfg.label, tag: cfg.label }); });
+      groups.town_zones.addLayer(bm);
+    });
     function zoneColor(lim) {
-      const v = parseInt(lim, 10) || 50;
+      const v = parseInt(lim, 10);
+      if (v === 0) return "#A855F7";
       if (v <= 30) return "#EF4444";
       if (v <= 50) return "#F59E0B";
       if (v <= 70) return "#38BDF8";
@@ -831,7 +864,7 @@
       const layer = isPoly
         ? L.polygon(tz.polygon.map(([x, z]) => xzToLL(x, z)), opts)
         : L.circle(xzToLL(tz.x, tz.z), { ...opts, radius: tz.r });
-      layer.bindTooltip(`${tz.name} · ${tz.limit} km/h (${isPoly ? "Polygon" : "Circle"})`, { sticky: true });
+      layer.bindTooltip(`${tz.name} · ${parseInt(tz.limit,10)===0 ? "No Limit / Hide" : tz.limit+" km/h"} (${isPoly ? "Polygon" : "Circle"})`, { sticky: true });
       layer.on("click", ev => {
         if (state.tool !== "inspect") return;
         L.DomEvent.stopPropagation(ev);
@@ -923,14 +956,14 @@
       const isPoly = Array.isArray(tz.polygon) && tz.polygon.length >= 3;
       kindEl.textContent = isPoly ? `ZONE POLYGON (${tz.polygon.length} PTS)` : "ZONE CIRCLE";
       body.innerHTML = `<div class="field"><label>Zone Name</label><input type="text" id="tz-name" value="${esc(tz.name)}"/></div>
-        <div class="grid2"><div class="field"><label>Limit (km/h)</label><select id="tz-lim">${[20,30,40,50,60,70,80,100,120].map(v=>`<option value="${v}" ${v===parseInt(tz.limit,10)?"selected":""}>${v} km/h</option>`).join("")}</select></div>
+        <div class="grid2"><div class="field"><label>Limit (km/h)</label><select id="tz-lim">${[0,20,30,40,50,60,70,80,90,100,120,130].map(v=>`<option value="${v}" ${v===parseInt(tz.limit,10)?"selected":""}>${v===0?"0 — Hide Sign (Circuit / Unpaved)":v+" km/h"}</option>`).join("")}</select></div>
         ${isPoly ? `<div class="field"><label>Corners</label><input type="text" value="${tz.polygon.length} (drag / right-click del)" readonly/></div>` : `<div class="field"><label>Radius (m)</label><input type="number" step="10" id="tz-rad" value="${esc(tz.r??200)}"/></div>`}</div>
         <div style="display:flex;gap:6px;margin-top:6px;">
           ${isPoly ? `<button class="btn sm" id="tz-addpt" style="flex:1;justify-content:center;">+ Add Corner</button>` : `<button class="btn sm ok" id="tz-topoly" style="flex:1;justify-content:center;">Convert to Polygon</button>`}
         </div>
         <div style="display:flex;gap:6px;margin-top:6px;"><button class="btn sm" id="tz-ctr" style="flex:1;justify-content:center;">Center</button><button class="btn sm danger" id="tz-del" style="flex:1;justify-content:center;">Delete</button></div>`;
       document.getElementById("tz-name").onchange = e => { tz.name = e.target.value; markDirty("speeds", 1); renderMarkers(); };
-      document.getElementById("tz-lim").onchange = e => { tz.limit = parseInt(e.target.value, 10) || 50; markDirty("speeds", 1); renderMarkers(); };
+      document.getElementById("tz-lim").onchange = e => { const nv = parseInt(e.target.value, 10); tz.limit = isNaN(nv) ? 50 : nv; markDirty("speeds", 1); renderMarkers(); };
       if (!isPoly) {
         document.getElementById("tz-rad").onchange = e => { tz.r = Math.max(20, parseFloat(e.target.value) || 200); markDirty("speeds", 1); renderMarkers(); };
         document.getElementById("tz-topoly").onclick = () => {
@@ -967,6 +1000,7 @@
     if (["garage","zone","camera","town_gate"].includes(sel.kind)) h += `<div class="field"><label>Name</label><input type="text" data-f="name" value="${esc(it.name)}"/></div>`;
     if (["garage","zone"].includes(sel.kind)) h += `<div class="grid2"><div class="field"><label>Town</label><input type="text" data-f="town" value="${esc(it.town)}"/></div><div class="field"><label>Radius</label><input type="number" data-f="radius" value="${esc(it.radius??65)}"/></div></div>`;
     if (sel.kind === "camera") h += `<div class="field"><label>Limit (km/h)</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div>`;
+    if (sel.kind === "btg_bridge" || sel.kind === "btg_gantry") h += `<div class="field"><label>Trigger Radius (m)</label><input type="number" step="5" min="10" max="150" data-f="r" value="${esc(it.r??32)}"/></div>`;
     if (sel.kind === "sign") h += `<div class="grid2"><div class="field"><label>Limit</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div><div class="field"><label>Code</label><input type="text" data-f="code" value="${esc(it.code)}"/></div></div><div class="field"><label>Yaw (deg)</label><input type="number" step="1" data-f="yaw" value="${esc(it.yaw??0)}"/></div>`;
     if (sel.kind === "town_gate") h += `<div class="grid2"><div class="field"><label>Limit (km/h)</label><input type="number" step="10" data-f="limit" value="${esc(it.limit??50)}"/></div><div class="field"><label>Yaw (deg)</label><input type="number" step="1" data-f="yaw" value="${esc(it.yaw??0)}"/></div></div>`;
     h += `<div class="grid2"><div class="field"><label>X (m)</label><input type="number" step="0.1" data-f="x" value="${esc(it.x)}"/></div><div class="field"><label>Z (m)</label><input type="number" step="0.1" data-f="z" value="${esc(it.z)}"/></div></div>
@@ -1512,15 +1546,99 @@
     document.getElementById("stats-meta").innerHTML = `<div><b>Schema:</b> v${mt.version||2}</div><div><b>GPS Geometry:</b> ${state.graph.nodes_count||0} nodes · ${state.graph.edges_count||0} edges</div><div><b>Seeded:</b> ${mt.seeded_at||"—"}</div><div><b>Updated:</b> ${mt.updated_at||"—"}</div><div><b>Source:</b> ${mt.source||"Zones + Signs"}</div>`;
   }
 
+  function clearBrushDraft() {
+    state.brushPts = []; state.brushCursor = null;
+    if (state.brushLayer) { map.removeLayer(state.brushLayer); state.brushLayer = null; }
+  }
+  function buildBufferedTrackPolygon(pts, halfW) {
+    if (!pts || pts.length < 2) return null;
+    const simp = [pts[0]];
+    const minStep = Math.max(8, halfW * 0.35);
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (Math.hypot(pts[i][0] - simp[simp.length - 1][0], pts[i][1] - simp[simp.length - 1][1]) >= minStep) {
+        simp.push(pts[i]);
+      }
+    }
+    simp.push(pts[pts.length - 1]);
+    if (simp.length < 2) return null;
+    const left = [], right = [];
+    for (let i = 0; i < simp.length; i++) {
+      const p0 = simp[Math.max(0, i - 1)], p1 = simp[Math.min(simp.length - 1, i + 1)];
+      let dx = p1[0] - p0[0], dz = p1[1] - p0[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = -dz / len, nz = dx / len;
+      left.push([Math.round((simp[i][0] + nx * halfW) * 10) / 10, Math.round((simp[i][1] + nz * halfW) * 10) / 10]);
+      right.push([Math.round((simp[i][0] - nx * halfW) * 10) / 10, Math.round((simp[i][1] - nz * halfW) * 10) / 10]);
+    }
+    return left.concat(right.reverse());
+  }
+  function renderBrushPreview() {
+    if (state.brushLayer) { map.removeLayer(state.brushLayer); state.brushLayer = null; }
+    if (!state.brushPts.length) {
+      if (state.tool === "brush") document.getElementById("sb-extra").textContent = "Click points along the track, then Enter or Finish";
+      return;
+    }
+    const wMeters = parseFloat(document.getElementById("brush-width").value) || 45;
+    const previewPts = state.brushCursor ? state.brushPts.concat([state.brushCursor]) : state.brushPts;
+    const poly = buildBufferedTrackPolygon(previewPts, wMeters * 0.5);
+    const layers = [];
+    if (poly && poly.length >= 4) {
+      layers.push(L.polygon(poly.map(([x, z]) => xzToLL(x, z)), {
+        color: "#a855f7", weight: 2, dashArray: "5,4", fillColor: "#a855f7", fillOpacity: 0.25, interactive: false,
+      }));
+    }
+    layers.push(L.polyline(previewPts.map(([x, z]) => xzToLL(x, z)), {
+      color: "#e9d5ff", weight: 2, opacity: 0.9, interactive: false,
+    }));
+    state.brushPts.forEach(([x, z]) => {
+      layers.push(L.circleMarker(xzToLL(x, z), {
+        radius: 4.5, color: "#fff", weight: 1.5, fillColor: "#a855f7", fillOpacity: 1, interactive: false,
+      }));
+    });
+    state.brushLayer = L.layerGroup(layers).addTo(map);
+    document.getElementById("sb-extra").textContent = `Track Brush: ${state.brushPts.length} pts (${wMeters} m wide) — click next point, Backspace undo, Enter finish`;
+  }
+  function finishBrushStroke() {
+    if (state.brushPts.length < 2) { showToast("Click at least 2 points along the track", true); return; }
+    const wMeters = parseFloat(document.getElementById("brush-width").value) || 45;
+    const poly = buildBufferedTrackPolygon(state.brushPts, wMeters * 0.5);
+    if (!poly || poly.length < 4) { clearBrushDraft(); return; }
+    const cx = Math.round((poly.reduce((s, p) => s + p[0], 0) / poly.length) * 10) / 10;
+    const cz = Math.round((poly.reduce((s, p) => s + p[1], 0) / poly.length) * 10) / 10;
+    const uid = Date.now().toString(36).slice(-4);
+    const tz = { name: `Track Hide ${uid}`, x: cx, z: cz, r: Math.round(wMeters), limit: 0, polygon: poly };
+    state.speeds.town_zones = state.speeds.town_zones || [];
+    state.speeds.town_zones.push(tz);
+    clearBrushDraft();
+    markDirty("speeds", 1);
+    renderMarkers();
+    showToast(`Added track exclusion "${tz.name}" (${poly.length} pts, limit 0)`);
+  }
+  function undoBrushPoint() {
+    if (!state.brushPts.length) return;
+    state.brushPts.pop();
+    renderBrushPreview();
+  }
+  document.getElementById("brush-width").oninput = e => {
+    document.getElementById("brush-width-lbl").textContent = `${e.target.value} m`;
+    if (state.tool === "brush" && state.brushPts.length) renderBrushPreview();
+  };
+  document.getElementById("btn-brush-finish").onclick = finishBrushStroke;
+  document.getElementById("btn-brush-undo").onclick = undoBrushPoint;
+  document.getElementById("btn-brush-cancel").onclick = () => { clearBrushDraft(); setTool("inspect"); };
+
   // Tools & Map Events
   function setTool(tool) {
-    state.tool = tool; clearZoneDraft();
+    state.tool = tool; clearZoneDraft(); clearBrushDraft();
     document.querySelectorAll("#map-toolbar .tool").forEach(b => b.classList.toggle("active", b.dataset.tool === tool));
     document.getElementById("map-wrap").className = "mode-" + tool;
     document.getElementById("add-type-row").style.display = tool === "add" ? "flex" : "none";
     document.getElementById("zone-draft-row").style.display = tool === "zone" ? "flex" : "none";
-    document.getElementById("sb-tool").textContent = "Mode: " + { inspect:"Inspect / Pan", add:"Add Marker", zone:"Draw Speed Zone Polygon" }[tool];
-    document.getElementById("sb-extra").textContent = tool === "zone" ? "Click map corners, then Enter or Finish Zone" : "";
+    document.getElementById("brush-opts-row").style.display = tool === "brush" ? "flex" : "none";
+    map.dragging.enable();
+    document.getElementById("map").style.cursor = tool === "brush" ? "crosshair" : "";
+    document.getElementById("sb-tool").textContent = "Mode: " + { inspect:"Inspect / Pan", add:"Add Marker", zone:"Draw Speed Zone Polygon", brush:"Track Brush (Point-to-Point)" }[tool];
+    document.getElementById("sb-extra").textContent = tool === "zone" ? "Click map corners, then Enter or Finish Zone" : (tool === "brush" ? "Click points along the track, then Enter or Finish" : "");
   }
   document.getElementById("btn-zone-finish").onclick = finishZoneDraft;
   document.getElementById("btn-zone-cancel").onclick = () => { clearZoneDraft(); setTool("inspect"); };
@@ -1536,6 +1654,10 @@
     const [x,z] = llToXZ(e.latlng.lat, e.latlng.lng);
     document.getElementById("sb-coord").innerHTML = `X: ${x.toFixed(1)} &nbsp; Z: ${z.toFixed(1)}`;
     document.getElementById("sb-ll").textContent = `${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+    if (state.tool === "brush" && state.brushPts.length) {
+      state.brushCursor = [x, z];
+      renderBrushPreview();
+    }
   });
   map.on("click", e => {
     if (!state.tf) return;
@@ -1554,6 +1676,10 @@
     } else if (state.tool === "zone") {
       state.zoneDraft.push([x, z]);
       renderZoneDraft();
+    } else if (state.tool === "brush") {
+      state.brushPts.push([x, z]);
+      state.brushCursor = null;
+      renderBrushPreview();
     }
   });
 
@@ -1601,9 +1727,11 @@
     const tag = (e.target.tagName||"").toLowerCase(), typing = ["input","textarea","select"].includes(tag);
     if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="s") { e.preventDefault(); saveAll(); return; }
     if (typing || state.view !== "map") return;
-    if (e.key==="1") setTool("inspect"); else if (e.key==="2") setTool("add"); else if (e.key==="3") setTool("zone");
+    if (e.key==="1") setTool("inspect"); else if (e.key==="2") setTool("add"); else if (e.key==="3") setTool("zone"); else if (e.key==="4") setTool("brush");
     else if (e.key==="Enter" && state.tool==="zone") { e.preventDefault(); finishZoneDraft(); }
-    else if (e.key==="Escape") { clearZoneDraft(); clearSel(); state.selected=null; renderMarkers(); renderInspector(); }
+    else if (e.key==="Enter" && state.tool==="brush") { e.preventDefault(); finishBrushStroke(); }
+    else if ((e.key==="Backspace" || e.key.toLowerCase()==="z") && state.tool==="brush") { e.preventDefault(); undoBrushPoint(); }
+    else if (e.key==="Escape") { clearZoneDraft(); clearBrushDraft(); clearSel(); state.selected=null; renderMarkers(); renderInspector(); }
   });
 
   async function init() {

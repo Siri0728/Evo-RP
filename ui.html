@@ -17,7 +17,7 @@
           <span id="fp-money" class="hud-money">18,000 €</span>
           <span class="hud-sep">·</span>
           <span id="fp-lvl-wrap" class="hud-stat-pair hud-lvl" title="Driver Level">
-            <svg class="hud-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"><path d="M6 4h12v5a6 6 0 0 1-12 0V4z"/><path d="M6 6H3v3a3 3 0 0 0 3 3"/><path d="M18 6h3v3a3 3 0 0 1-3 3"/><path d="M12 15v5"/><path d="M8 20h8"/></svg>
+            <svg class="hud-svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.2L20.2 5.2V11.8C20.2 16.9 16.6 20.4 12 21.8C7.4 20.4 3.8 16.9 3.8 11.8V5.2L12 2.2ZM12 8.2L16.3 12.5L14.5 14.3L12 11.8L9.5 14.3L7.7 12.5L12 8.2Z"/></svg>
             <span id="fp-lvl">1</span>
           </span>
           <span class="hud-sep">·</span>
@@ -51,6 +51,9 @@
     <!-- WORLD MAP MINIMAL GPS TARGET HINT (ONLY ELEMENT SHOWN WHEN IN-GAME MAP IS OPEN) -->
     <div id="hud-map-gps" class="map-gps-chip" style="display:none;"></div>
 
+    <!-- CAR SELECTION TARGET HINT (ONLY SHOWN IN CAR SELECTION DURING CAR DELIVERY / CLIENT CAR JOBS) -->
+    <div id="hud-car-select" class="map-gps-chip car-select-chip" style="display:none;"></div>
+
     <!-- LIVE EATING / SLEEPING / GARAGE REST PROGRESS CARD -->
     <div id="hud-recovery-card" class="mission-card" style="display:none;"></div>
 
@@ -73,49 +76,33 @@
   </div>
 </div>
 
-<!-- CENTER-SCREEN ANTI-RADAR & FEEDBACK CIRCLES (FIXED CENTER-TOP) -->
+<!-- CENTER-SCREEN ANTI-RADAR BAR (SEPARATE LAYER) -->
 <div id="alert-hud">
-  <div class="alert-top-slot">
-    <div id="radar-hud" class="radar-hud">
-      <div id="radar-arrow" class="radar-arrow" title="Camera direction">
-        <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 21 20 12 15 3 20 12 2"/></svg>
+  <div id="radar-hud" class="radar-hud">
+    <div id="radar-arrow" class="radar-arrow" title="Camera direction">
+      <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 21 20 12 15 3 20 12 2"/></svg>
+    </div>
+    <div class="radar-pill">
+      <div class="radar-dots left">
+        <span class="rdot d0"></span><span class="rdot d1"></span><span class="rdot d2"></span><span class="rdot d3"></span><span class="rdot d4"></span>
       </div>
-      <div id="radar-lim" class="radar-lim">50</div>
-      <div class="radar-pill">
-        <div class="radar-dots left">
-          <span class="rdot d0"></span><span class="rdot d1"></span><span class="rdot d2"></span><span class="rdot d3"></span><span class="rdot d4"></span>
-        </div>
-        <div class="radar-cam">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        </div>
-        <div class="radar-dots right">
-          <span class="rdot d4"></span><span class="rdot d3"></span><span class="rdot d2"></span><span class="rdot d1"></span><span class="rdot d0"></span>
-        </div>
+      <div class="radar-cam">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      </div>
+      <div class="radar-dots right">
+        <span class="rdot d4"></span><span class="rdot d3"></span><span class="rdot d2"></span><span class="rdot d1"></span><span class="rdot d0"></span>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- FEEDBACK CIRCLES (SEPARATE DEDICATED LAYER WITH OWN POSITION SLIDERS) -->
+<div id="circles-hud">
+  <div class="alert-circles-row">
     <div id="radar-result" class="radar-result">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
     </div>
     <div id="center-flash" class="center-flash"></div>
-  </div>
-</div>
-
-<!-- INDEPENDENT TRANSPARENT 1G G-FORCE METER WINDOW (MOVABLE VIA SETTINGS SLIDERS WITHOUT MOVING ALERTS) -->
-<div id="gforce-win-hud">
-  <div id="gforce-hud" class="gforce-hud">
-    <svg class="gf-svg" viewBox="0 0 120 120" aria-hidden="true">
-      <circle class="gf-bg" cx="60" cy="60" r="36"/>
-      <line class="gf-axis" x1="60" y1="22" x2="60" y2="98"/>
-      <line class="gf-axis" x1="22" y1="60" x2="98" y2="60"/>
-      <circle class="gf-ring-1g" cx="60" cy="60" r="36"/>
-      <line class="gf-tick" x1="60" y1="21" x2="60" y2="27"/>
-      <line class="gf-tick" x1="60" y1="93" x2="60" y2="99"/>
-      <line class="gf-tick" x1="21" y1="60" x2="27" y2="60"/>
-      <line class="gf-tick" x1="93" y1="60" x2="99" y2="60"/>
-      <circle id="gf-thr-ring" class="gf-thr" cx="60" cy="60" r="22"/>
-      <line id="gf-vec" class="gf-vec" x1="60" y1="60" x2="60" y2="60"/>
-      <circle id="gf-dot" class="gf-dot" cx="60" cy="60" r="4.8"/>
-    </svg>
   </div>
 </div>
 
@@ -183,19 +170,19 @@
           </div>
           <div class="app-label">Garage</div>
         </div>
-        <div class="app-tile" onclick="openApp('finance')">
-          <span id="badge-finance" class="app-badge" style="display:none;">NO INS</span>
-          <div class="app-icon ic-finance">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="2" y="5" width="20" height="14"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>
-          </div>
-          <div class="app-label">Finances</div>
-        </div>
         <div class="app-tile" onclick="openApp('club')">
           <span id="badge-club" class="app-badge" style="display:none;">NEW</span>
           <div class="app-icon ic-club">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
           </div>
           <div class="app-label">Car Club</div>
+        </div>
+        <div class="app-tile" onclick="openApp('finance')">
+          <span id="badge-finance" class="app-badge" style="display:none;">NO INS</span>
+          <div class="app-icon ic-finance">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="2" y="5" width="20" height="14"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>
+          </div>
+          <div class="app-label">Finances</div>
         </div>
         <div class="app-tile" onclick="openApp('survival')">
           <div class="app-icon ic-survival">
@@ -264,7 +251,7 @@
         </div>
         <div id="dispatch-receipt" class="receipt-card" style="display:none;flex-shrink:0;"></div>
         <div id="dispatch-history-wrap" class="disp-special-wrap" style="display:none;">
-          <div class="disp-sec-hdr">MISSION LOG</div>
+          <div class="disp-sec-hdr">Job Log</div>
           <div id="dispatch-history" class="disp-hist-list"></div>
         </div>
       </div>
@@ -336,9 +323,6 @@
       <div class="screen-scroll">
 
       <div id="ta-live-card" class="ms-card" style="display:none;"></div>
-      <div id="ta-last-card" class="ms-card" style="display:none;">
-        <div id="ta-last-body"></div>
-      </div>
 
       <div class="ms-seg-bar pinned-bar">
         <button id="btn-ttab-obj" class="ms-seg-btn active" onclick="setTaTab('obj')">Eifel Stages</button>
@@ -356,8 +340,11 @@
       </div>
 
       <div class="ms-btg-strip">
-        <span class="ms-btg-tag">NORDSCHLEIFE BTG · AUTO-TIMED AT TF GATE</span>
-        <span id="lbl-btg" class="num" style="font-size:11.5px;color:var(--cyan);">TF Tickets: 0 Laps | Best BTG: --:--.--</span>
+        <span class="ms-btg-tag">NORDSCHLEIFE BTG · AUTO-TIMED: BRIDGE → GANTRY</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+          <span id="lbl-btg" class="num" style="font-size:11.5px;color:var(--cyan);">TF Tickets: 0 Laps | Best BTG: --:--.--</span>
+          <button id="btn-abort-btg" class="danger xs" style="display:none;flex-shrink:0;" onclick="pywebview.api.abort_btg_lap().then(refreshState)">Abort Lap</button>
+        </div>
       </div>
       </div>
     </div>
@@ -403,8 +390,8 @@
       <div id="variant-bar" class="variant-bar" style="display:none;"></div>
       <div id="trim-cards" class="trim-cards" style="display:none;"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;flex-shrink:0;">
-        <button class="green" style="padding:7px;" onclick="buyCar(false)">BUY CASH</button>
-        <button class="cyan" style="padding:7px;" onclick="buyCar(true)">FINANCE (25% DOWN)</button>
+        <button id="btn-buy-cash" class="green" style="padding:7px;" onclick="buyCar(false)">BUY CASH</button>
+        <button id="btn-buy-fin" class="cyan" style="padding:7px;" onclick="buyCar(true)">FINANCE (25% DOWN)</button>
       </div>
       <div style="font-size:10px;color:var(--dim);text-align:center;flex-shrink:0;cursor:help;" title="Pick any unowned car directly in AC EVO's garage — auto-rental starts & bills per minute automatically, and ends when you switch back to an owned car.">
         <span style="color:var(--gold);font-weight:600;">Auto-Rental:</span> Pick any unowned car in AC EVO's garage to rent per minute.
@@ -463,7 +450,7 @@
             <tbody id="tbody-garages"></tbody>
           </table>
         </div>
-        <button class="red" style="padding:8px;" onclick="buyGarage()">BUY SELECTED OFFICIAL GARAGE</button>
+        <button id="btn-buy-garage" class="red" style="padding:8px;" onclick="buyGarage()">BUY SELECTED OFFICIAL GARAGE</button>
       </div>
 
       <div id="gpane-collection" class="gpane">
@@ -771,6 +758,21 @@
 
         <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
+            <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">FEEDBACK CIRCLES POSITION</span>
+            <button class="cyan xs" onclick="pywebview.api.reset_circles_pos().then(refreshState)">Reset</button>
+          </div>
+          <div class="slider-row">
+            <span class="slider-lbl">Horiz</span>
+            <input id="rng-circles-x" type="range" min="-800" max="800" step="10" value="0" oninput="onCirclesSlider()">
+          </div>
+          <div class="slider-row">
+            <span class="slider-lbl">Vert</span>
+            <input id="rng-circles-y" type="range" min="-200" max="750" step="10" value="0" oninput="onCirclesSlider()">
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:6px;padding:9px 10px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:5px;">
             <span style="font-size:12px;font-weight:600;color:#fff;letter-spacing:0.5px;">HUD SAFEZONE MARGINS</span>
             <button class="cyan xs" onclick="pywebview.api.reset_hud_safezone().then(refreshState)">Reset</button>
           </div>
@@ -853,7 +855,7 @@
             </div>
             <button class="xs" onclick="pywebview.api.make_shortcut().then(refreshState)">Create</button>
           </div>
-          <div class="set-action-row">
+          <div id="set-admin-panel-row" class="set-action-row" style="display:none;">
             <div class="set-action-info">
               <strong>Admin Control Panel</strong>
               <span>Edit map speed limits, sponsors, cars &amp; rules live in your browser (no console window).</span>
@@ -916,7 +918,7 @@
   <div id="dream-overlay" class="dream-overlay show">
     <div id="dream-welcome" class="dream-hero">
       <img id="dream-app-icon" class="dream-app-icon" src="evo-rp icon.png" alt="EVO-RP" onerror="this.style.display='none'">
-      <div class="dream-tag">ASSETTO CORSA EVO · EIFEL</div>
+      <div class="dream-tag">ASSETTO CORSA EVO</div>
       <div class="dream-title">DREAMING</div>
       <div class="dream-sub">All career HUD, economy, rentals, and penalties are paused while dreaming. Wake up to pick your save slot.</div>
       <button class="dream-wake-btn" onclick="showDreamSlots(true)">WAKE UP</button>
@@ -969,6 +971,18 @@
       <div class="close-confirm-btns">
         <button class="xs" style="flex:1;padding:8px;" onclick="openCloseConfirm(false)">Cancel</button>
         <button class="red xs" style="flex:1;padding:8px;" onclick="pywebview.api.close_app()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PURCHASE CONFIRMATION MODAL (CARS, GARAGES, INSURANCE) -->
+  <div id="buy-confirm-modal" class="close-confirm-modal" style="display:none;" onclick="closeBuyConfirm()">
+    <div class="close-confirm-box" onclick="event.stopPropagation()">
+      <div class="close-confirm-title" id="buy-confirm-title">CONFIRM PURCHASE</div>
+      <div class="close-confirm-desc" id="buy-confirm-desc"></div>
+      <div class="close-confirm-btns">
+        <button class="xs" style="flex:1;padding:8px;" onclick="closeBuyConfirm()">Cancel</button>
+        <button class="green xs" style="flex:1;padding:8px;" id="buy-confirm-ok" onclick="execBuyConfirm()">Confirm</button>
       </div>
     </div>
   </div>

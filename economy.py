@@ -101,7 +101,7 @@ def _point_in_polygon(x: float, z: float, poly: list) -> bool:
 
 
 from eifel_world import (
-    ACEvoPaintshopWatcher, BTG_GANTRY_XZ, BTG_GATE_XZ, EifelRoadRouter,
+    ACEvoPaintshopWatcher, BTG_BRIDGE_XZ, BTG_GANTRY_XZ, BTG_GATE_XZ, EifelRoadRouter,
     ROAD_GRAPH_FILE, ROAD_ROUTER, btg_at_gantry, btg_crossed_bridge, is_eifel_freeroam_track
 )
 
@@ -160,6 +160,9 @@ DEFAULT_CONFIG = {
     "sign_bottom": 175,
     "gforce_offset_x": 0,
     "gforce_offset_y": 0,
+    "circles_offset_x": 0,
+    "circles_offset_y": 0,
+    "hud_pos_reset_ver": 1,
     "show_hud_stats": False,
     "show_tutorials": True,
     "show_taskbar_icon": False,
@@ -268,13 +271,15 @@ def format_mech_preset(raw: str) -> str:
 
 
 def clean_paint_name(raw: str) -> str:
-    """Turns raw AC EVO paint strings (e.g. 'Vw Paint Green Lhasa' or 'bmw_paint_alpine_white') into clean names."""
+    """Turns raw AC EVO paint strings (e.g. 'Vw Paint Green Lhasa', 'mazda_ext_paint_soul_red_01') into clean names."""
     s = (raw or "").strip()
     if not s:
         return "Factory Solid"
     s = re.sub(r"[_\-]+", " ", s)
+    s = re.sub(r"\b(?:ext|exterior|mat|car|body)\b", "", s, flags=re.IGNORECASE)
     s = _BRAND_PREFIX_RE.sub("", s).strip()
     s = re.sub(r"^paint\s+", "", s, flags=re.IGNORECASE).strip()
+    s = re.sub(r"\s+\d{1,3}$", "", s).strip()
     s = re.sub(r"\s+", " ", s)
     return s.title() if s == s.lower() else (s or "Factory Solid")
 
@@ -300,6 +305,52 @@ def xp_required_for_level(target_lvl: int) -> int:
     return total
 
 
+NON_PAINT_MESH_CATS = ("custom_part", "aero", "rims", "exhaust", "suspension", "brakes", "engine")
+
+
+def compute_paintshop_diff_items(items_keyed: list, installed_costs: dict | None, removed_custom_count: int = 0) -> tuple[list[tuple[str, float]], float, dict]:
+    """Price-difference billing for all customization categories EXCEPT exterior_paint (always full cost).
+    Returns (line_items, net_total, updated_installed_costs). Positive net_total = charge; negative = refund.
+    """
+    updated = {str(k): round(float(v), 2) for k, v in (installed_costs or {}).items() if float(v or 0.0) > 0.0}
+    line_items: list[tuple[str, float]] = []
+    net_total = 0.0
+    for cat_key, val in (items_keyed or []):
+        lbl, raw_cost = val
+        new_cost = round(float(raw_cost or 0.0), 2)
+        if cat_key == "exterior_paint":
+            # Re-painting is ALWAYS full cost — never diffed or stored as reusable credit.
+            line_items.append((str(lbl), new_cost))
+            net_total += new_cost
+            continue
+        old_cost = round(float(updated.get(cat_key, 0.0)), 2)
+        diff = round(new_cost - old_cost, 2)
+        if diff > 0:
+            tag = f"{lbl} (diff)" if old_cost > 0 else str(lbl)
+            line_items.append((tag, diff))
+        elif diff < 0:
+            line_items.append((f"{lbl} (refund)", diff))
+        else:
+            line_items.append((f"{lbl} (no diff)", 0.0))
+        net_total += diff
+        if new_cost > 0:
+            updated[cat_key] = new_cost
+        else:
+            updated.pop(cat_key, None)
+    # Refund previously-paid mesh parts if removed below baseline count
+    rem_n = max(0, int(removed_custom_count or 0))
+    if rem_n > 0:
+        for _ in range(rem_n):
+            cand_key = next((k for k in NON_PAINT_MESH_CATS if updated.get(k, 0.0) > 0.0), None)
+            if not cand_key:
+                break
+            old_v = round(float(updated.pop(cand_key)), 2)
+            nice = cand_key.replace("_", " ").title()
+            line_items.append((f"{nice} Removed (refund)", -old_v))
+            net_total -= old_v
+    return line_items, round(net_total, 2), updated
+
+
 def match_catalog_car_from_shm(shm_model: str):
     if not shm_model or shm_model == "Not Connected":
         return None
@@ -312,12 +363,36 @@ def match_catalog_car_from_shm(shm_model: str):
     for ks_k, cid in KS_ID_TO_CAR_ID.items():
         if re.sub(r"[^a-z0-9]", "", ks_k) == norm:
             return CAR_BY_ID.get(cid)
+    # Exact/substring pass
     for c in CAR_CATALOG:
         cid_norm = re.sub(r"[^a-z0-9]", "", c["id"].lower())
         cname_norm = re.sub(r"[^a-z0-9]", "", c["name"].lower())
         if norm in cid_norm or cid_norm in norm or norm in cname_norm or cname_norm in norm:
             return c
-    return None
+    # Token-overlap fallback (handles 'Alfa Romeo 75 Turbo Evoluzione', 'ks_alfa_romeo_75_evoluzione', missing '1.8', evo/evoluzione, etc.)
+    def _toks(s: str) -> set[str]:
+        s = re.sub(r"^ks[_\s]+", "", s.lower())
+        s = s.replace("evoluzione", "evo").replace("competizione", "comp")
+        return {t for t in re.split(r"[^a-z0-9]+", s) if t and t not in ("the", "standard", "pack", "edition")}
+    q_toks = _toks(low)
+    best_c, best_score = None, 0.0
+    for c in CAR_CATALOG:
+        c_toks = _toks(c["name"]) | _toks(c["id"])
+        if not q_toks or not c_toks:
+            continue
+        inter = len(q_toks & c_toks)
+        if inter < 2:
+            continue
+        score = inter / max(1, len(q_toks))
+        # Enforce model number agreement (e.g. '75', '155', '911', 'm3', '296') so 'Alfa Romeo 155' never matches 'Alfa Romeo Junior'
+        q_nums = {t for t in q_toks if any(ch.isdigit() for ch in t) and not re.match(r"^\d+\.\d+$", t)}
+        c_nums = {t for t in c_toks if any(ch.isdigit() for ch in t)}
+        if q_nums and not (q_nums & c_nums):
+            continue
+        if score > best_score:
+            best_score = score
+            best_c = c
+    return best_c if best_score >= 0.6 else None
 
 
 class CareerEconomy:
@@ -336,6 +411,16 @@ class CareerEconomy:
         # Clear any previously auto-scanned bogus graphics_clock offset so clock never reads session elapsed timer
         if self.config["offsets"].get("graphics_clock") != 1628:
             self.config["offsets"]["graphics_clock"] = 1628
+        # One-time reset of all HUD/overlay positions to clean defaults (v1: separate G-meter & Feedback Circles layers)
+        if int(self.config.get("hud_pos_reset_ver", 0)) < int(DEFAULT_CONFIG["hud_pos_reset_ver"]):
+            for pos_k in (
+                "window_x", "window_y", "window_w", "window_h",
+                "pills_x", "pills_y", "pills_right_gap", "pills_align",
+                "hud_safe_x", "hud_safe_y", "sign_right", "sign_bottom",
+                "gforce_offset_x", "gforce_offset_y", "circles_offset_x", "circles_offset_y",
+            ):
+                self.config[pos_k] = DEFAULT_CONFIG[pos_k]
+            self.config["hud_pos_reset_ver"] = DEFAULT_CONFIG["hud_pos_reset_ver"]
         save_json(CONFIG_FILE, self.config)
 
         loc_data = load_json(LOCATIONS_FILE, None)
@@ -357,6 +442,8 @@ class CareerEconomy:
         self.town_zones = spd_data.get("town_zones", [])
         self.town_gates = spd_data.get("town_gates", [])
         self.speed_signs = spd_data.get("signs", [])
+        self.btg_bridge = spd_data.get("btg_bridge") or {"x": BTG_BRIDGE_XZ[0], "z": BTG_BRIDGE_XZ[1], "r": 32.0}
+        self.btg_gantry = spd_data.get("btg_gantry") or {"x": BTG_GANTRY_XZ[0], "z": BTG_GANTRY_XZ[1], "r": 35.0}
         raw_cams = spd_data.get("cameras")
         self.camera_spots = list(raw_cams) if isinstance(raw_cams, list) and len(raw_cams) > 0 else list(SPEED_CAMERA_SPOTS)
         self.current_speed_limit = self.default_country_limit  # 0 = Unlimited (Nordschleife TF / Race)
@@ -388,6 +475,7 @@ class CareerEconomy:
         self.last_damage = None
         self.last_damage_vec = [0.0, 0.0, 0.0, 0.0, 0.0]
         self._uninsured_notified_uid = ""
+        self._ins_low_warn_uid = ""
         self.last_fuel = None
         self._parked_entry_fuel = None
         self.last_shm_car = ""
@@ -449,6 +537,12 @@ class CareerEconomy:
         self.radar_result = None      # {"caught": bool, "limit": int, "ts": float}
         self.pending_payment_ack = None  # {"ts", "title", "items": [{"label", "amount"}], "total", "balance"}
         self.pending_job_receipt = None  # Shown on job completion; next shift offer waits until dismissed!
+        self.pending_event_receipt = None  # Unified cash receipt shown after Time Attack / Sprint / Race returns to Free Roam
+        self._last_event_end_ts = 0.0
+        self._deferred_event_repair = None  # Tracks auto-repair billed inside an event so garage logic never double-charges!
+        self._event_start_fuel = None       # Fuel snapshot when an event starts so auto-refuel lands on Event Receipt!
+        self._deferred_event_fuel = None    # Tracks refuel cost billed during/right after an event (zero double-charging!)
+        self._free_roam_settled_ts = 0.0    # Delays Event Receipt briefly until Free Roam settles fuel & repair data
         self.pending_tutorial = None
         self.pending_repair_choice = None  # {"ts", "uid", "car_name", "cash_cost", "deductible", "sp_saved", "sp_name"}
         self._oil_warn_uid = ""
@@ -535,6 +629,8 @@ class CareerEconomy:
             self.town_zones = spd_data.get("town_zones", [])
             self.town_gates = spd_data.get("town_gates", [])
             self.speed_signs = spd_data.get("signs", [])
+            self.btg_bridge = spd_data.get("btg_bridge") or {"x": BTG_BRIDGE_XZ[0], "z": BTG_BRIDGE_XZ[1], "r": 32.0}
+            self.btg_gantry = spd_data.get("btg_gantry") or {"x": BTG_GANTRY_XZ[0], "z": BTG_GANTRY_XZ[1], "r": 35.0}
             raw_cams = spd_data.get("cameras")
             self.camera_spots = list(raw_cams) if isinstance(raw_cams, list) and len(raw_cams) > 0 else list(SPEED_CAMERA_SPOTS)
             # Re-pick active speed cameras if pool or active count changed
@@ -596,11 +692,23 @@ class CareerEconomy:
     def is_in_garage_ui(self, tel: TelemetryState = None) -> bool:
         """True while inside AC EVO's Garage / Paintshop / Showroom UI (hides Speed Limit & Blitzer Radar)."""
         pw = getattr(self, "paintshop_watcher", None)
-        if tel and tel.connected and tel.speed_kmh >= 3.0:
-            if pw is not None:
+        if tel and tel.connected:
+            prev_gs_g = getattr(self, "_prev_g_status_gar", None)
+            cur_gs_g = int(getattr(tel, "graphics_status", 0))
+            self._prev_g_status_gar = cur_gs_g
+            # Returning from non-live status (garage/menu/pause) back to live (2) clears stale garage UI flags even while parked!
+            if prev_gs_g is not None and prev_gs_g != 2 and cur_gs_g == 2 and pw is not None:
                 pw.in_garage_ui = False
                 pw.in_paintshop = False
-            return False
+                pw.leaderboard_open = False
+                pw.in_car_select = False
+            if tel.speed_kmh >= 3.0:
+                if pw is not None:
+                    pw.in_garage_ui = False
+                    pw.in_paintshop = False
+                    pw.leaderboard_open = False
+                    pw.in_car_select = False
+                return False
         if pw is not None and (getattr(pw, "in_garage_ui", False) or getattr(pw, "in_paintshop", False)):
             return True
         if tel and tel.connected and getattr(tel, "graphics_status", 2) != 2:
@@ -623,13 +731,20 @@ class CareerEconomy:
         now = time.time()
         self.balance_delta = {"amount": delta, "reason": (reason or "Transaction")[:24], "ts": now}
         tx_hist = self.save.setdefault("tx_history", [])
-        tx_hist.insert(0, {
+        tx_entry = {
             "ts": now,
             "time_str": time.strftime("%H:%M", time.localtime(now)),
             "amount": delta,
             "reason": str(reason or "Transaction")[:42],
             "category": str(category or "other"),
-        })
+        }
+        if items:
+            tx_entry["items"] = [
+                {"label": str(it[0]) if isinstance(it, (list, tuple)) else str(it.get("label", "")),
+                 "amount": round(float(it[1] if isinstance(it, (list, tuple)) else it.get("amount", 0)), 2)}
+                for it in items if (isinstance(it, (list, tuple)) and len(it) >= 2) or isinstance(it, dict)
+            ][:10]
+        tx_hist.insert(0, tx_entry)
         if len(tx_hist) > 40:
             del tx_hist[40:]
         if delta < 0:
@@ -1044,6 +1159,7 @@ class CareerEconomy:
         verb = "UPGRADED TO" if is_upgrade else ("EXTENDED" if (cur["active"] and cur["tier"] == tier_norm) else "INSURANCE")
         self.notify(f"{verb} {lbl.upper()}: {car_name} ({new_rem:,.0f} km left · -{cost:,.0f} EUR · {sf_lbl})!", "ok", True)
         self._uninsured_notified_uid = ""
+        self._ins_low_warn_uid = ""
         self.persist(immediate=True)
         return True, f"{lbl} active on {car_name} ({new_rem:,.0f} km)."
 
@@ -1204,6 +1320,7 @@ class CareerEconomy:
         self.last_damage = None
         self.last_damage_vec = [0.0, 0.0, 0.0, 0.0, 0.0]
         self._uninsured_notified_uid = ""
+        self._ins_low_warn_uid = ""
         self.last_fuel = None
         self._parked_entry_fuel = None
         self.last_shm_car = ""
@@ -1216,6 +1333,10 @@ class CareerEconomy:
         self.radar_result = None
         self.pending_payment_ack = None
         self.pending_job_receipt = None
+        self.pending_event_receipt = None
+        self._deferred_event_repair = None
+        self._deferred_event_fuel = None
+        self._event_start_fuel = None
         self.pending_repair_choice = None
         self.pending_tutorial = None
         self.active_recovery = None
@@ -1496,6 +1617,7 @@ class CareerEconomy:
             oc.setdefault("workshop_spend", 0.0)
             oc.setdefault("workshop_history", [])
             oc.setdefault("mods", [])
+            oc.setdefault("installed_part_costs", {})
             oc.setdefault("owned_tires", ["eco", oc.get("equipped_tire", "eco")])
             oc.setdefault("purchase_price", CAR_BY_ID.get(oc["car_id"], {"price": 20000})["price"])
             oc.setdefault("odometer_km", 0.0)
@@ -1971,11 +2093,26 @@ class CareerEconomy:
         self.record_tx(-30.0, "TF Gate ticket", "other")
         return "-30 EUR TF Gate ticket"
 
+    def abort_btg_lap(self, reason: str = "Aborted by driver") -> tuple[bool, str]:
+        """Aborts the active Nordschleife BTG lap cleanly without recording a time."""
+        if not self.save.get("tf_active_run"):
+            return False, "No active BTG lap."
+        self.save["tf_active_run"] = None
+        self._btg_tf_park_since = 0.0
+        self._btg_last_pos = None
+        self._tf_last_auto_lap_ts = time.time() - 95.0  # allow quick retry after ~25s once back at Bridge
+        msg = f"BTG LAP ABORTED ({reason})."
+        self.notify(msg, "amber", True)
+        self.persist(immediate=True)
+        return True, msg
+
     def charge_tf_lap_and_start(self, car_id: str) -> str:
         """Starts a Nordschleife BTG lap, using Season Pass, prepaid ticket, or auto-billing 30 EUR."""
         fee_note = self.bill_tf_gate_ticket()
         msg = f"NORDSCHLEIFE TF LAP STARTED ({fee_note})."
-        self.save["tf_active_run"] = {"start_ts": time.time(), "car_id": car_id or "unknown"}
+        self.save["tf_active_run"] = {"start_ts": time.time(), "car_id": car_id or "unknown", "lap_driven_km": 0.0}
+        self._btg_tf_park_since = 0.0
+        self._btg_last_pos = None
         self.notify(msg, "info", True)
         self.persist(immediate=True)
         return msg
@@ -2294,16 +2431,31 @@ class CareerEconomy:
             if 0.5 <= delta_fuel <= 120.0:
                 rate = float(self.bal("fuel_price_per_liter"))
                 cost = round(delta_fuel * rate, 2)
+                now_f = time.time()
+                near_event_fuel = bool(
+                    self.active_event is not None
+                    or (now_f - float(getattr(self, "_last_event_end_ts", 0.0)) <= 30.0)
+                    or self.pending_event_receipt is not None
+                )
                 self.save["balance"] = round(self.save["balance"] - cost, 2)
                 self.record_tx(
                     -cost, "Fuel", "fuel",
                     items=[(f"Refuel {delta_fuel:.1f} L @ {rate:.2f} €/L", cost)],
+                    show_receipt=not near_event_fuel,
                     title="FUEL RECEIPT",
                 )
-                self.notify(
-                    f"REFUEL BILLED: +{delta_fuel:.1f} L added -> -{cost:.2f} EUR.",
-                    "info", True
-                )
+                if near_event_fuel:
+                    per_f = self.pending_event_receipt
+                    if per_f is not None:
+                        per_f.setdefault("lines", []).append({"label": f"Fuel ({delta_fuel:.1f} L)", "amount": f"-{cost:,.0f} €", "pos": False})
+                        per_f["net_total"] = round(float(per_f.get("net_total", 0.0)) - cost, 2)
+                    else:
+                        self._deferred_event_fuel = round(float(self._deferred_event_fuel or 0.0) + cost, 2)
+                else:
+                    self.notify(
+                        f"REFUEL BILLED: +{delta_fuel:.1f} L added -> -{cost:.2f} EUR.",
+                        "info", True
+                    )
                 self.persist(immediate=True)
         if tel.fuel > 0.0:
             self.last_fuel = tel.fuel
@@ -2437,6 +2589,7 @@ class CareerEconomy:
         if clean_btg:
             self.save["stats"]["clean_ring_laps"] = int(self.save["stats"].get("clean_ring_laps", 0)) + 1
         self.save["tf_active_run"] = None
+        self._btg_last_pos = None
         if is_pb:
             self.notify(f"NEW BTG RECORD ({source.upper()}): {lap_str}!" + (" (Clean DPN Lap +1)" if clean_btg else ""), "ok", True)
         else:
@@ -2457,9 +2610,20 @@ class CareerEconomy:
             batch = list(ev_queue)
             ev_queue.clear()
             for ev_type, payload in batch:
+                if ev_type == "activity_debug":
+                    self.add_log(f"TA DEBUG: {payload.get('reason', '')}")
+                    continue
                 if ev_type == "activity_start":
                     kind = payload.get("kind", "time_attack")
                     ev_id = str(payload.get("event_id") or "")
+                    # Ignore duplicate activity_start for an already-running event so start_ts never resets mid-stage!
+                    if (
+                        self.active_event
+                        and self.active_event.get("kind") == kind
+                        and self.active_event.get("lights_out")
+                        and (not ev_id or self.active_event.get("event_id") == ev_id)
+                    ):
+                        continue
                     near_lbl = self.nearest_poi[0] if self.nearest_poi else "Eifel Stage"
                     sx, sz = payload.get("start_xz") or (tel.coords[0], tel.coords[2])
                     matched_tt = self.match_eifel_ta_stage(sx, sz) if kind == "time_attack" else None
@@ -2497,13 +2661,20 @@ class CareerEconomy:
                     wr_note = ""
                     if kind == "time_attack" and self.active_event["lb_refs"]:
                         wr_s = min(r["sec"] for r in self.active_event["lb_refs"].values())
-                        wr_note = f" (Gold {format_mmss(wr_s * 1.075)} · WR {format_mmss(wr_s)})"
+                        wr_note = f" (Gold {format_mmss(wr_s * 1.11)} · WR {format_mmss(wr_s)})"
                     lbl_k = "TIME ATTACK" if kind == "time_attack" else "SPRINT RACE"
                     self.notify(f"{lbl_k} DETECTED: {stage_name}{wr_note}", "info", False)
                     if kind == "time_attack":
                         self.maybe_show_tutorial("time_attack_first")
                 elif ev_type == "activity_restart":
                     if self.active_event and self.active_event.get("kind") in ("time_attack", "sprint"):
+                        if (
+                            not payload.get("explicit_restart")
+                            and self.active_event.get("lights_out")
+                            and float(self.active_event.get("ta_driven_km", 0.0)) >= 0.05
+                            and tel.speed_kmh >= 20.0
+                        ):
+                            continue
                         self.active_event["lights_out"] = False
                         self.active_event["start_ts"] = None
                         self.active_event["entered_ts"] = now
@@ -2549,11 +2720,13 @@ class CareerEconomy:
                             )
                 elif ev_type == "activity_go":
                     if self.active_event and self.active_event.get("kind") in ("time_attack", "sprint"):
-                        if (not self.active_event.get("lights_out")) or payload.get("restart"):
+                        if not self.active_event.get("lights_out"):
                             self.active_event["lights_out"] = True
                             self.active_event["start_ts"] = float(payload.get("ts", now))
                             self.active_event["ta_driven_km"] = 0.0
                             self.active_event["race_damage"] = 0.0
+                            if tel.connected and tel.fuel > 0.0 and self._event_start_fuel is None:
+                                self._event_start_fuel = float(tel.fuel)
                             if tel.connected and math.hypot(tel.coords[0], tel.coords[2]) > 10.0:
                                 self.active_event["start_pos"] = (float(tel.coords[0]), float(tel.coords[2]))
                                 self.active_event["_prev_pos"] = (float(tel.coords[0]), float(tel.coords[2]))
@@ -2598,6 +2771,7 @@ class CareerEconomy:
                     if not ev_run.get("name"):
                         ev_run["name"] = f"Time Attack #{ev_run['event_id']}"
                     dispatch_mgr.score_time_attack_run(ev_run)
+                    self._last_event_end_ts = now
                     self.active_event = None
                 elif ev_type == "sprint_finish":
                     ev_run = dict(self.active_event or payload)
@@ -2616,6 +2790,7 @@ class CareerEconomy:
                         "car_name": ev_run.get("car_name") or car_name,
                         "race_damage": float(ev_run.get("race_damage", 0.0)),
                     }
+                    self._last_event_end_ts = now
                     self.active_event = None
                     self.notify("SPRINT RACE COMPLETE — Claim your Top Half / Podium / Win prize!", "ok", False)
                 elif ev_type == "btg_lap_complete":
@@ -2624,6 +2799,7 @@ class CareerEconomy:
                         self.record_official_btg_lap(lap_s, car_id, tel, source="official")
                 elif ev_type == "activity_exit":
                     if self.active_event and self.active_event.get("kind") in ("time_attack", "sprint"):
+                        self._last_event_end_ts = now
                         self.active_event = None
 
         # Keep live leaderboard refs, microsectors, lights-out fallback & stage match synced onto active Time Attack / Sprint
@@ -2631,7 +2807,9 @@ class CareerEconomy:
             live_act = getattr(self.paintshop_watcher, "active_activity", None)
             if live_act:
                 if live_act.get("lb_refs"):
-                    self.active_event["lb_refs"] = dict(live_act["lb_refs"])
+                    merged_refs = dict(self.active_event.get("lb_refs") or {})
+                    merged_refs.update(live_act["lb_refs"])
+                    self.active_event["lb_refs"] = merged_refs
                 if live_act.get("lb_entries", 0) > self.active_event.get("lb_entries", 0):
                     self.active_event["lb_entries"] = int(live_act["lb_entries"])
                 if live_act.get("microsectors", 0) > self.active_event.get("microsectors", 0):
@@ -2661,11 +2839,11 @@ class CareerEconomy:
                     self.active_event.get("lights_out")
                     and prev_xz is not None
                     and start_xz is not None
-                    and float(self.active_event.get("ta_driven_km", 0.0)) >= 0.12
+                    and float(self.active_event.get("ta_driven_km", 0.0)) >= 0.25
                 ):
                     jump_d = math.hypot(cur_xz[0] - prev_xz[0], cur_xz[1] - prev_xz[1])
                     d_to_start = math.hypot(cur_xz[0] - start_xz[0], cur_xz[1] - start_xz[1])
-                    if jump_d > 75.0 and d_to_start <= 70.0 and tel.speed_kmh < 15.0:
+                    if jump_d > 200.0 and d_to_start <= 45.0 and tel.speed_kmh < 5.0:
                         self.active_event["lights_out"] = False
                         self.active_event["start_ts"] = None
                         self.active_event["entered_ts"] = now
@@ -2798,15 +2976,28 @@ class CareerEconomy:
         log_car = match_catalog_car_from_shm(self.paintshop_watcher.last_car_seen) if self.paintshop_watcher.last_car_seen else None
         if log_car is not None:
             owned_live = next((c for c in self.save["owned_cars"] if c["car_id"] == log_car["id"]), None)
-        # Keep owned car's live AC EVO preset & paint synced for display in Fleet
-        if owned_live and not self.save.get("active_rental"):
+        # Keep owned car's live AC EVO preset, paint & custom parts count synced ONLY when:
+        # - exact car matches log_car (prevents cross-car / cross-brand bleed like MX-5 ND -> MX-5 NA!)
+        # - NOT currently previewing unsaved changes in Paintshop or browsing the car list
+        pw_ref = self.paintshop_watcher
+        exact_car_ok = bool(log_car is not None and owned_live is not None and log_car["id"] == owned_live["car_id"])
+        if (
+            owned_live and exact_car_ok
+            and not self.save.get("active_rental")
+            and not getattr(pw_ref, "in_paintshop", False)
+            and not getattr(pw_ref, "in_car_select", False)
+            and not getattr(pw_ref, "pending", None)
+        ):
             changed_meta = False
-            if self.paintshop_watcher.last_preset_seen and owned_live.get("mech_preset") != self.paintshop_watcher.last_preset_seen:
-                owned_live["mech_preset"] = self.paintshop_watcher.last_preset_seen
+            if pw_ref.last_preset_seen and owned_live.get("mech_preset") != pw_ref.last_preset_seen:
+                owned_live["mech_preset"] = pw_ref.last_preset_seen
                 changed_meta = True
-            if self.paintshop_watcher.last_paint_seen and not owned_live.get("raw_paint_id"):
-                owned_live["raw_paint_id"] = self.paintshop_watcher.last_paint_seen
-                owned_live["paint_color"] = clean_paint_name(self.paintshop_watcher.last_paint_seen)
+            if pw_ref.last_paint_seen and owned_live.get("raw_paint_id") != pw_ref.last_paint_seen:
+                owned_live["raw_paint_id"] = pw_ref.last_paint_seen
+                owned_live["paint_color"] = clean_paint_name(pw_ref.last_paint_seen)
+                changed_meta = True
+            if pw_ref.last_custom_parts is not None and int(owned_live.get("custom_parts_count", 0)) != int(pw_ref.last_custom_parts):
+                owned_live["custom_parts_count"] = int(pw_ref.last_custom_parts)
                 changed_meta = True
             if changed_meta:
                 self.persist()
@@ -2832,28 +3023,55 @@ class CareerEconomy:
                     target_oc["paint_color"] = clean_paint_name(inv["paint_id"])
                 if inv.get("preset_id"):
                     target_oc["mech_preset"] = inv["preset_id"]
-                if inv.get("custom_parts"):
-                    target_oc["custom_parts_count"] = inv["custom_parts"]
+                if "custom_parts" in inv and inv["custom_parts"] is not None:
+                    target_oc["custom_parts_count"] = int(inv["custom_parts"])
+                items_keyed = inv.get("items_keyed") or []
+                if items_keyed:
+                    _, _, new_inst = compute_paintshop_diff_items(items_keyed, target_oc.get("installed_part_costs"), 0)
+                    target_oc["installed_part_costs"] = new_inst
+                if inv.get("items"):
+                    cur_mods = list(target_oc.get("mods") or [])
+                    for lbl, _ in inv["items"]:
+                        if lbl not in cur_mods:
+                            cur_mods.append(str(lbl))
+                    target_oc["mods"] = cur_mods[-16:]
                 c_nm = CAR_BY_ID.get(target_oc["car_id"], {}).get("name", target_oc["car_id"])
                 self.notify(f"NEW CAR CONFIGURED: {c_nm} factory setup saved (0 €).", "ok", False)
                 self.persist(immediate=True)
                 continue
-            total = inv["total"]
-            self.save["balance"] = round(self.save["balance"] - total, 2)
-            self.record_tx(-total, "Paintshop", "other", items=inv["items"], title="PAINTSHOP RECEIPT")
-            parts_txt = " + ".join(f"{lbl} ({cost:,}€)" for lbl, cost in inv["items"])
-            target_oc["workshop_spend"] = round(target_oc.get("workshop_spend", 0.0) + total, 2)
+            items_keyed = inv.get("items_keyed") or []
+            rem_cnt = int(inv.get("removed_custom_count", 0) or 0)
+            diff_items, total, new_inst = compute_paintshop_diff_items(items_keyed, target_oc.get("installed_part_costs"), rem_cnt)
+            target_oc["installed_part_costs"] = new_inst
             if inv.get("paint_id"):
                 target_oc["raw_paint_id"] = inv["paint_id"]
                 target_oc["paint_color"] = clean_paint_name(inv["paint_id"])
             if inv.get("preset_id"):
                 target_oc["mech_preset"] = inv["preset_id"]
-            if inv.get("custom_parts"):
-                target_oc["custom_parts_count"] = inv["custom_parts"]
+            if "custom_parts" in inv and inv["custom_parts"] is not None:
+                target_oc["custom_parts_count"] = int(inv["custom_parts"])
+            if inv.get("items"):
+                cur_mods = list(target_oc.get("mods") or [])
+                for lbl, _ in inv["items"]:
+                    if lbl not in cur_mods:
+                        cur_mods.append(str(lbl))
+                target_oc["mods"] = cur_mods[-16:]
+            if abs(total) < 0.01:
+                self.notify("PAINTSHOP: Saved (0 € price difference).", "info", False)
+                self.persist(immediate=True)
+                continue
+            self.save["balance"] = round(self.save["balance"] - total, 2)
+            target_oc["workshop_spend"] = round(max(0.0, target_oc.get("workshop_spend", 0.0) + total), 2)
+            parts_txt = " + ".join(f"{lbl} ({cost:+,.0f}€)" for lbl, cost in diff_items)
             hist = target_oc.setdefault("workshop_history", [])
             hist.append(f"{time.strftime('%H:%M')} {parts_txt}")
             target_oc["workshop_history"] = hist[-10:]
-            self.notify(f"PAINTSHOP INVOICE: {parts_txt} -> -{total:,} EUR", "amber", True)
+            if total > 0:
+                self.record_tx(-total, "Paintshop", "other", items=diff_items, title="PAINTSHOP RECEIPT")
+                self.notify(f"PAINTSHOP INVOICE: {parts_txt} -> -{total:,.0f} EUR", "amber", True)
+            else:
+                self.record_tx(-total, "Paintshop Refund", "other", items=diff_items, show_receipt=True, title="PAINTSHOP REFUND")
+                self.notify(f"PAINTSHOP REFUND: {parts_txt} -> +{abs(total):,.0f} EUR", "ok", True)
             self.persist(immediate=True)
 
     def _shift_timers_for_pause(self, dt: float):
@@ -3009,6 +3227,10 @@ class CareerEconomy:
         nearest_rel_deg = 0
         for cam in self.session_cameras:
             cid = cam["id"]
+            # Never trigger speed cameras inside the Touristenfahrten gate / ticket shop parking & queue area
+            if math.hypot(float(cam["x"]) - BTG_GATE_XZ[0], float(cam["z"]) - BTG_GATE_XZ[1]) <= 140.0:
+                self._cam_approached.pop(cid, None)
+                continue
             dx = float(cam["x"]) - cx
             dz = float(cam["z"]) - cz
             d = math.hypot(dx, dz)
@@ -3032,7 +3254,9 @@ class CareerEconomy:
                     continue
                 cross = hx * uz - hz * ux
                 rel_deg = int(round(math.degrees(math.atan2(cross, fwd))))
-            if d <= min(140.0, detect_m * 0.8):
+            # Only mark camera as approached while still outside trigger_m so spawning/exiting a driveway
+            # straight into trigger_m can never blindside the player with a red flash and no radar warning!
+            if trigger_m < d <= min(140.0, detect_m * 0.8):
                 self._cam_approached[cid] = now
             if d < nearest_d:
                 nearest_d = d
@@ -3055,9 +3279,11 @@ class CareerEconomy:
         }
         self.maybe_show_tutorial("speed_camera_first")
 
-        # Camera trigger when passing within trigger_m: Red circle + Fine if speeding, Green clear circle if legal!
+        # Camera trigger when passing within trigger_m: ONLY if the player actually approached through the radar zone!
         if nearest_d <= trigger_m:
             cid = nearest_cam["id"]
+            if cid not in self._cam_approached:
+                return
             last_hit = float(self._cam_cooldowns.get(cid, 0.0))
             if now - last_hit >= cooldown_s:
                 self._cam_cooldowns[cid] = now
@@ -3200,10 +3426,28 @@ class CareerEconomy:
             for a in ACHIEVEMENTS_CATALOG
         ]
 
+    def sync_map_open_from_telemetry(self, tel: TelemetryState):
+        """Clears map_open reliably when returning from World Map (transition back to live driving OR gas/movement)."""
+        if not tel or not tel.connected:
+            return
+        prev_gs = getattr(self, "_prev_g_status_map", None)
+        cur_gs = int(getattr(tel, "graphics_status", 0))
+        self._prev_g_status_map = cur_gs
+        if not self.paintshop_watcher.map_open:
+            return
+        # Transition from pause/map (status != 2) back to live (status == 2) clears map_open even if parked
+        if prev_gs is not None and prev_gs != 2 and cur_gs == 2:
+            self.paintshop_watcher.map_open = False
+            return
+        # Instant clear when actively driving or pressing gas (handles multiplayer where status stays 2 on map)
+        if not tel.is_paused and cur_gs == 2 and (tel.speed_kmh >= 2.0 or getattr(tel, "gas", 0.0) > 0.12):
+            self.paintshop_watcher.map_open = False
+
     def poll_speed_signs_fast(self, tel: TelemetryState):
         """High-frequency (15 Hz) heading-aware physical sign proximity check.
         Filters signs by travel direction (sign front face normal opposes player travel vector) so opposite-lane
         and back-to-back 275-50 / 282 posts NEVER trigger backwards when leaving a 50 zone."""
+        self.sync_map_open_from_telemetry(tel)
         if not tel.connected or math.hypot(tel.coords[0], tel.coords[2]) <= 10.0:
             return
         cx, cz = tel.coords[0], tel.coords[2]
@@ -3275,6 +3519,37 @@ class CareerEconomy:
         # Also run high-frequency Speed Camera Radar check (2 random Blitzer active this session)
         self.poll_speed_cameras_fast(tel)
 
+        # Keep off-road check and red speeding sign state responsive at 15 Hz (not lagging behind 1 Hz tick!)
+        now_f = time.time()
+        if self._is_off_paved_telemetry(tel):
+            self._off_paved_hold_until = now_f + 1.5
+            self.current_speed_limit = 0
+            self.speed_limit_source = "Unpaved / Off-Road"
+            self.is_speeding = False
+        elif now_f < float(getattr(self, "_off_paved_hold_until", 0.0)):
+            self.current_speed_limit = 0
+            self.speed_limit_source = "Unpaved / Off-Road"
+            self.is_speeding = False
+        elif int(self.current_speed_limit) > 0:
+            job_f = self.save.get("active_job")
+            in_strict_f = bool(job_f and job_f.get("kind") == "taxi" and job_f.get("urgency") == "chauffeur" and job_f.get("stage") == "dropoff")
+            base_tol_f = float(self.bal("speeding_tolerance_kmh"))
+            tol_f = max(3.0, float(self.current_speed_limit) * 0.10) if in_strict_f else base_tol_f
+            self.is_speeding = bool(
+                now_f >= float(self.speed_limit_grace_until)
+                and tel.speed_kmh > (float(self.current_speed_limit) + tol_f)
+            )
+        else:
+            self.is_speeding = False
+
+    def _is_off_paved_telemetry(self, tel: TelemetryState) -> bool:
+        """Detects driving off paved roads via live AC EVO SHM tyre_dirty & tyres_out."""
+        dirty_vals = getattr(tel, "tyre_dirty", None) or [0.0, 0.0, 0.0, 0.0]
+        tyres_out = int(getattr(tel, "tyres_out", 0) or 0)
+        avg_d = sum(float(d) for d in dirty_vals) / 4.0
+        n_dirty = sum(1 for d in dirty_vals if float(d) >= 0.03)
+        return bool(tyres_out >= 2 or n_dirty >= 3 or avg_d >= 0.04)
+
     def update_speed_limit(self, tel: TelemetryState, dt: float, in_circuit_race: bool):
         """Tracks real-time Eifel speed limit via per-road-segment lookup on eifel_road_graph.json (v2),
         with legacy fallback to town_zones and heading-filtered physical signs for v1 graphs."""
@@ -3307,24 +3582,18 @@ class CareerEconomy:
 
         grace_sec = float(self.bal("speed_limit_grace_sec"))
 
-        # Hide speed limit automatically when off-road, on unpaved trails, or on circuit track surfaces
-        max_snap = float(self.bal("offroad_snap_max_m") or 22.0)
-        snap = ROAD_ROUTER.snap_to_edge(cx, cz)
+        # Option A: Live AC EVO SHM dirt/off-road detection (zero broken OSM road spline hiding!)
         off_paved_reason = ""
-        if snap is None or snap[5] > max_snap:
-            off_paved_reason = "Off-Road"
-        else:
-            _, edge_surf = ROAD_ROUTER.get_edge_speed(snap[0])
-            if edge_surf == "unpaved":
-                off_paved_reason = "Unpaved / Off-Road"
-            elif edge_surf == "track":
-                off_paved_reason = "Track / Circuit"
+        if self._is_off_paved_telemetry(tel) or now < float(getattr(self, "_off_paved_hold_until", 0.0)):
+            if self._is_off_paved_telemetry(tel):
+                self._off_paved_hold_until = now + 1.5
+            off_paved_reason = "Unpaved / Off-Road"
 
         if off_paved_reason:
             new_limit = 0
             self.speed_limit_source = off_paved_reason
         else:
-            # Editable Town Speed Zones (polygons/circles) + Physical 60/70/80 Sign Overrides (configurable hold distance)
+            # Editable Speed Zones (polygons/circles, incl. limit=0 Circuit/Unpaved exclusion zones) + 60/70/80 Signs
             hold_m = max(100.0, float(self.bal("speed_sign_hold_m") or 650.0))
             if self._active_sign_limit is not None and tel.speed_kmh > 1.0:
                 self._sign_driven_m += (tel.speed_kmh / 3.6) * dt
@@ -3332,8 +3601,8 @@ class CareerEconomy:
                     self._active_sign_limit = None
                     self._sign_driven_m = 0.0
 
-            in_town = ""
-            in_town_lim = 50
+            # Check ALL matching zones so no-speed exclusion zones (limit <= 0) ALWAYS override earlier city zones!
+            zone_hits = []
             for t in self.town_zones:
                 poly = t.get("polygon")
                 hit = (
@@ -3342,9 +3611,16 @@ class CareerEconomy:
                     else math.hypot(cx - float(t.get("x", 0.0)), cz - float(t.get("z", 0.0))) <= float(t.get("r", 0.0))
                 )
                 if hit:
-                    in_town = t["name"]
-                    in_town_lim = int(t.get("limit", 50))
-                    break
+                    zone_hits.append((int(t.get("limit", 50)), str(t.get("name", "Zone"))))
+            in_town = ""
+            in_town_lim = 50
+            if zone_hits:
+                zero_hits = [h for h in zone_hits if h[0] <= 0]
+                if zero_hits:
+                    in_town_lim, in_town = zero_hits[0]
+                else:
+                    zone_hits.sort(key=lambda h: h[0])
+                    in_town_lim, in_town = zone_hits[0]
             if in_town != self._last_town_name:
                 prev_town = self._last_town_name
                 prev_town_lim = getattr(self, "_last_town_limit", 50)
@@ -3358,7 +3634,10 @@ class CareerEconomy:
                     self._active_sign_limit = None
                     self._sign_driven_m = 0.0
 
-            if in_town:
+            if in_town and in_town_lim <= 0:
+                new_limit = 0
+                self.speed_limit_source = f"{in_town} (No Limit)"
+            elif in_town:
                 if self._active_sign_limit is not None and self._active_sign_limit < in_town_lim:
                     new_limit = self._active_sign_limit
                     self.speed_limit_source = f"Sign {new_limit}"
@@ -3379,7 +3658,7 @@ class CareerEconomy:
                 self.speed_limit_change_dir = "up"
             else:
                 self.speed_limit_change_dir = "down"
-            if prev_limit == 0 or (new_limit > 0 and new_limit < prev_limit):
+            if prev_limit > 0 and new_limit > 0 and new_limit < prev_limit:
                 self.speed_limit_grace_until = max(self.speed_limit_grace_until, now + grace_sec)
 
         self.current_speed_limit = new_limit
@@ -3434,8 +3713,6 @@ class CareerEconomy:
                     act_j_g["entered_origin_garage"] = True
             self.update_proximity(tel.coords[0], tel.coords[2])
             if tel.connected and not tel.is_paused:
-                if tel.graphics_status == 2:
-                    self.paintshop_watcher.map_open = False
                 self.check_landmark_discovery(tel.coords[0], tel.coords[2])
                 self.maybe_show_tutorial("welcome_eifel")
                 # Auto-clear in-game GPS HUD once arrived at the GPS destination
@@ -3457,6 +3734,8 @@ class CareerEconomy:
         self._handle_live_car_and_tyre_telemetry(tel)
         self._handle_garage_refuel_telemetry(tel)
         self._handle_paintshop_invoices(tel)
+        # Re-check AFTER poll_events() so stale/closing log lines can NEVER leave map_open stuck!
+        self.sync_map_open_from_telemetry(tel)
         self._handle_motorsport_events(tel, dispatch_mgr)
 
         # Reset dismissed park popup, fuel notice & home garage rest flags once player drives away
@@ -3667,6 +3946,8 @@ class CareerEconomy:
                             self.active_event is not None
                             or now < getattr(self.paintshop_watcher, "activity_teleport_grace_until", 0.0)
                         )
+                        if self.save.get("tf_active_run"):
+                            self.abort_btg_lap("Teleport / left track")
                         if in_event_tp:
                             self.last_coords = (cx, cz)
                         else:
@@ -3690,37 +3971,59 @@ class CareerEconomy:
                 self.last_coords = (cx, cz)
 
         # Unified Nordschleife BTG Tracker (Free Roam TF):
-        # Arms at TF barrier (<= 55m, < 35 km/h), starts on crossing Bilstein Bridge,
-        # and finishes cleanly at Audi Gantry (or TF gate fallback) via record_official_btg_lap().
+        # Strictly starts when crossing Bilstein Bridge (BTG_BRIDGE_XZ, SW of TF heading toward Hatzenbach)
+        # and finishes cleanly when crossing Audi Gantry (BTG_GANTRY_XZ, NE of TF coming off Döttinger Höhe) — NEVER at the TF gate!
         if tel.connected and not in_circuit_race:
             cx_t, cz_t = tel.coords[0], tel.coords[2]
+            br_cfg = getattr(self, "btg_bridge", None) or {"x": BTG_BRIDGE_XZ[0], "z": BTG_BRIDGE_XZ[1], "r": 32.0}
+            ga_cfg = getattr(self, "btg_gantry", None) or {"x": BTG_GANTRY_XZ[0], "z": BTG_GANTRY_XZ[1], "r": 35.0}
             btg = self.save.get("tf_active_run")
-            if btg and (now - btg["start_ts"] >= 280.0) and btg_at_gantry(cx_t, cz_t):
+            if btg:
+                veh_now_btg = self.get_active_vehicle_info()
+                cur_cid_btg = veh_now_btg["car_id"] if veh_now_btg else ""
+                if (
+                    btg.get("car_id") not in ("", "unknown")
+                    and cur_cid_btg
+                    and cur_cid_btg != btg.get("car_id")
+                ):
+                    self.abort_btg_lap("Car switched")
+                    btg = None
+                elif math.hypot(cx_t, cz_t) > 10.0 and (now - float(btg["start_ts"]) >= 3.0):
+                    prev_btg = getattr(self, "_btg_last_pos", None)
+                    btg_jump_thr = max(220.0, (tel.speed_kmh / 3.6) * max(dt, 0.05) * 4.0 + 120.0)
+                    if prev_btg is not None and math.hypot(cx_t - prev_btg[0], cz_t - prev_btg[1]) > btg_jump_thr and not in_circuit_race:
+                        self.abort_btg_lap("Teleport / left track")
+                        btg = None
+                if btg is not None:
+                    self._btg_last_pos = (cx_t, cz_t) if math.hypot(cx_t, cz_t) > 10.0 else None
+                if btg and (now - float(btg["start_ts"]) >= 15.0):
+                    d_tf_now = math.hypot(cx_t - BTG_GATE_XZ[0], cz_t - BTG_GATE_XZ[1])
+                    if d_tf_now <= 65.0 and tel.speed_kmh < 10.0:
+                        if not getattr(self, "_btg_tf_park_since", 0.0):
+                            self._btg_tf_park_since = now
+                        elif (now - self._btg_tf_park_since) >= 4.0:
+                            self.abort_btg_lap("Returned to TF parking")
+                            btg = None
+                    else:
+                        self._btg_tf_park_since = 0.0
+            if (
+                btg
+                and (now - btg["start_ts"] >= 280.0)
+                and float(btg.get("lap_driven_km", 0.0)) >= 14.0
+                and btg_at_gantry(cx_t, cz_t, radius=float(ga_cfg.get("r", 35.0)), center_xz=(float(ga_cfg["x"]), float(ga_cfg["z"])))
+            ):
                 elapsed = round(now - btg["start_ts"], 2)
                 self.record_official_btg_lap(elapsed, btg["car_id"], tel, source="btg")
-
-            tf_gate = next((z for z in self.zones if z["id"] == "z_mp_tf"), None)
-            if tf_gate:
-                d_tf = math.hypot(cx_t - tf_gate["x"], cz_t - tf_gate["z"])
-                if d_tf <= 120.0:
-                    if d_tf <= 55.0 and tel.speed_kmh < 35.0 and not self.save.get("active_job"):
-                        self._was_at_tf_gate = True
-                    btg = self.save.get("tf_active_run")
-                    if btg and (now - btg["start_ts"] >= 300.0):
-                        elapsed = round(now - btg["start_ts"], 2)
-                        self.record_official_btg_lap(elapsed, btg["car_id"], tel, source="btg")
-                elif (
-                    self._was_at_tf_gate
-                    and not self.save.get("active_job")
-                    and btg_crossed_bridge(cx_t, cz_t, tel.speed_kmh)
-                ):
-                    self._was_at_tf_gate = False
-                    if not self.save.get("tf_active_run") and (now - self._tf_last_auto_lap_ts >= 240.0):
-                        self._tf_last_auto_lap_ts = now
-                        veh = self.get_active_vehicle_info()
-                        self.charge_tf_lap_and_start(veh["car_id"] if veh else "unknown")
-                elif d_tf > 480.0:
-                    self._was_at_tf_gate = False
+            elif (
+                not btg
+                and not self.save.get("active_job")
+                and (now - self._tf_last_auto_lap_ts >= 120.0)
+                and btg_crossed_bridge(cx_t, cz_t, tel.speed_kmh, radius=float(br_cfg.get("r", 32.0)), center_xz=(float(br_cfg["x"]), float(br_cfg["z"])))
+            ):
+                self._tf_last_auto_lap_ts = now
+                self._was_at_tf_gate = False
+                veh = self.get_active_vehicle_info()
+                self.charge_tf_lap_and_start(veh["car_id"] if veh else "unknown")
 
         if tel.connected and not in_circuit_race and not tow_grace_ok and math.hypot(tel.coords[0], tel.coords[2]) > 10.0:
             # Refresh baseline coords while in grace period (garage setup / server switch) so exit never triggers a jump!
@@ -3776,6 +4079,15 @@ class CareerEconomy:
                             raw_ins = oc["insurance"]
                             new_rem = max(0.0, round(float(raw_ins.get("remaining_km", 0.0)) - km_step, 3))
                             raw_ins["remaining_km"] = new_rem
+                            if 0.0 < new_rem <= 30.0 and not c_ins["track_exempt"] and self._ins_low_warn_uid != uid:
+                                self._ins_low_warn_uid = uid
+                                car_nm_low = CAR_BY_ID.get(oc["car_id"], {}).get("name", oc["car_id"])
+                                self.notify(
+                                    f"INSURANCE LOW: {car_nm_low} has {new_rem:.0f} km of {c_ins['short_label']} left — renew in Finances!",
+                                    "amber", False
+                                )
+                            elif new_rem > 30.0 and self._ins_low_warn_uid == uid:
+                                self._ins_low_warn_uid = ""
                             if new_rem <= 0.0:
                                 car_nm = CAR_BY_ID.get(oc["car_id"], {}).get("name", oc["car_id"])
                                 tier_k = c_ins["tier"]
@@ -3808,6 +4120,7 @@ class CareerEconomy:
                         self.notify(f"NO INSURANCE: {cn_i} has expired road cover — renew in Finances!", "amber", True)
                 elif self._uninsured_notified_uid == act_uid_ins:
                     self._uninsured_notified_uid = ""
+        self._ins_low_warn_uid = ""
 
         # Sensitive Non-Recovering Comfort Check (Relaxed & Regular Taxi Only)
         prev_speed = self.last_speed
@@ -4085,7 +4398,24 @@ class CareerEconomy:
                         sp_saved = round(raw_repair * sp_disc, 2)
                         after_sp = round(max(0.0, raw_repair - sp_saved), 2)
                         c_ins = self.get_car_insurance(active_oc)
-                        if after_sp <= 0.5:
+                        # Prevent double-charging when AC EVO resets car damage to 0% inside or right after a Race/TA/Sprint!
+                        near_event_reset = bool(
+                            self.active_event is not None
+                            or (now - float(getattr(self, "_last_event_end_ts", 0.0)) <= 25.0)
+                            or self.pending_event_receipt is not None
+                        )
+                        if near_event_reset and after_sp > 0.5:
+                            per = self.pending_event_receipt
+                            self.save["balance"] = round(self.save["balance"] - after_sp, 2)
+                            self.record_tx(-after_sp, "Event repair", "repairs", items=rep_items if sum(a for _, a in rep_items) > 0 else [(f"{car_nm} event repair", after_sp)], show_receipt=False, title="REPAIR RECEIPT")
+                            if per is not None:
+                                per.setdefault("lines", []).append({"label": f"Repair ({car_nm})", "amount": f"-{after_sp:,.0f} €", "pos": False})
+                                per["net_total"] = round(float(per.get("net_total", 0.0)) - after_sp, 2)
+                                per["repair_included"] = True
+                            else:
+                                self._deferred_event_repair = round(float(self._deferred_event_repair or 0.0) + after_sp, 2)
+                            self.persist(immediate=True)
+                        elif after_sp <= 0.5:
                             self.notify(f"GARAGE REPAIR: 0 EUR (100% covered by {sp['name']})!", "ok", True)
                         elif c_ins["active"] and c_ins["tier"] == "vollkasko":
                             deduct = self.VOLLKASKO_DEDUCTIBLE
@@ -4131,6 +4461,25 @@ class CareerEconomy:
             self.last_damage = cur_dmg
             self.last_damage_vec = list(tel.damage)
 
+        if isinstance(self.save.get("manual_dispute_ts"), list) and len(self.save["manual_dispute_ts"]) > 12:
+            self.save["manual_dispute_ts"] = [float(t) for t in self.save["manual_dispute_ts"] if now - float(t) < 86400.0][-12:]
+        if self._parked_entry_fuel is None and self._event_start_fuel is not None and tel.connected and tel.fuel > 0.0 and self.active_event is None and (now - float(getattr(self, "_last_event_end_ts", 0.0)) <= 20.0):
+            # Capture auto-refuel performed by AC EVO when returning from Race/TA to Free Roam
+            ev_fuel_add = float(tel.fuel) - float(self._event_start_fuel)
+            if 0.5 <= ev_fuel_add <= 120.0:
+                rate_ev = float(self.bal("fuel_price_per_liter"))
+                fc_ev = round(ev_fuel_add * rate_ev, 2)
+                self._event_start_fuel = None
+                self.save["balance"] = round(self.save["balance"] - fc_ev, 2)
+                self.record_tx(-fc_ev, "Event fuel", "fuel", items=[(f"Event refuel {ev_fuel_add:.1f} L @ {rate_ev:.2f} €/L", fc_ev)], show_receipt=False, title="FUEL RECEIPT")
+                per_ev = self.pending_event_receipt
+                if per_ev is not None:
+                    per_ev.setdefault("lines", []).append({"label": f"Fuel ({ev_fuel_add:.1f} L)", "amount": f"-{fc_ev:,.0f} €", "pos": False})
+                    per_ev["net_total"] = round(float(per_ev.get("net_total", 0.0)) - fc_ev, 2)
+                else:
+                    self._deferred_event_fuel = round(float(self._deferred_event_fuel or 0.0) + fc_ev, 2)
+                self.persist(immediate=True)
+        # Keep existing flush logic
         self.flush_if_dirty()
 
     def refresh_used_cars(self):
